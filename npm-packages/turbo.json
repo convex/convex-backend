@@ -22,6 +22,14 @@
     },
     "build": {
       "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!BUCK",
+        "!**/BUCK",
+        "!PACKAGE",
+        "!**/PACKAGE",
+        "!**/*.bzl"
+      ],
       "outputs": [
         "dist/**",
         "build/**",
@@ -33,17 +41,49 @@
     },
     "test": {
       "dependsOn": ["build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!BUCK",
+        "!**/BUCK",
+        "!PACKAGE",
+        "!**/PACKAGE",
+        "!**/*.bzl"
+      ],
       "outputs": []
     },
     "test-esm": {
       "dependsOn": ["build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!BUCK",
+        "!**/BUCK",
+        "!PACKAGE",
+        "!**/PACKAGE",
+        "!**/*.bzl"
+      ],
       "outputs": []
     },
     "lint:ci": {
       "dependsOn": ["build", "^build", "@convex-dev/eslint-plugin#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!BUCK",
+        "!**/BUCK",
+        "!PACKAGE",
+        "!**/PACKAGE",
+        "!**/*.bzl"
+      ],
       "outputs": []
     },
     "checkApiSpec": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!BUCK",
+        "!**/BUCK",
+        "!PACKAGE",
+        "!**/PACKAGE",
+        "!**/*.bzl"
+      ],
       "outputs": []
     },
     // Deps that expose only `dist/` (convex, shapes, id-encoding, the

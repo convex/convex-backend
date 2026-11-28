@@ -30,7 +30,18 @@
         "../dashboard/.env*",
         "../dashboard-self-hosted/src/**",
         "../dashboard-self-hosted/package.json",
-        "../dashboard-self-hosted/tsconfig.json"
+        "../dashboard-self-hosted/tsconfig.json",
+        "!BUCK",
+        "!**/BUCK",
+        "!PACKAGE",
+        "!**/PACKAGE",
+        "!**/*.bzl",
+        "!../dashboard/**/BUCK",
+        "!../dashboard/**/PACKAGE",
+        "!../dashboard/**/*.bzl",
+        "!../dashboard-self-hosted/**/BUCK",
+        "!../dashboard-self-hosted/**/PACKAGE",
+        "!../dashboard-self-hosted/**/*.bzl"
       ],
       "outputs": ["storybook-static/**"]
     }

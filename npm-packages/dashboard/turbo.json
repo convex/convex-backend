@@ -4,7 +4,15 @@
     "build": {
       // .env* files are gitignored (pullEnv writes .env.local) but next build
       // reads them, so they must be explicit inputs to invalidate the cache.
-      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env*",
+        "!BUCK",
+        "!**/BUCK",
+        "!PACKAGE",
+        "!**/PACKAGE",
+        "!**/*.bzl"
+      ],
       "outputs": [
         ".next/**",
         "!.next/cache/**",
