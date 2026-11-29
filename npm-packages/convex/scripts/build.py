@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = "~=3.13.0"
-# dependencies = [
-#     "toml",
-# ]
+# dependencies = []
 # ///
 
 import os
