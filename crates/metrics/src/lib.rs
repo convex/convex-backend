@@ -13,6 +13,7 @@ mod labels;
 mod macros;
 mod metrics;
 mod progress;
+mod release_stamp;
 mod reporting;
 mod timer;
 
@@ -29,6 +30,10 @@ pub use crate::{
     macros::*,
     metrics::*,
     progress::ProgressCounter,
+    release_stamp::{
+        stamped_commit_timestamp,
+        stamped_git_sha,
+    },
     reporting::{
         add_to_gauge_with_labels,
         get_desc,
@@ -49,16 +54,17 @@ pub use crate::{
 };
 
 static SERVER_VERSION: LazyLock<Option<String>> = LazyLock::new(|| {
-    // Use the version baked in at compile time.
-    // In dev/test, use a fallback runtime-set version
-    let compile_time = option_env!("CONVEX_RELEASE_VERSION");
+    // Precedence: post-link release stamp, compile-time version, dev/test env var.
     let runtime = env::var("CONVEX_RELEASE_VERSION_DEV").ok();
-    compile_time.or(runtime.as_deref()).and_then(|s| {
-        if s == "dev" || s.is_empty() {
-            return None;
-        }
-        Some(s.to_owned())
-    })
+    [
+        release_stamp::stamped_release_version(),
+        option_env!("CONVEX_RELEASE_VERSION"),
+        runtime.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|s| !s.is_empty() && *s != "dev")
+    .map(str::to_owned)
 });
 
 fn initialize_server_version() -> String {
