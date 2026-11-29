@@ -4,10 +4,11 @@ import { execSync } from "child_process";
 import archiver from "archiver";
 import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { logDurationMs } from "./log";
+import { log, logDurationMs } from "./log";
 import { Hash } from "crypto";
 
 export type BuildDepsRequest = {
@@ -41,7 +42,19 @@ export async function buildDeps(
 ): Promise<BuildDepsResponse> {
   const url = new URL(request.uploadUrl);
   try {
-    return await buildDepsInner(url, request.deps);
+    // Set working directory in /tmp since other directories are read-only in Lambda env.
+    const baseTempDir = os.tmpdir() || ".";
+    fs.mkdirSync(baseTempDir, { recursive: true });
+    const dir = fs.mkdtempSync(path.join(baseTempDir, "build_deps-"));
+    try {
+      return await buildDepsInner(url, request.deps, dir);
+    } finally {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch (err) {
+        log(`Failed to clean up build_deps directory: ${err}`);
+      }
+    }
   } catch (e: any) {
     // eslint-disable-next-line @typescript-eslint/no-unused-expressions
     e.stack;
@@ -95,23 +108,8 @@ const dirSize = async (directory: string) => {
 async function buildDepsInner(
   url: URL,
   deps: NodeDependency[],
+  dir: string,
 ): Promise<BuildDepsResponse> {
-  // Set working directory in /tmp since other directories are read-only in Lambda env.
-  // Make sure the directory does not exist.
-  const dir = path.join(os.tmpdir(), `build_deps`);
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(dir, { recursive: true, mode: 0o744 });
-
-  // file: is used for local backends that are using local node rather than lambda to execute.
-  if (url.protocol !== "file:") {
-    // Set npm cache directory
-    process.env.NPM_CONFIG_CACHE = `${dir}/.npm`;
-    // NPM config values are case-insensitive but some libraries rely on using one env var over the other.
-    // Ex. Sharp, the image-processing library, relies on using process.env.npm_config_cache
-    // as a build cache directory for libvips, but will not work with process.env.NPM_CONFIG_CACHE.
-    process.env.npm_config_cache = `${dir}/.npm`;
-  }
-
   // Create package.json with the dependencies as entries
   const deps_json = Object.fromEntries(deps.map((v) => [v.package, v.version]));
   const package_json = {
@@ -125,7 +123,19 @@ async function buildDepsInner(
 
   // Run "npm install"
   const startInstall = performance.now();
-  execSync("npm install", { cwd: dir });
+  execSync("npm install", {
+    cwd: dir,
+    // file: is used for local backends that are using local node rather than lambda to execute.
+    env:
+      url.protocol === "file:"
+        ? process.env
+        : {
+            ...process.env,
+            NPM_CONFIG_CACHE: `${dir}/.npm`,
+            // Sharp uses the lowercase variable for its libvips build cache.
+            npm_config_cache: `${dir}/.npm`,
+          },
+  });
   logDurationMs("npm install", startInstall);
 
   // Zip generated "node_modules"
@@ -135,18 +145,10 @@ async function buildDepsInner(
   }
   const output = fs.createWriteStream(`${dir}/node_modules.zip`);
   const zip = archiver("zip");
-  const stream = zip.pipe(output);
+  const zipped = pipeline(zip, output);
   zip.directory(`${dir}/node_modules`, "node_modules");
-  zip.finalize();
-  await new Promise((resolve, _reject) => {
-    stream
-      .on("finish", () => {
-        resolve(null);
-      })
-      .on("error", (err) => {
-        throw err;
-      });
-  });
+  void zip.finalize().catch((err) => zip.destroy(err));
+  await zipped;
   logDurationMs("buildDepsZipDone", startZip);
 
   // Calculate sha256 digest of zip file
