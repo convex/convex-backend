@@ -13,6 +13,7 @@
 # - npm-packages/convex/package.json (its version picks the release that
 #   production documents, see scripts/reference-source.js)
 # - npm-packages/@convex-dev/platform/*-openapi.json (OpenAPI specs)
+# - crates/convex/examples/quickstart/ (Rust quickstart snippets)
 
 WATCHED_PATHS=(
   npm-packages/docs/
@@ -32,6 +33,7 @@ WATCHED_PATHS=(
   npm-packages/@convex-dev/platform/management-openapi.json
   npm-packages/@convex-dev/platform/public-deployment-openapi.json
   npm-packages/@convex-dev/platform/deployment-openapi.json
+  crates/convex/examples/quickstart/
 )
 
 # The watched paths are relative to the repo root, where Netlify runs this.
