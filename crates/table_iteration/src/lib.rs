@@ -8,6 +8,7 @@ pub use crate::table_iterator::{
     LatestTableIterator,
     LatestTsSource,
     MultiTableIterator,
+    SnapshotSource,
     TableIterator,
     TableScanCursor,
 };

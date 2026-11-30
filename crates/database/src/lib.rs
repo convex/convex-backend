@@ -97,6 +97,7 @@ pub use table_iteration::{
     },
     LatestTableIterator,
     MultiTableIterator,
+    SnapshotSource,
     TableIterator,
     TableScanCursor,
 };

@@ -58,6 +58,14 @@ use crate::{
 pub mod index_scan_attribution;
 pub mod row_index_retention;
 
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum IndexPrefixBufferLimit {
+    #[error("MySQL index prefix buffer would exceed {0} rows")]
+    Rows(usize),
+    #[error("MySQL index prefix buffer would exceed {0} retained bytes")]
+    Bytes(usize),
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct DocumentLogEntry {
     pub ts: Timestamp,

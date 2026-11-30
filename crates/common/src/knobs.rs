@@ -1310,6 +1310,19 @@ pub static MYSQL_MIN_QUERY_BATCH_SIZE: LazyLock<usize> =
 pub static MYSQL_MAX_QUERY_BATCH_SIZE: LazyLock<usize> =
     LazyLock::new(|| env_config("MYSQL_MAX_QUERY_BATCH_SIZE", 5000));
 
+/// Maximum number of rows buffered while sorting a single long index-key
+/// prefix. Zero (the default) leaves the buffer unlimited.
+pub static MYSQL_INDEX_PREFIX_BUFFER_MAX_ROWS: LazyLock<Option<usize>> = LazyLock::new(|| {
+    Some(env_config("MYSQL_INDEX_PREFIX_BUFFER_MAX_ROWS", 0)).filter(|&max| max > 0)
+});
+
+/// Retained key and encoded document bytes, plus a fixed per-document entry
+/// overhead, for a single long index-key prefix. Zero leaves the buffer
+/// unlimited.
+pub static MYSQL_INDEX_PREFIX_BUFFER_MAX_BYTES: LazyLock<Option<usize>> = LazyLock::new(|| {
+    Some(env_config("MYSQL_INDEX_PREFIX_BUFFER_MAX_BYTES", 0)).filter(|&max| max > 0)
+});
+
 /// Maximum parallel document fetches per V6 index scan batch. A value of one
 /// uses the index-to-documents JOIN.
 pub static MYSQL_INDEX_SCAN_CONCURRENCY: LazyLock<NonZeroUsize> = LazyLock::new(|| {

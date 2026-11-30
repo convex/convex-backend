@@ -121,6 +121,8 @@ use crate::{
         QueryIndexStats,
     },
     ConvexMySqlPool,
+    EncodedIndexDocument,
+    IndexPrefixBuffer,
     MySqlInstanceName,
     MySqlOptions,
     MySqlReaderOptions,
@@ -733,6 +735,7 @@ impl<RT: Runtime> Reader<RT> {
         }
         let scan = self._index_scan_inner(
             index_id,
+            tablet_id,
             read_timestamp,
             interval,
             order,
@@ -740,27 +743,18 @@ impl<RT: Runtime> Reader<RT> {
             retention_validator,
         );
         pin_mut!(scan);
-        while let Some((key, ts, document, prev_ts)) = scan.try_next().await? {
-            anyhow::ensure!(document.id().tablet_id == tablet_id);
-            yield (
-                key,
-                LatestDocument {
-                    ts,
-                    value: document,
-                    prev_ts,
-                },
-            );
+        while let Some((key, document)) = scan.try_next().await? {
+            anyhow::ensure!(document.value.id().tablet_id == tablet_id);
+            yield (key, document);
         }
     }
 
     #[allow(clippy::needless_lifetimes)]
-    #[try_stream(
-        ok = (IndexKeyBytes, Timestamp, ResolvedDocument, Option<Timestamp>),
-        error = anyhow::Error
-    )]
+    #[try_stream(ok = (IndexKeyBytes, LatestDocument), error = anyhow::Error)]
     async fn _index_scan_inner(
         &self,
         index_id: IndexId,
+        tablet_id: TabletId,
         read_timestamp: Timestamp,
         interval: Interval,
         order: Order,
@@ -782,12 +776,7 @@ impl<RT: Runtime> Reader<RT> {
         // need them in (key_prefix, key_suffix order). key_suffix is not part of the
         // primary key so we do the sort here. If see any record with maximum length
         // prefix, we should buffer it until we reach a different prefix.
-        let mut result_buffer: Vec<(
-            IndexKeyBytes,
-            Timestamp,
-            ResolvedDocument,
-            Option<Timestamp>,
-        )> = Vec::new();
+        let mut result_buffer = IndexPrefixBuffer::default();
         let mut has_more = true;
         while has_more {
             // Avoid holding connections across yield points, to limit lifetime
@@ -832,19 +821,15 @@ impl<RT: Runtime> Reader<RT> {
                 let internal_row = parse_row(&mut row)?;
 
                 // Yield buffered results if applicable.
-                if let Some((buffer_key, ..)) = result_buffer.first()
+                if let Some((buffer_key, ..)) = result_buffer.rows.first()
                     && buffer_key[..MAX_INDEX_KEY_PREFIX_LEN] != internal_row.key_prefix
                 {
                     // We have exhausted all results that share the same key prefix
                     // we can sort and yield the buffered results.
-                    result_buffer.sort_by(|a, b| a.0.cmp(&b.0));
-                    for (key, ts, doc, prev_ts) in order.apply(result_buffer.drain(..)) {
-                        if interval.contains(&key) {
-                            stats.rows_returned += 1;
-                            yield (key, ts, doc, prev_ts);
-                        } else {
-                            stats.rows_skipped_out_of_range += 1;
-                        }
+                    for (key, document) in result_buffer.drain_sorted(order) {
+                        let document = decode_index_document(index_id, key.len(), document)?;
+                        stats.rows_returned += 1;
+                        yield (key, document);
                     }
                 }
 
@@ -869,52 +854,52 @@ impl<RT: Runtime> Reader<RT> {
                 if let Some(key_suffix) = internal_row.key_suffix {
                     key.extend(key_suffix);
                 };
+                let key = IndexKeyBytes(key);
+                if !interval.contains(&key) {
+                    stats.rows_skipped_out_of_range += 1;
+                    continue;
+                }
                 let ts = internal_row.ts;
 
-                // Fetch the remaining columns and construct the document
                 let table_b = maybe_bytes_col(&row, 7)?;
                 let table = TabletId(
                     table_b
-                        .ok_or_else(|| {
-                            anyhow::anyhow!("Dangling index reference for {:?} {:?}", key, ts)
+                        .with_context(|| {
+                            format!(
+                                "Dangling index reference: index_id={index_id}, \
+                                 tablet_id={tablet_id}, ts={ts}, key_len={}",
+                                key.len()
+                            )
                         })?
                         .try_into()?,
                 );
-                let doc =
-                    document_encoding::decode(bytes_col(&row, 8)?, table)?.with_context(|| {
-                        format!("Index reference to deleted document {key:?} {ts:?}")
-                    })?;
-
                 let prev_ts: Option<i64> = row.get_opt(9).context("row[9]")??;
-                let prev_ts = prev_ts.map(Timestamp::try_from).transpose()?;
-
-                if key.len() < MAX_INDEX_KEY_PREFIX_LEN {
-                    assert!(result_buffer.is_empty());
-                    if interval.contains(&key) {
-                        stats.rows_returned += 1;
-                        yield (IndexKeyBytes(key), ts, doc, prev_ts);
-                    } else {
-                        stats.rows_skipped_out_of_range += 1;
-                    }
+                let document = EncodedIndexDocument {
+                    value: row.take_opt(8).context("row[8]")??,
+                    tablet: table,
+                    ts,
+                    prev_ts: prev_ts.map(Timestamp::try_from).transpose()?,
+                };
+                if key.0.len() < MAX_INDEX_KEY_PREFIX_LEN {
+                    assert!(result_buffer.rows.is_empty());
+                    let document = decode_index_document(index_id, key.len(), document)?;
+                    stats.rows_returned += 1;
+                    yield (key, document);
                 } else {
                     // There might be other records with the same key_prefix that
                     // are ordered before this result. Buffer it.
-                    result_buffer.push((IndexKeyBytes(key), ts, doc, prev_ts));
+                    result_buffer.push(key, document)?;
                     stats.max_rows_buffered =
-                        cmp::max(result_buffer.len(), stats.max_rows_buffered);
+                        cmp::max(result_buffer.rows.len(), stats.max_rows_buffered);
                 }
             }
 
             if batch_rows < batch_size as usize {
                 // Yield any remaining values.
-                result_buffer.sort_by(|a, b| a.0.cmp(&b.0));
-                for (key, ts, doc, prev_ts) in order.apply(result_buffer.drain(..)) {
-                    if interval.contains(&key) {
-                        stats.rows_returned += 1;
-                        yield (key, ts, doc, prev_ts);
-                    } else {
-                        stats.rows_skipped_out_of_range += 1;
-                    }
+                for (key, document) in result_buffer.drain_sorted(order) {
+                    let document = decode_index_document(index_id, key.len(), document)?;
+                    stats.rows_returned += 1;
+                    yield (key, document);
                 }
                 has_more = false;
             }
@@ -972,12 +957,21 @@ impl<RT: Runtime> Reader<RT> {
         };
         let ts = Timestamp::try_from(row.get_opt::<i64, _>(0).context("row[0]")??)?;
         let tablet_id = TabletId(bytes_col(&row, 1)?.try_into()?);
-        let value = maybe_bytes_col(&row, 2)?
-            .ok_or_else(|| anyhow::anyhow!("Dangling index reference for {:?} {:?}", key, ts))?;
+        let key_len = key.len();
+        let value = maybe_bytes_col(&row, 2)?.with_context(|| {
+            format!(
+                "Dangling index reference: index_id={index_id}, tablet_id={tablet_id}, ts={ts}, \
+                 key_len={key_len}"
+            )
+        })?;
         let prev_ts: Option<i64> = row.get_opt(3).context("row[3]")??;
         let prev_ts = prev_ts.map(Timestamp::try_from).transpose()?;
-        let value = document_encoding::decode(value, tablet_id)?
-            .with_context(|| format!("Index reference to deleted document {key:?} {ts:?}"))?;
+        let value = document_encoding::decode(value, tablet_id)?.with_context(|| {
+            format!(
+                "Index reference to deleted document: index_id={index_id}, tablet_id={tablet_id}, \
+                 ts={ts}, key_len={key_len}"
+            )
+        })?;
         Ok(Some(LatestDocument { ts, value, prev_ts }))
     }
 
@@ -1003,6 +997,21 @@ impl<RT: Runtime> Reader<RT> {
         query.push(id.into());
         query.push(ts.into());
     }
+}
+
+fn decode_index_document(
+    index_id: IndexId,
+    key_len: usize,
+    document: EncodedIndexDocument,
+) -> anyhow::Result<LatestDocument> {
+    let ts = document.ts;
+    let tablet_id = document.tablet;
+    document.decode()?.with_context(|| {
+        format!(
+            "Index reference to deleted document: index_id={index_id}, tablet_id={tablet_id}, \
+             ts={ts}, key_len={key_len}"
+        )
+    })
 }
 
 /// Takes the key columns out of the `Row`

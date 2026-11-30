@@ -19,16 +19,26 @@ use std::{
 };
 
 use common::{
+    index::IndexKeyBytes,
+    knobs::{
+        MYSQL_INDEX_PREFIX_BUFFER_MAX_BYTES,
+        MYSQL_INDEX_PREFIX_BUFFER_MAX_ROWS,
+    },
     persistence::{
+        IndexPrefixBufferLimit,
+        LatestDocument,
         Persistence,
         PersistenceReader,
     },
+    query::Order,
     runtime::Runtime,
     shutdown::ShutdownSignal,
     types::{
         DeploymentId,
         PersistenceVersion,
+        Timestamp,
     },
+    value::TabletId,
 };
 pub use connection::ConvexMySqlPool;
 pub use leases::ClusterLeases;
@@ -62,6 +72,70 @@ pub use deployment_deletion::{
     DeploymentDeletionTable,
     DeploymentDeletionTarget,
 };
+
+#[derive(Default)]
+struct IndexPrefixBuffer {
+    rows: Vec<(IndexKeyBytes, EncodedIndexDocument)>,
+    bytes: usize,
+}
+
+#[derive(Clone)]
+struct EncodedIndexDocument {
+    value: Vec<u8>,
+    tablet: TabletId,
+    ts: Timestamp,
+    prev_ts: Option<Timestamp>,
+}
+
+impl EncodedIndexDocument {
+    fn decode(self) -> anyhow::Result<Option<LatestDocument>> {
+        Ok(
+            document_encoding::decode(&self.value, self.tablet)?.map(|value| LatestDocument {
+                ts: self.ts,
+                value,
+                prev_ts: self.prev_ts,
+            }),
+        )
+    }
+}
+
+impl IndexPrefixBuffer {
+    fn push(
+        &mut self,
+        key: IndexKeyBytes,
+        document: EncodedIndexDocument,
+    ) -> Result<(), IndexPrefixBufferLimit> {
+        if let Some(limit) = *MYSQL_INDEX_PREFIX_BUFFER_MAX_ROWS
+            && self.rows.len() >= limit
+        {
+            return Err(IndexPrefixBufferLimit::Rows(limit));
+        }
+        if let Some(limit) = *MYSQL_INDEX_PREFIX_BUFFER_MAX_BYTES {
+            let bytes = self.bytes
+                + key.len()
+                + document.value.len()
+                + size_of::<(IndexKeyBytes, EncodedIndexDocument)>();
+            if bytes > limit {
+                return Err(IndexPrefixBufferLimit::Bytes(limit));
+            }
+            self.bytes = bytes;
+        }
+        self.rows.push((key, document));
+        Ok(())
+    }
+
+    fn drain_sorted(
+        &mut self,
+        order: Order,
+    ) -> impl Iterator<Item = (IndexKeyBytes, EncodedIndexDocument)> + '_ {
+        self.rows.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        if order == Order::Desc {
+            self.rows.reverse();
+        }
+        self.bytes = 0;
+        self.rows.drain(..)
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct MySqlInstanceName {

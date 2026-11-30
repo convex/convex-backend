@@ -21,7 +21,6 @@ use common::{
         MYSQL_MIN_QUERY_BATCH_SIZE,
     },
     persistence::{
-        DocumentLogEntry,
         LatestDocument,
         RetentionValidator,
     },
@@ -46,14 +45,15 @@ use futures::{
     TryStreamExt,
 };
 use futures_async_stream::try_stream_block;
-use mysql_async::Value;
+use mysql_async::{
+    Row,
+    Value,
+};
 
 use super::{
     column,
-    persistence::{
-        fetch_document_revisions,
-        PublishedBucketBounds,
-    },
+    documents,
+    persistence::PublishedBucketBounds,
     sql::{
         self,
         IndexQueryType,
@@ -65,12 +65,13 @@ use super::{
 use crate::{
     chunks::smart_chunks,
     connection::is_no_such_table_error,
-    document_encoding,
     metrics::{
         self,
         PointReadOutcome,
     },
     ConvexMySqlPool,
+    EncodedIndexDocument,
+    IndexPrefixBuffer,
 };
 
 /// A persisted index row refers to a missing or deleted document revision.
@@ -162,7 +163,7 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
             let mut page_size =
                 size_hint.clamp(*MYSQL_MIN_QUERY_BATCH_SIZE, *MYSQL_MAX_QUERY_BATCH_SIZE);
             let mut buffered_prefix = None;
-            let mut buffered = Vec::new();
+            let mut buffered = IndexPrefixBuffer::default();
             let mut refreshed = false;
             loop {
                 let concurrency = index_scan_concurrency(page_size);
@@ -290,7 +291,7 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
                 };
                 let rows_loaded = rows.len();
                 let mut cursor = None;
-                for row in rows {
+                for mut row in rows {
                     stats.rows_read += 1;
                     let prefix = column::bytes(&row, 1)?.to_vec();
                     let suffix_hash = column::bytes(&row, 2)?.to_vec();
@@ -299,12 +300,10 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
                         suffix_hash,
                     });
                     if buffered_prefix.as_ref().is_some_and(|p| p != &prefix) {
-                        buffered.sort_by(|a: &(IndexKeyBytes, LatestDocument), b| a.0.cmp(&b.0));
-                        if order == Order::Desc {
-                            buffered.reverse();
-                        }
-                        for result in buffered.drain(..) {
-                            yield result;
+                        for (key, document) in buffered.drain_sorted(order) {
+                            let document =
+                                decode_index_document(persistence_index_id, key.len(), document)?;
+                            yield (key, document);
                         }
                     }
                     buffered_prefix = Some(prefix.clone());
@@ -319,6 +318,7 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
                         key.extend_from_slice(suffix);
                     }
                     let key = IndexKeyBytes(key);
+                    let key_len = key.len();
                     if !interval.contains(&key) {
                         stats.rows_skipped_out_of_range += 1;
                         continue;
@@ -336,41 +336,54 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
                                 table_id,
                                 InternalId::try_from(column::bytes(&row, 6)?)?,
                             );
-                            let entry = documents
+                            documents
                                 .get(&(id, ts))
                                 .context(DanglingIndexReference)
                                 .with_context(|| {
-                                    format!("Dangling index reference for {key:?} {ts:?}")
-                                })?;
-                            let value = entry
-                                .value
-                                .clone()
+                                    format!(
+                                        "Dangling index reference: persistence_index_id={}, \
+                                         document_id={id}, ts={ts}, key_len={key_len}",
+                                        persistence_index_id.value()
+                                    )
+                                })?
+                                .as_ref()
                                 .context(DanglingIndexReference)
                                 .with_context(|| {
-                                    format!("Index reference to deleted document {key:?} {ts:?}")
-                                })?;
-                            LatestDocument {
-                                ts,
-                                value,
-                                prev_ts: entry.prev_ts,
-                            }
+                                    format!(
+                                        "Index reference to deleted document: \
+                                         persistence_index_id={}, document_id={id}, ts={ts}, \
+                                         key_len={key_len}",
+                                        persistence_index_id.value()
+                                    )
+                                })?
+                                .clone()
                         },
                         IndexQueryType::JoinDocuments => {
                             anyhow::ensure!(
                                 documents.is_none(),
                                 "Unexpected separately fetched documents for joined index query"
                             );
-                            joined_document(&row, 7, table_id, &key.0, ts)?
+                            joined_document(
+                                &mut row,
+                                7,
+                                persistence_index_id,
+                                table_id,
+                                key_len,
+                                ts,
+                            )?
                         },
                     };
-                    buffered.push((key, document));
-                    stats.rows_returned += 1;
-                    stats.max_rows_buffered = stats.max_rows_buffered.max(buffered.len());
                     if complete_key {
                         buffered_prefix = None;
-                        for result in buffered.drain(..) {
-                            yield result;
-                        }
+                        let document =
+                            decode_index_document(persistence_index_id, key_len, document)?;
+                        stats.rows_returned += 1;
+                        stats.max_rows_buffered = stats.max_rows_buffered.max(1);
+                        yield (key, document);
+                    } else {
+                        buffered.push(key, document)?;
+                        stats.rows_returned += 1;
+                        stats.max_rows_buffered = stats.max_rows_buffered.max(buffered.rows.len());
                     }
                 }
                 if rows_loaded < page_size {
@@ -386,12 +399,9 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
                     page_size = (page_size * 2).min(*MYSQL_MAX_QUERY_DYNAMIC_BATCH_SIZE);
                 }
             }
-            buffered.sort_by(|a: &(IndexKeyBytes, LatestDocument), b| a.0.cmp(&b.0));
-            if order == Order::Desc {
-                buffered.reverse();
-            }
-            for result in buffered {
-                yield result;
+            for (key, document) in buffered.drain_sorted(order) {
+                let document = decode_index_document(persistence_index_id, key.len(), document)?;
+                yield (key, document);
             }
         })
     }
@@ -419,7 +429,7 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
         stats.sql_statements += 1;
         let row = connection.query_optional(&query, params).await?;
         execute_timer.finish();
-        let Some(row) = row else {
+        let Some(mut row) = row else {
             cover!(super::coverage::POINT_READ_MISSING);
             metrics::log_v6_point_read(self.pool.cluster_name(), PointReadOutcome::Missing);
             return Ok(None);
@@ -433,7 +443,9 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
         }
         let table_id = TabletId(InternalId::try_from(column::bytes(&row, 1)?)?);
         anyhow::ensure!(table_id == tablet_id);
-        let document = joined_document(&row, 2, table_id, key, ts)?;
+        let key_len = key.len();
+        let document = joined_document(&mut row, 2, index_id, table_id, key_len, ts)?;
+        let document = decode_index_document(index_id, key_len, document)?;
         stats.rows_read += 1;
         stats.rows_returned += 1;
         cover!(super::coverage::POINT_READ_HIT);
@@ -446,7 +458,8 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
         rows: &[mysql_async::Row],
         concurrency: usize,
         stats: &mut metrics::QueryIndexStats<'_>,
-    ) -> anyhow::Result<HashMap<(InternalDocumentId, Timestamp), DocumentLogEntry>> {
+    ) -> anyhow::Result<HashMap<(InternalDocumentId, Timestamp), Option<EncodedIndexDocument>>>
+    {
         let pointers = rows
             .iter()
             .map(|row| {
@@ -457,15 +470,7 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
             })
             .collect::<anyhow::Result<Vec<_>>>()?;
         let queries: Vec<_> = smart_chunks(&pointers)
-            .map(|chunk| {
-                fetch_document_revisions(
-                    self.pool,
-                    self.db_name,
-                    self.deployment_id,
-                    &self.documents,
-                    chunk,
-                )
-            })
+            .map(|chunk| self.fetch_document_revisions(chunk))
             .collect();
         stats.sql_statements += queries.len();
         let results: Vec<_> = stream::iter(queries)
@@ -474,38 +479,101 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
             .await?;
         // Exact-revision SQL can reorder and deduplicate pointers. The captured
         // index page preserves their scan order, even if log buckets are dropped.
-        Ok(results
-            .into_iter()
-            .flatten()
-            .map(|entry| ((entry.id, entry.ts), entry))
-            .collect())
+        Ok(results.into_iter().flatten().collect())
+    }
+
+    async fn fetch_document_revisions(
+        &self,
+        revisions: &[(InternalDocumentId, Timestamp)],
+    ) -> anyhow::Result<
+        Vec<(
+            (InternalDocumentId, Timestamp),
+            Option<EncodedIndexDocument>,
+        )>,
+    > {
+        let mut params = vec![self.documents.tenant_value(self.deployment_id)];
+        for &(id, ts) in revisions {
+            params.extend([
+                Value::Bytes(id.table().0.into()),
+                Value::Bytes(id.internal_id().into()),
+                Value::Int(i64::from(ts)),
+            ]);
+        }
+        let query = documents::exact_revision_chunk(revisions.len(), &self.documents);
+        let mut connection = self
+            .pool
+            .acquire("v6_index_scan_documents", self.db_name)
+            .await?;
+        connection
+            .query_collect(&query, params, revisions.len(), |mut row| {
+                let id = InternalId::try_from(column::bytes(&row, 0)?)?;
+                let ts = Timestamp::try_from(row.get_opt::<i64, _>(1).context("row[1]")??)?;
+                let tablet = TabletId(InternalId::try_from(column::bytes(&row, 2)?)?);
+                let deleted: bool = row.get_opt(4).context("row[4]")??;
+                let document = if deleted {
+                    None
+                } else {
+                    let prev_ts: Option<i64> = row.get_opt(5).context("row[5]")??;
+                    Some(EncodedIndexDocument {
+                        value: row.take_opt(3).context("row[3]")??,
+                        tablet,
+                        ts,
+                        prev_ts: prev_ts.map(Timestamp::try_from).transpose()?,
+                    })
+                };
+                Ok(((InternalDocumentId::new(tablet, id), ts), document))
+            })
+            .await
     }
 }
 
-/// Decodes the document that the `documents` join attached to an index row:
-/// `json_value` at column `json_value_col`, then `prev_ts`.
 fn joined_document(
-    row: &mysql_async::Row,
+    row: &mut Row,
     json_value_col: usize,
+    index_id: PersistenceIndexId,
     table_id: TabletId,
-    key: &[u8],
+    key_len: usize,
     ts: Timestamp,
-) -> anyhow::Result<LatestDocument> {
-    let encoded = column::maybe_bytes(row, json_value_col)?
-        .context(DanglingIndexReference)
-        .with_context(|| format!("Dangling index reference for {key:?} {ts:?}"))?;
-    let value = document_encoding::decode(encoded, table_id)?
-        .context(DanglingIndexReference)
-        .with_context(|| format!("Index reference to deleted document {key:?} {ts:?}"))?;
+) -> anyhow::Result<EncodedIndexDocument> {
+    let value: Option<Vec<u8>> = row
+        .take_opt(json_value_col)
+        .with_context(|| format!("row[{json_value_col}]"))??;
+    let value = value.context(DanglingIndexReference).with_context(|| {
+        format!(
+            "Dangling index reference: persistence_index_id={}, tablet_id={table_id}, ts={ts}, \
+             key_len={key_len}",
+            index_id.value()
+        )
+    })?;
     let prev_ts_col = json_value_col + 1;
     let prev_ts: Option<i64> = row
         .get_opt(prev_ts_col)
         .with_context(|| format!("row[{prev_ts_col}]"))??;
-    Ok(LatestDocument {
+    Ok(EncodedIndexDocument {
+        tablet: table_id,
         ts,
         value,
         prev_ts: prev_ts.map(Timestamp::try_from).transpose()?,
     })
+}
+
+fn decode_index_document(
+    index_id: PersistenceIndexId,
+    key_len: usize,
+    document: EncodedIndexDocument,
+) -> anyhow::Result<LatestDocument> {
+    let ts = document.ts;
+    let tablet_id = document.tablet;
+    document
+        .decode()?
+        .context(DanglingIndexReference)
+        .with_context(|| {
+            format!(
+                "Index reference to deleted document: persistence_index_id={}, \
+                 tablet_id={tablet_id}, ts={ts}, key_len={key_len}",
+                index_id.value()
+            )
+        })
 }
 
 /// Parallel fetching adds a database round trip, so each worker needs enough

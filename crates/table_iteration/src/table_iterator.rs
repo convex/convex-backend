@@ -31,6 +31,7 @@ use common::{
         new_static_repeatable_recent,
         DocumentLogEntry,
         DocumentPrevTsQuery,
+        IndexPrefixBufferLimit,
         LatestDocument,
         PersistenceReader,
         RepeatablePersistence,
@@ -107,6 +108,14 @@ fn cursor_has_walked(cursor: Option<&CursorPosition>, key: &IndexKeyBytes) -> bo
 pub struct TableIterator<RT: Runtime> {
     inner: TableIteratorInner<RT>,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SnapshotSource {
+    Page,
+    Log,
+}
+
+type SnapshotIndexEntry = (SnapshotSource, IndexKeyBytes, LatestDocument);
 
 impl<RT: Runtime> TableIterator<RT> {
     pub fn new(
@@ -186,7 +195,17 @@ impl<RT: Runtime> TableIterator<RT> {
         tablet_id: TabletId,
         cursor: &mut TableScanCursor,
     ) -> anyhow::Result<(Vec<(IndexKeyBytes, LatestDocument)>, RepeatableTimestamp)> {
-        self.inner.fetch_page(index_id, tablet_id, cursor).await
+        let IndexPage {
+            documents,
+            read_ts,
+            next_cursor,
+            terminal_error,
+        } = self.inner.fetch_page(index_id, tablet_id, cursor).await?;
+        if let Some(error) = terminal_error {
+            return Err(error);
+        }
+        *cursor = next_cursor;
+        Ok((documents, read_ts))
     }
 
     #[try_stream(ok = LatestDocument, error = anyhow::Error)]
@@ -212,8 +231,28 @@ impl<RT: Runtime> TableIterator<RT> {
         indexed_fields: IndexedFields,
         cursor: Option<CursorPosition>,
     ) {
+        let stream = self.stream_documents_in_table_by_index_ordered_with_source(
+            tablet_id,
+            index_id,
+            indexed_fields,
+            cursor,
+        );
+        pin_mut!(stream);
+        while let Some((_, key, rev)) = stream.try_next().await? {
+            yield (key, rev);
+        }
+    }
+
+    #[try_stream(ok = SnapshotIndexEntry, error = anyhow::Error)]
+    pub async fn stream_documents_in_table_by_index_ordered_with_source(
+        self,
+        tablet_id: TabletId,
+        index_id: IndexRef,
+        indexed_fields: IndexedFields,
+        cursor: Option<CursorPosition>,
+    ) {
         let mut iterator = self.multi(vec![]);
-        let stream = iterator.stream_documents_in_table_by_index(
+        let stream = iterator.stream_documents_in_table_by_index_ordered_with_source(
             tablet_id,
             index_id,
             indexed_fields,
@@ -222,6 +261,82 @@ impl<RT: Runtime> TableIterator<RT> {
         pin_mut!(stream);
         while let Some(rev) = stream.try_next().await? {
             yield rev;
+        }
+    }
+
+    /// Read the snapshot strictly after `cursor`, without retaining changed
+    /// document IDs or keys between pages. Page entries are in physical scan
+    /// order; log entries can appear before or after their place in that order.
+    ///
+    /// Only the first post-snapshot change points to the snapshot revision.
+    /// Replay it if its key is beyond the previous physical cursor: earlier
+    /// pages have already covered keys at or below that cursor, and the current
+    /// page read after the change.
+    #[try_stream(ok = SnapshotIndexEntry, error = anyhow::Error)]
+    pub async fn stream_documents_in_table_by_index_unordered(
+        self,
+        tablet_id: TabletId,
+        index_id: IndexRef,
+        indexed_fields: IndexedFields,
+        cursor: Option<CursorPosition>,
+    ) {
+        let mut cursor = TableScanCursor { index_key: cursor };
+        let snapshot_ts = self.inner.snapshot_ts;
+        let mut previous_read_ts = snapshot_ts;
+        let pause_client = self.inner.runtime.pause_client();
+        while cursor.index_key != Some(CursorPosition::End) {
+            pause_client.wait("before_index_page").await;
+            let IndexPage {
+                documents,
+                read_ts,
+                next_cursor,
+                terminal_error,
+            } = self.inner.fetch_page(index_id, tablet_id, &cursor).await?;
+            anyhow::ensure!(read_ts >= previous_read_ts);
+
+            for (key, rev) in documents {
+                if rev.ts <= *snapshot_ts {
+                    tokio::task::consume_budget().await;
+                    yield (SnapshotSource::Page, key, rev);
+                }
+            }
+
+            if read_ts > previous_read_ts {
+                let persistence = RepeatablePersistence::new(
+                    self.inner.persistence.clone(),
+                    read_ts,
+                    self.inner.retention_validator.clone(),
+                );
+                let changed = persistence
+                    .load_documents_from_table(
+                        tablet_id,
+                        TimestampRange::new(previous_read_ts.succ()?..=*read_ts),
+                        Order::Asc,
+                    )
+                    .try_filter_map(|entry| async move {
+                        Ok(entry
+                            .prev_ts
+                            .filter(|&prev_ts| prev_ts <= *snapshot_ts)
+                            .map(|prev_ts| (entry.id, PrevTs { prev_ts })))
+                    });
+                let revisions = self.inner.load_revisions_at_snapshot_ts(changed);
+                pin_mut!(revisions);
+                while let Some(rev) = revisions.try_next().await? {
+                    let key = rev.value.index_key(&indexed_fields).to_bytes();
+                    if !cursor_has_walked(cursor.index_key.as_ref(), &key)
+                        && (terminal_error.is_none()
+                            || cursor_has_walked(next_cursor.index_key.as_ref(), &key))
+                    {
+                        tokio::task::consume_budget().await;
+                        yield (SnapshotSource::Log, key, rev);
+                    }
+                }
+            }
+            if let Some(error) = terminal_error {
+                Err(error)?;
+            }
+            cursor = next_cursor;
+            previous_read_ts = read_ts;
         }
     }
 }
@@ -284,7 +399,12 @@ impl<RT: Runtime> LatestTableIterator<RT> {
         loop {
             let pause_client = self.runtime.pause_client();
             pause_client.wait("before_latest_page").await;
-            let (page, ts) = fetch_page(
+            let IndexPage {
+                documents,
+                read_ts,
+                next_cursor,
+                terminal_error,
+            } = fetch_page(
                 &self.persistence,
                 &self.retention_validator,
                 self.page_size,
@@ -292,12 +412,16 @@ impl<RT: Runtime> LatestTableIterator<RT> {
                 Some(&self.latest_ts_source),
                 by_id,
                 tablet_id,
-                &mut cursor,
+                &cursor,
             )
             .await?;
-            for (_, doc) in page {
+            if let Some(error) = terminal_error {
+                Err(error)?;
+            }
+            cursor = next_cursor;
+            for (_, doc) in documents {
                 tokio::task::consume_budget().await;
-                yield (doc, ts);
+                yield (doc, read_ts);
             }
             if matches!(cursor.index_key, Some(CursorPosition::End)) {
                 break;
@@ -385,6 +509,26 @@ impl<RT: Runtime> MultiTableIterator<RT> {
         yield Either::Right(self);
     }
 
+    #[try_stream(ok = (IndexKeyBytes, LatestDocument), error = anyhow::Error)]
+    pub async fn stream_documents_in_table_by_index(
+        &mut self,
+        tablet_id: TabletId,
+        index_id: IndexRef,
+        indexed_fields: IndexedFields,
+        cursor: Option<CursorPosition>,
+    ) {
+        let stream = self.stream_documents_in_table_by_index_ordered_with_source(
+            tablet_id,
+            index_id,
+            indexed_fields,
+            cursor,
+        );
+        pin_mut!(stream);
+        while let Some((_, key, rev)) = stream.try_next().await? {
+            yield (key, rev);
+        }
+    }
+
     /// Algorithm overview:
     /// Walk a table ordered by an index at snapshot_ts which may be outside
     /// retention, so you can't walk the index directly.
@@ -410,8 +554,8 @@ impl<RT: Runtime> MultiTableIterator<RT> {
     /// additionally remembers this metadata for every table that the caller is
     /// interested in. This allows each subsequent table iteration to continue
     /// where the previous walk left off.
-    #[try_stream(ok = (IndexKeyBytes, LatestDocument), error = anyhow::Error)]
-    pub async fn stream_documents_in_table_by_index(
+    #[try_stream(ok = SnapshotIndexEntry, error = anyhow::Error)]
+    async fn stream_documents_in_table_by_index_ordered_with_source(
         &mut self,
         tablet_id: TabletId,
         index_id: IndexRef,
@@ -469,10 +613,13 @@ impl<RT: Runtime> MultiTableIterator<RT> {
             let pause_client = self.inner.runtime.pause_client();
             pause_client.wait("before_index_page").await;
             let page_start = cursor.index_key.clone();
-            let (page, new_end_ts) = self
-                .inner
-                .fetch_page(index_id, tablet_id, &mut cursor)
-                .await?;
+            let IndexPage {
+                documents,
+                read_ts: new_end_ts,
+                next_cursor,
+                terminal_error,
+            } = self.inner.fetch_page(index_id, tablet_id, &cursor).await?;
+            cursor = next_cursor;
             anyhow::ensure!(*new_end_ts >= self.end_ts);
             let page_end = cursor
                 .index_key
@@ -481,11 +628,21 @@ impl<RT: Runtime> MultiTableIterator<RT> {
             // Filter out rows from the index scan that were modified after
             // snapshot_ts. Such documents will be found when walking the
             // documents log to generate skipped_keys.
-            let page: BTreeMap<_, _> = page
+            let page: BTreeMap<_, _> = documents
                 .into_iter()
                 .filter(|(_, rev)| rev.ts <= *self.inner.snapshot_ts)
                 .map(|(index_key, LatestDocument { ts, value, prev_ts })| {
-                    (index_key, (ts, IterationDocument::Full { value, prev_ts }))
+                    (
+                        index_key,
+                        (
+                            ts,
+                            IterationDocument::Full {
+                                value,
+                                prev_ts,
+                                source: SnapshotSource::Page,
+                            },
+                        ),
+                    )
                 })
                 .collect();
 
@@ -527,7 +684,7 @@ impl<RT: Runtime> MultiTableIterator<RT> {
             };
             // Merge index walk and skipped keys into BTreeMap, which sorts by index key.
             let merged_page =
-                IterationDocuments::new(page.into_iter().chain(page_skipped_keys).collect());
+                IterationDocuments::new(page_skipped_keys.into_iter().chain(page).collect());
 
             // Sanity check output.
             let all_ids: BTreeSet<_> = merged_page
@@ -536,31 +693,34 @@ impl<RT: Runtime> MultiTableIterator<RT> {
                 .collect();
             anyhow::ensure!(
                 all_ids.len() == merged_page.len(),
-                "duplicate id in table iterator {merged_page:?}"
+                "duplicate id in table iterator for index {index_id:?}"
             );
             anyhow::ensure!(
                 merged_page
                     .values()
                     .all(|(ts, _)| *ts <= *self.inner.snapshot_ts),
-                "document after snapshot in table iterator {merged_page:?}"
+                "document after snapshot in table iterator for index {index_id:?}"
             );
             anyhow::ensure!(
                 merged_page.keys().all(|key| {
                     !cursor_has_walked(page_start.as_ref(), key)
                         && cursor_has_walked(Some(page_end), key)
                 }),
-                "document outside page in table iterator {merged_page:?}"
+                "document outside page in table iterator for index {index_id:?}"
             );
 
             let mut merged_page_docs = self.inner.reload_revisions_at_snapshot_ts(merged_page);
-            while let Some((key, rev)) = merged_page_docs.try_next().await? {
+            while let Some((source, key, rev)) = merged_page_docs.try_next().await? {
                 // The caller will likely consume the documents in a CPU-intensive loop,
                 // and `merged_page_docs.try_next().await` will often be Ready
                 // immediately, so it won't yield.
                 // Make sure we yield to not starve other tokio tasks.
                 tokio::task::consume_budget().await;
 
-                yield (key, rev);
+                yield (source, key, rev);
+            }
+            if let Some(error) = terminal_error {
+                Err(error)?;
             }
             if matches!(page_end, CursorPosition::End) {
                 // If we are done, all skipped_keys would be put in this final page.
@@ -649,8 +809,8 @@ impl<RT: Runtime> TableIteratorInner<RT> {
         &self,
         index_id: IndexRef,
         tablet_id: TabletId,
-        cursor: &mut TableScanCursor,
-    ) -> anyhow::Result<(Vec<(IndexKeyBytes, LatestDocument)>, RepeatableTimestamp)> {
+        cursor: &TableScanCursor,
+    ) -> anyhow::Result<IndexPage> {
         fetch_page(
             &self.persistence,
             &self.retention_validator,
@@ -749,18 +909,22 @@ impl<RT: Runtime> TableIteratorInner<RT> {
 
     /// Like `load_revisions_at_snapshot_ts` but doesn't need to fetch
     /// if the IterationDocument has the Full document.
-    #[try_stream(boxed, ok = (IndexKeyBytes, LatestDocument), error = anyhow::Error)]
+    #[try_stream(boxed, ok = SnapshotIndexEntry, error = anyhow::Error)]
     async fn reload_revisions_at_snapshot_ts(&self, documents: IterationDocuments) {
         let mut current_batch = Vec::new();
         for (key, (ts, doc)) in documents.into_iter() {
             match doc {
-                IterationDocument::Full { value, prev_ts } => {
+                IterationDocument::Full {
+                    value,
+                    prev_ts,
+                    source,
+                } => {
                     let mut flush = self.load_index_entries_at_snapshot_ts(current_batch);
                     while let Some((key, rev)) = flush.try_next().await? {
-                        yield (key, rev);
+                        yield (SnapshotSource::Log, key, rev);
                     }
                     current_batch = Vec::new();
-                    yield (key, LatestDocument { ts, value, prev_ts });
+                    yield (source, key, LatestDocument { ts, value, prev_ts });
                 },
                 IterationDocument::Id(id) => {
                     current_batch.push((id, ts, key));
@@ -769,7 +933,7 @@ impl<RT: Runtime> TableIteratorInner<RT> {
         }
         let mut flush = self.load_index_entries_at_snapshot_ts(current_batch);
         while let Some((key, rev)) = flush.try_next().await? {
-            yield (key, rev);
+            yield (SnapshotSource::Log, key, rev);
         }
     }
 }
@@ -779,6 +943,7 @@ enum IterationDocument {
     Full {
         value: ResolvedDocument,
         prev_ts: Option<Timestamp>,
+        source: SnapshotSource,
     },
     Id(InternalDocumentId),
 }
@@ -826,6 +991,7 @@ impl IterationDocuments {
                     IterationDocument::Full {
                         value: doc,
                         prev_ts,
+                        source: SnapshotSource::Log,
                     },
                 ),
             );
@@ -868,8 +1034,15 @@ impl Deref for IterationDocuments {
     }
 }
 
-/// Read one page of `index_id` in `tablet_id` after `cursor`, advancing the
-/// cursor, and return the page with the repeatable timestamp it was read at.
+struct IndexPage {
+    documents: Vec<(IndexKeyBytes, LatestDocument)>,
+    read_ts: RepeatableTimestamp,
+    next_cursor: TableScanCursor,
+    terminal_error: Option<anyhow::Error>,
+}
+
+/// Read one page of `index_id` in `tablet_id` after `cursor`, and return the
+/// page with the repeatable timestamp it was read at and the cursor after it.
 ///
 /// Each page is read at `max(min_ts, new_static_repeatable_recent())`, which
 /// satisfies every constraint on a walk's page timestamps:
@@ -894,12 +1067,12 @@ async fn fetch_page(
     latest_ts_source: Option<&LatestTsSource>,
     index_id: IndexRef,
     tablet_id: TabletId,
-    cursor: &mut TableScanCursor,
-) -> anyhow::Result<(Vec<(IndexKeyBytes, LatestDocument)>, RepeatableTimestamp)> {
+    cursor: &TableScanCursor,
+) -> anyhow::Result<IndexPage> {
     // An empty page never advances the cursor, so a zero page size would loop
     // forever.
     anyhow::ensure!(page_size > 0, "table iterator page size must be positive");
-    for attempt in 0.. {
+    'retry: for attempt in 0.. {
         let recent_ts = {
             let _timer = page_timer("ts");
             match latest_ts_source {
@@ -924,24 +1097,40 @@ async fn fetch_page(
             None,
         );
         let scan_timer = page_timer("scan");
-        let documents_in_page: Vec<_> = match stream.take(page_size).try_collect().await {
-            Ok(docs) => docs,
-            Err(e)
-                if attempt < *TABLE_ITERATOR_MAX_RETRIES
-                    && (e.is_out_of_retention() || e.is::<DatabaseTimeoutError>()) =>
-            {
-                tracing::warn!("TableIterator hit retriable error {e}, retrying...");
-                continue;
-            },
-            Err(e) => return Err(e),
-        };
-        drop(scan_timer);
-        if documents_in_page.len() < page_size {
-            cursor.advance(CursorPosition::End)?;
-        } else if let Some((index_key, ..)) = documents_in_page.last() {
-            cursor.advance(CursorPosition::After(index_key.clone()))?;
+        let stream = stream.take(page_size);
+        pin_mut!(stream);
+        let mut documents = Vec::new();
+        let mut terminal_error = None;
+        while let Some(result) = stream.next().await {
+            match result {
+                Ok(document) => documents.push(document),
+                Err(error) if error.is::<IndexPrefixBufferLimit>() && !documents.is_empty() => {
+                    terminal_error = Some(error);
+                    break;
+                },
+                Err(error)
+                    if attempt < *TABLE_ITERATOR_MAX_RETRIES
+                        && (error.is_out_of_retention() || error.is::<DatabaseTimeoutError>()) =>
+                {
+                    tracing::warn!("TableIterator hit retriable error {error}, retrying...");
+                    continue 'retry;
+                },
+                Err(error) => return Err(error),
+            }
         }
-        return Ok((documents_in_page, ts));
+        drop(scan_timer);
+        let mut next_cursor = cursor.clone();
+        if documents.len() < page_size && terminal_error.is_none() {
+            next_cursor.advance(CursorPosition::End)?;
+        } else if let Some((index_key, ..)) = documents.last() {
+            next_cursor.advance(CursorPosition::After(index_key.clone()))?;
+        }
+        return Ok(IndexPage {
+            documents,
+            read_ts: ts,
+            next_cursor,
+            terminal_error,
+        });
     }
     unreachable!()
 }
