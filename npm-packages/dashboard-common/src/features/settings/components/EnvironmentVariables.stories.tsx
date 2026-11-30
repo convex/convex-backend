@@ -44,6 +44,12 @@ export const Empty: Story = {
   },
 };
 
+export const Loading: Story = {
+  args: {
+    environmentVariables: undefined,
+  },
+};
+
 export const PasteMultipleNewVariables: Story = {
   args: {
     environmentVariables: [],
