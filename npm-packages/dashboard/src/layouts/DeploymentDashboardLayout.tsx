@@ -55,7 +55,7 @@ function CurrentDeploymentDashboardLayoutWhenLoggedIn({
       query.deploymentName !== undefined &&
       currentDeployment === undefined
     ) {
-      // This deployment does not exist (probably deactivated), so navigate away
+      // The deployment may have been deleted while the dashboard was open.
       void router.push(projectsURI);
     }
   });

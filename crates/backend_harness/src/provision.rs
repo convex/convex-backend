@@ -173,7 +173,7 @@ pub struct ProvisionHostCredentials {
     pub access_token: String,
 }
 
-/// Handle to provisioned backend. Deactivates/cleans up on drop
+/// Dropping the handle tears down the backend and deletes any hosted project.
 #[must_use]
 enum ProvisionHandle {
     BigBrain {

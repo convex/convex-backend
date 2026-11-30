@@ -34,7 +34,7 @@ pub fn log_provision(
 
 register_convex_counter!(
     DEACTIVATES_TOTAL,
-    "Number of deactivates",
+    "Project deletion attempts",
     &["status", "load_description"]
 );
 pub fn log_deactivate(metric_label: StaticMetricLabel, is_ok: bool) {
