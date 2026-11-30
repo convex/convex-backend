@@ -47,7 +47,7 @@ url_api = "https://api.github.com/repos/cargo-bins/cargo-binstall/releases/asset
 provenance = "github-attestations"
 
 [[tools."cargo:cargo-machete"]]
-version = "0.9.2"
+version = "0.10.1"
 backend = "cargo:cargo-machete"
 
 [[tools."cargo:cargo-sort"]]

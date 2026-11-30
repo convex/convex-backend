@@ -18,7 +18,7 @@ protoc   = "21.12"
 # Dev Cargo lint tools (prebuilt via cargo-binstall, no compile). `mise install`
 # pulls them in dev + CI (cached); the release images install only specific tools.
 cargo-binstall = "1.20.0"
-"cargo:cargo-machete" = "0.9.2"
+"cargo:cargo-machete" = "0.10.1"
 "cargo:cargo-sort" = "2.1.4"
 "github:WebAssembly/binaryen" = { version = "132", version_prefix = "version_" }
 "github:WebAssembly/wasi-sdk" = { version = "34", version_prefix = "wasi-sdk-", strip_components = 1, bin_path = "share/wasi-sysroot" }
