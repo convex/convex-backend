@@ -58,20 +58,41 @@ export const PasteMultipleNewVariables: Story = {
     await userEvent.click(canvas.getAllByRole("textbox", { name: "Name" })[1]);
     await userEvent.paste("LOG_LEVEL=info");
 
-    // TODO(#62999): The second paste drops API_URL. Both variables should
-    // remain and be saved together.
     const names = canvas.getAllByRole("textbox", { name: "Name" });
-    await expect(names).toHaveLength(1);
-    await expect(names[0]).toHaveValue("LOG_LEVEL");
+    await expect(names).toHaveLength(2);
+    await expect(names[0]).toHaveValue("API_URL");
+    await expect(names[1]).toHaveValue("LOG_LEVEL");
 
-    await userEvent.click(canvas.getByRole("button", { name: /^Save/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save All" }));
     await waitFor(() =>
       expect(args.updateEnvironmentVariables).toHaveBeenCalledWith(
-        [{ name: "LOG_LEVEL", value: "info" }],
+        [
+          { name: "API_URL", value: "https://api.example.com" },
+          { name: "LOG_LEVEL", value: "info" },
+        ],
         [],
         [],
       ),
     );
+  },
+};
+
+export const PasteIntoFilledRow: Story = {
+  args: {
+    environmentVariables: [],
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add" }));
+    await userEvent.click(canvas.getByRole("textbox", { name: "Name" }));
+    await userEvent.paste("API_URL=https://api.example.com");
+
+    await userEvent.click(canvas.getByRole("textbox", { name: "Name" }));
+    await userEvent.paste("LOG_LEVEL=info");
+
+    const names = canvas.getAllByRole("textbox", { name: "Name" });
+    await expect(names).toHaveLength(2);
+    await expect(names[0]).toHaveValue("API_URL");
+    await expect(names[1]).toHaveValue("LOG_LEVEL");
   },
 };
 
