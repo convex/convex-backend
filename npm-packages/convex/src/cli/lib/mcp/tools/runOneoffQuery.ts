@@ -1,12 +1,10 @@
 import { z } from "zod";
 import { ConvexTool } from "./index.js";
-import { loadSelectedDeploymentCredentials } from "../../api.js";
 import {
   RUN_ONEOFF_QUERY_SOURCE_DESCRIPTION,
   runTestFunctionQuery,
 } from "../../runTestFunction.js";
 import { ThrowingFetchError } from "../../utils/utils.js";
-import { getMcpDeploymentSelection } from "../requestContext.js";
 
 const inputSchema = z.object({
   deploymentSelector: z
@@ -59,16 +57,9 @@ export const RunOneoffQueryTool: ConvexTool<
   inputSchema,
   outputSchema,
   handler: async (ctx, args) => {
-    const { projectDir, deployment } =
-      await ctx.decodeDeploymentSelectorReadOnly(args.deploymentSelector);
-    process.chdir(projectDir);
-    const deploymentSelection = await getMcpDeploymentSelection(
-      ctx,
-      deployment,
-    );
-    const credentials = await loadSelectedDeploymentCredentials(
-      ctx,
-      deploymentSelection,
+    const { credentials } = await ctx.resolveDeploymentSelector(
+      args.deploymentSelector,
+      "readOnlyPii",
     );
     try {
       const outcome = await runTestFunctionQuery(ctx, {

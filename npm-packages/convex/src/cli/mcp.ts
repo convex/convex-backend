@@ -7,6 +7,7 @@ import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { actionDescription } from "./lib/command.js";
 import { checkAuthorization } from "./lib/login.js";
 import {
+  decodeDeploymentSelector,
   encodeDeploymentSelector,
   McpOptions,
   RequestContext,
@@ -164,8 +165,7 @@ export function makeServer(options: McpOptions) {
       const result = await mutex.runExclusive(async () => {
         const projectDir =
           "deploymentSelector" in input
-            ? ctx.decodeDeploymentSelectorUnchecked(input.deploymentSelector)
-                .projectDir
+            ? decodeDeploymentSelector(input.deploymentSelector).projectDir
             : (("projectDir" in input ? input.projectDir : undefined) ??
               options.projectDir);
         const previousDirectory = process.cwd();
@@ -202,9 +202,8 @@ export function makeServer(options: McpOptions) {
                   ...input,
                   deploymentSelector: encodeDeploymentSelector(
                     absoluteDirectory,
-                    ctx.decodeDeploymentSelectorUnchecked(
-                      input.deploymentSelector,
-                    ).deployment,
+                    decodeDeploymentSelector(input.deploymentSelector)
+                      .deployment,
                   ),
                 }
               : projectDir === undefined

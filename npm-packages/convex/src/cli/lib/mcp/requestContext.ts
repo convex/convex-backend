@@ -5,6 +5,8 @@ import {
   DeploymentSelectionWithinProject,
   deploymentSelectionWithinProjectSchema,
   DeploymentSelectionOptions,
+  DetailedDeploymentCredentials,
+  loadSelectedDeploymentCredentials,
 } from "../api.js";
 import { z } from "zod";
 import {
@@ -71,43 +73,30 @@ export class RequestContext implements Context {
     this._bigBrainAuth = auth;
   }
 
-  async decodeDeploymentSelector(encoded: string) {
+  /**
+   * The single way for a tool to get from an encoded deployment selector to
+   * credentials: decode, enter the project directory, select, load, and
+   * apply the production guard for the tool's access level. Tools declare
+   * their access level here and nowhere else.
+   */
+  async resolveDeploymentSelector(
+    encoded: string,
+    toolAccess: McpToolAccess,
+  ): Promise<{
+    projectDir: string;
+    credentials: DetailedDeploymentCredentials;
+  }> {
     const { projectDir, deployment } = decodeDeploymentSelector(encoded);
-    if (
-      deployment.kind === "prod" &&
-      !this.options.dangerouslyEnableProductionDeployments
-    ) {
-      return await this.crash({
-        exitCode: 1,
-        errorType: "fatal",
-        printedMessage:
-          "This tool cannot be used with production deployments. Use a read-only tool like `insights` instead, or enable production access with --dangerously-enable-production-deployments.",
-      });
+    if (deployment.kind === "prod") {
+      await assertProductionAccess(this, toolAccess);
     }
-    return { projectDir, deployment };
-  }
-
-  /** Decode a deployment selector without checking the production guard. Use for read-only tools that don't expose PII (e.g. insights). */
-  decodeDeploymentSelectorUnchecked(encoded: string) {
-    return decodeDeploymentSelector(encoded);
-  }
-
-  /** Decode a deployment selector for read-only tools that may expose PII (e.g. data, logs, queries). Requires --cautiously-allow-production-pii. */
-  async decodeDeploymentSelectorReadOnly(encoded: string) {
-    const { projectDir, deployment } = decodeDeploymentSelector(encoded);
-    if (
-      deployment.kind === "prod" &&
-      !this.options.dangerouslyEnableProductionDeployments &&
-      !this.options.cautiouslyAllowProductionPii
-    ) {
-      return await this.crash({
-        exitCode: 1,
-        errorType: "fatal",
-        printedMessage:
-          "This read-only tool may expose PII from production. Enable with --cautiously-allow-production-pii, or use --dangerously-enable-production-deployments for full access.",
-      });
-    }
-    return { projectDir, deployment };
+    process.chdir(projectDir);
+    const selection = await getMcpDeploymentSelection(this, deployment);
+    const credentials = await loadSelectedDeploymentCredentials(
+      this,
+      selection,
+    );
+    return { projectDir, credentials };
   }
 
   get productionDeploymentsDisabled() {
@@ -119,6 +108,48 @@ export class RequestContext implements Context {
       this.options.dangerouslyEnableProductionDeployments ||
       this.options.cautiouslyAllowProductionPii
     );
+  }
+}
+
+/**
+ * How much a tool does with a deployment, which decides what it may do with
+ * production: `mutating` tools need --dangerously-enable-production-deployments,
+ * `readOnlyPii` tools (data, logs, queries) also accept
+ * --cautiously-allow-production-pii, and `readOnlyNoPii` tools (insights,
+ * functionSpec, tables) are always allowed.
+ */
+export type McpToolAccess = "mutating" | "readOnlyPii" | "readOnlyNoPii";
+
+async function assertProductionAccess(
+  ctx: RequestContext,
+  toolAccess: McpToolAccess,
+): Promise<void> {
+  switch (toolAccess) {
+    case "mutating":
+      if (ctx.productionDeploymentsDisabled) {
+        return await ctx.crash({
+          exitCode: 1,
+          errorType: "fatal",
+          printedMessage:
+            "This tool cannot be used with production deployments. Use a read-only tool like `insights` instead, or enable production access with --dangerously-enable-production-deployments.",
+        });
+      }
+      return;
+    case "readOnlyPii":
+      if (!ctx.productionPiiAllowed) {
+        return await ctx.crash({
+          exitCode: 1,
+          errorType: "fatal",
+          printedMessage:
+            "This read-only tool may expose PII from production. Enable with --cautiously-allow-production-pii, or use --dangerously-enable-production-deployments for full access.",
+        });
+      }
+      return;
+    case "readOnlyNoPii":
+      return;
+    default: {
+      toolAccess satisfies never;
+    }
   }
 }
 
@@ -163,7 +194,13 @@ const payloadSchema = z.object({
   deployment: deploymentSelectionWithinProjectSchema,
 });
 
-function decodeDeploymentSelector(encoded: string) {
+/**
+ * Decode a selector without the production guard. Only for reading the
+ * project directory or echoing the selection back (`mcp.ts` uses it to `chdir`
+ * before each tool call); tools that act on a deployment must go through
+ * `RequestContext.resolveDeploymentSelector`, which applies the guard.
+ */
+export function decodeDeploymentSelector(encoded: string) {
   const [_, serializedPayload] = encoded.split(":");
   return payloadSchema.parse(JSON.parse(atob(serializedPayload)));
 }
@@ -172,6 +209,12 @@ function decodeDeploymentSelector(encoded: string) {
  * Get the deployment selection for MCP tools. The agent can pass different
  * values of `selectionWithinProject` into a tool, so we overwrite the
  * `selectionWithinProject` of the `DeploymentSelection` if it exists.
+ *
+ * Overwriting applies to `unspecified` too, on purpose: an agent that names no
+ * deployment gets the member's own dev deployment, whatever `CONVEX_DEPLOYMENT`
+ * pins. That relies on `handleOwnDev` authorizing a dev-typed pin by name (so a
+ * `dev:` pin resolves to that deployment) while treating a `prod:` pin as
+ * identifying only the project (so `unspecified` never reaches production).
  */
 export async function getMcpDeploymentSelection(
   ctx: RequestContext,

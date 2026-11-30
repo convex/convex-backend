@@ -11,7 +11,6 @@ import {
 import { z } from "zod";
 import { ConvexTool } from "./index.js";
 import { deploymentDashboardUrlPage } from "../../../lib/dashboard.js";
-import { getDeploymentSelection } from "../../../lib/deploymentSelection.js";
 
 const projectDirDescription = `
 The root directory of the Convex project. This is usually the editor's workspace directory
@@ -74,7 +73,13 @@ export const StatusTool: ConvexTool<typeof inputSchema, typeof outputSchema> = {
     const selectionWithinProject = deploymentSelectionWithinProjectFromOptions(
       ctx.options,
     );
-    const deploymentSelection = await getDeploymentSelection(ctx, ctx.options);
+    // Select through the same function the selector-taking tools use, so the
+    // deployment advertised here is the one they will resolve for this
+    // selector.
+    const deploymentSelection = await getMcpDeploymentSelection(
+      ctx,
+      selectionWithinProject,
+    );
     const credentials = await loadSelectedDeploymentCredentials(
       ctx,
       deploymentSelection,

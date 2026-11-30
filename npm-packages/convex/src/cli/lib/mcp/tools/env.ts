@@ -1,9 +1,7 @@
 import { z } from "zod";
 import { ConvexTool } from "./index.js";
-import { loadSelectedDeploymentCredentials } from "../../api.js";
 import { deploymentEnvBackend, envSet, envRemove, EnvVar } from "../../env.js";
 import { runSystemQuery } from "../../run.js";
-import { getMcpDeploymentSelection } from "../requestContext.js";
 
 // List Environment Variables
 const envListInputSchema = z.object({
@@ -42,17 +40,9 @@ export const EnvListTool: ConvexTool<
   inputSchema: envListInputSchema,
   outputSchema: envListOutputSchema,
   handler: async (ctx, args) => {
-    const { projectDir, deployment } = await ctx.decodeDeploymentSelector(
+    const { credentials } = await ctx.resolveDeploymentSelector(
       args.deploymentSelector,
-    );
-    process.chdir(projectDir);
-    const deploymentSelection = await getMcpDeploymentSelection(
-      ctx,
-      deployment,
-    );
-    const credentials = await loadSelectedDeploymentCredentials(
-      ctx,
-      deploymentSelection,
+      "mutating",
     );
     const variables = (await runSystemQuery(ctx, {
       deploymentUrl: credentials.url,
@@ -95,17 +85,9 @@ export const EnvGetTool: ConvexTool<
   inputSchema: envGetInputSchema,
   outputSchema: envGetOutputSchema,
   handler: async (ctx, args) => {
-    const { projectDir, deployment } = await ctx.decodeDeploymentSelector(
+    const { credentials } = await ctx.resolveDeploymentSelector(
       args.deploymentSelector,
-    );
-    process.chdir(projectDir);
-    const deploymentSelection = await getMcpDeploymentSelection(
-      ctx,
-      deployment,
-    );
-    const credentials = await loadSelectedDeploymentCredentials(
-      ctx,
-      deploymentSelection,
+      "mutating",
     );
     const envVar = (await runSystemQuery(ctx, {
       deploymentUrl: credentials.url,
@@ -142,17 +124,9 @@ export const EnvSetTool: ConvexTool<
   inputSchema: envSetInputSchema,
   outputSchema: envSetOutputSchema,
   handler: async (ctx, args) => {
-    const { projectDir, deployment } = await ctx.decodeDeploymentSelector(
+    const { credentials } = await ctx.resolveDeploymentSelector(
       args.deploymentSelector,
-    );
-    process.chdir(projectDir);
-    const deploymentSelection = await getMcpDeploymentSelection(
-      ctx,
-      deployment,
-    );
-    const credentials = await loadSelectedDeploymentCredentials(
-      ctx,
-      deploymentSelection,
+      "mutating",
     );
     const deploymentInfo = {
       deploymentUrl: credentials.url,
@@ -188,17 +162,9 @@ export const EnvRemoveTool: ConvexTool<
   inputSchema: envRemoveInputSchema,
   outputSchema: envRemoveOutputSchema,
   handler: async (ctx, args) => {
-    const { projectDir, deployment } = await ctx.decodeDeploymentSelector(
+    const { credentials } = await ctx.resolveDeploymentSelector(
       args.deploymentSelector,
-    );
-    process.chdir(projectDir);
-    const deploymentSelection = await getMcpDeploymentSelection(
-      ctx,
-      deployment,
-    );
-    const credentials = await loadSelectedDeploymentCredentials(
-      ctx,
-      deploymentSelection,
+      "mutating",
     );
     const deploymentInfo = {
       deploymentUrl: credentials.url,

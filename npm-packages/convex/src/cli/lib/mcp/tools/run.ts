@@ -1,12 +1,10 @@
 import { z } from "zod";
 import { ConvexTool } from "./index.js";
-import { loadSelectedDeploymentCredentials } from "../../api.js";
 import { parseArgs, parseFunctionName } from "../../run.js";
 import { readProjectConfig } from "../../config.js";
 import { ConvexHttpClient } from "../../../../browser/index.js";
 import { Value } from "../../../../values/index.js";
 import { DefaultLogger } from "../../../../browser/logging.js";
-import { getMcpDeploymentSelection } from "../requestContext.js";
 const inputSchema = z.object({
   deploymentSelector: z
     .string()
@@ -44,12 +42,10 @@ export const RunTool: ConvexTool<typeof inputSchema, typeof outputSchema> = {
   inputSchema,
   outputSchema,
   handler: async (ctx, args) => {
-    const { projectDir, deployment } = await ctx.decodeDeploymentSelector(
+    const { credentials } = await ctx.resolveDeploymentSelector(
       args.deploymentSelector,
+      "mutating",
     );
-    process.chdir(projectDir);
-    const metadata = await getMcpDeploymentSelection(ctx, deployment);
-    const credentials = await loadSelectedDeploymentCredentials(ctx, metadata);
     const parsedArgs = await parseArgs(ctx, args.args);
     const { projectConfig } = await readProjectConfig(ctx);
     const parsedFunctionName = await parseFunctionName(

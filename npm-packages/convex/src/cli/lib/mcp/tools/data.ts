@@ -2,8 +2,6 @@ import { z } from "zod";
 import { runSystemQuery } from "../../run.js";
 import { ConvexTool } from "./index.js";
 import { PaginationResult } from "../../../../server/pagination.js";
-import { loadSelectedDeploymentCredentials } from "../../api.js";
-import { getMcpDeploymentSelection } from "../requestContext.js";
 
 const inputSchema = z.object({
   deploymentSelector: z
@@ -40,16 +38,9 @@ export const DataTool: ConvexTool<typeof inputSchema, typeof outputSchema> = {
   inputSchema,
   outputSchema,
   handler: async (ctx, args) => {
-    const { projectDir, deployment } =
-      await ctx.decodeDeploymentSelectorReadOnly(args.deploymentSelector);
-    process.chdir(projectDir);
-    const deploymentSelection = await getMcpDeploymentSelection(
-      ctx,
-      deployment,
-    );
-    const credentials = await loadSelectedDeploymentCredentials(
-      ctx,
-      deploymentSelection,
+    const { credentials } = await ctx.resolveDeploymentSelector(
+      args.deploymentSelector,
+      "readOnlyPii",
     );
     const paginationResult = (await runSystemQuery(ctx, {
       deploymentUrl: credentials.url,

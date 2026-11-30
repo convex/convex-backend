@@ -7,6 +7,7 @@ import {
   localDeploymentUrl,
 } from "./localDeployment/run.js";
 import {
+  CONVEX_DEPLOYMENT_ENV_VAR_NAME,
   ThrowingFetchError,
   bigBrainAPI,
   bigBrainAPIMaybeThrows,
@@ -393,7 +394,10 @@ export async function fetchDeploymentCredentialsProvisioningDevOrProdMaybeThrows
   return { adminKey, deploymentUrl: url, deploymentName, reference, isDefault };
 }
 
-async function fetchExistingDevDeploymentCredentialsOrCrash(
+// Returns the member's *default* dev deployment in the project that
+// `deploymentName` belongs to — not `deploymentName` itself. The two only
+// coincide when the member has a single dev deployment in that project.
+async function fetchDefaultDevDeploymentInProjectOf(
   ctx: Context,
   deploymentName: DeploymentName,
 ): Promise<DeploymentAuthResponse> {
@@ -454,7 +458,32 @@ async function handleOwnDev(
           isDefault: false,
         };
       }
-      return await fetchExistingDevDeploymentCredentialsOrCrash(
+      // A configured dev deployment *is* the member's own dev deployment:
+      // authorize it by name. Members can have several dev deployments per
+      // project, so "the default dev in this project" may be a different one.
+      if (projectSelection.deploymentType === "dev") {
+        const credentials = await handleDeploymentName(
+          ctx,
+          projectSelection.deploymentName,
+          projectSelection,
+        );
+        // The `dev:` prefix is only a claim; the authorized deployment's
+        // actual type is authoritative. A mislabelled pin must not let "own
+        // dev" hand back production credentials.
+        if (credentials.deploymentType !== "dev") {
+          return await ctx.crash({
+            exitCode: 1,
+            errorType: "invalid filesystem or env vars",
+            printedMessage:
+              `${CONVEX_DEPLOYMENT_ENV_VAR_NAME} names ${projectSelection.deploymentName} as a dev deployment, ` +
+              `but it is a ${credentials.deploymentType} deployment. Run ${chalkStderr.bold("npx convex dev")} to select a dev deployment.`,
+          });
+        }
+        return credentials;
+      }
+      // A non-dev deployment (prod, preview) only identifies the project;
+      // the member's own dev deployment is the default dev one there.
+      return await fetchDefaultDevDeploymentInProjectOf(
         ctx,
         projectSelection.deploymentName,
       );
