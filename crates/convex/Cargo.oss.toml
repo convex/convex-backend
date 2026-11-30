@@ -2,7 +2,7 @@
 name = "convex"
 description = "Client library for Convex (convex.dev)"
 authors = [ "Convex, Inc. <no-reply@convex.dev>" ]
-version = "0.11.0"
+version = "0.11.1"
 edition = "2021"
 rust-version = "1.85"
 resolver = "2"
@@ -23,7 +23,7 @@ anyhow = { version = "1" }
 async-trait = { version = "0.1" }
 base64 = { version = "0.13" }
 bytes = { version = "1.6.0" }
-convex_sync_types = { path = "./sync_types", version = "=0.11.0" }
+convex_sync_types = { path = "./sync_types", version = "=0.11.1" }
 futures = { version = "0.3" }
 imbl = { version = "7.0.0" }
 parking_lot = { optional = true, version = "0.12", features = [ "hardware-lock-elision" ] }
@@ -41,7 +41,7 @@ uuid = { features = [ "serde", "v4" ], version = "1.6" }
 
 [dev-dependencies]
 colored = { version = "3" }
-convex_sync_types = { path = "./sync_types", version = "=0.11.0", features = [ "testing" ] }
+convex_sync_types = { path = "./sync_types", version = "=0.11.1", features = [ "testing" ] }
 dotenvy = { version = "0.15.7" }
 maplit = { version = "1" }
 parking_lot = { version = "0.12", features = [ "hardware-lock-elision" ] }

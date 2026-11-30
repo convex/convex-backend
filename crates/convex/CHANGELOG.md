@@ -1,4 +1,8 @@
-# 0.11.0
+# 0.11.1
+
+- Fix for testing infra issue in 0.11.0
+
+# 0.11.0 (not published)
 
 - Breaking change: Added the error types `InvalidPathComponentError`,
   `InvalidModulePathError`, and `CanonicalModulePathError` replacing some uses

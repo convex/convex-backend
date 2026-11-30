@@ -1,7 +1,7 @@
 [package]
 name = "convex_sync_types"
 description = "Sync types for the Convex Websocket protocol (convex.dev)"
-version = "0.11.0"
+version = "0.11.1"
 authors = ["Convex, Inc. <no-reply@convex.dev>"]
 edition = "2021"
 rust-version = "1.85"
