@@ -6,6 +6,7 @@ use std::{
 
 use convex_sync_types::{
     backoff::Backoff,
+    ClientMessage,
     UdfPath,
 };
 use tokio::sync::{
@@ -245,18 +246,28 @@ async fn communicate<P: SyncProtocol>(
     watch_sender: &mut broadcast::Sender<QueryResults>,
     protocol: &mut P,
 ) -> Result<(), ReconnectProtocolReason> {
-    while let Some(modification) = base_client.pop_next_message() {
-        let mut send_future = protocol.send(modification);
-        loop {
-            tokio::select! {
-               _ = &mut send_future => break,
-               Some(protocol_response) = protocol_response_receiver.recv() => {
-                   handle_protocol_response(base_client, watch_sender, protocol_response)?;
-               }
-            }
+    loop {
+        // Handle responses that arrived during the last send, so after an
+        // error the remaining messages are resent after the reconnect rather
+        // than written to a failed connection.
+        while let Ok(protocol_response) = protocol_response_receiver.try_recv() {
+            handle_protocol_response(base_client, watch_sender, protocol_response)?;
+        }
+        let Some(modification) = base_client.pop_next_message() else {
+            return Ok(());
+        };
+        let request_id = match &modification {
+            ClientMessage::Mutation { request_id, .. }
+            | ClientMessage::Action { request_id, .. } => Some(*request_id),
+            _ => None,
+        };
+        // The send never waits on this worker, since responses are forwarded
+        // on an unbounded channel. A message whose send failed was dropped
+        // without being written.
+        if let (Ok(()), Some(request_id)) = (protocol.send(modification).await, request_id) {
+            base_client.mark_request_sent(request_id);
         }
     }
-    Ok(())
 }
 
 fn handle_protocol_response(

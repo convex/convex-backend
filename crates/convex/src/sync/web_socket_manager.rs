@@ -289,8 +289,11 @@ impl WebSocketWorker {
                         WebSocketRequest::SendMessage(message, sender) => {
                             tracing::debug!("Sending {message:?}");
                             let msg = Message::Text(serde_json::Value::try_from(message).context("JsonSerializeError")?.to_string().into());
-                            internal.send_worker(msg.clone()).await?;
+                            let result = internal.send_worker(msg.clone()).await;
+                            // Acknowledge failed writes too, since part of the
+                            // message may have reached the server.
                             let _ = sender.send(());
+                            result?;
                         },
                         WebSocketRequest::Reconnect(reason) => return Ok(reason),
                     };

@@ -50,6 +50,10 @@ pub trait SyncProtocol: Send + Sized {
         on_state_change: Option<mpsc::Sender<WebSocketState>>,
         client_id: &str,
     ) -> anyhow::Result<Self>;
+    /// Send `message` on the WebSocket. Returns once the message was written,
+    /// or once a write was attempted and failed, since part of the message
+    /// may still have reached the server. Returns an error only if the
+    /// message was dropped without being written.
     async fn send(&mut self, message: ClientMessage) -> anyhow::Result<()>;
     async fn reconnect(&mut self, request: ReconnectRequest);
 }

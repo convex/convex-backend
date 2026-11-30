@@ -1,10 +1,7 @@
-use std::{
-    cmp::Reverse,
-    collections::{
-        BTreeMap,
-        BTreeSet,
-        VecDeque,
-    },
+use std::collections::{
+    BTreeMap,
+    BTreeSet,
+    VecDeque,
 };
 
 use convex_sync_types::{
@@ -46,6 +43,9 @@ pub struct Request {
     pub ts: Option<Timestamp>,
     pub value: Option<FunctionResult>,
     pub message: ClientMessage,
+    /// Whether the message was handed to the WebSocket since the last
+    /// restart, so the server may have received it.
+    pub sent: bool,
 }
 
 impl Request {
@@ -57,6 +57,7 @@ impl Request {
             ts: None,
             value: None,
             message,
+            sent: false,
         }
     }
 
@@ -171,35 +172,48 @@ impl RequestManager {
         rx
     }
 
-    /// Returns the messages to resend after a reconnect.
+    /// Record that a request's message was handed to the WebSocket.
+    pub fn mark_sent(&mut self, request_id: &RequestId) {
+        if let Some((request, _)) = self.ongoing_requests.get_mut(request_id) {
+            request.sent = true;
+        }
+    }
+
+    /// Returns the messages to resend after a reconnect, in request order.
     ///
-    /// Incomplete requests made before `auth_changed_at` fail instead, so they
+    /// Mutations are resent even if they completed, so the server transitions
+    /// the client past their timestamps; the server runs each mutation only
+    /// once. Actions aren't idempotent, so ones that were sent fail rather
+    /// than risk running twice, as in the JS client's `request_manager.ts`.
+    /// Incomplete requests made before `auth_changed_at` fail too, so they
     /// aren't resent as a different user than the one who made them.
     pub fn restart(&mut self, auth_changed_at: RequestId) -> VecDeque<ClientMessage> {
-        let made_before_auth_change: Vec<RequestId> = self
+        let failed: Vec<(RequestId, &str)> = self
             .ongoing_requests
-            .range(..auth_changed_at)
-            .filter(|(_, (request, _))| request.status != RequestStatus::Completed)
-            .map(|(id, _)| *id)
+            .iter()
+            .filter_map(|(id, (request, _))| {
+                if *id < auth_changed_at && request.status != RequestStatus::Completed {
+                    Some((*id, "Authentication changed before the request completed"))
+                } else if request.typ == RequestType::Action && request.sent {
+                    Some((*id, "Connection lost while action was in flight"))
+                } else {
+                    None
+                }
+            })
             .collect();
-        for id in made_before_auth_change {
+        for (id, error_message) in failed {
             let (_, sender) = self
                 .ongoing_requests
                 .remove(&id)
                 .expect("INTERNAL BUG: request_id must be present");
-            let _ = sender.send(FunctionResult::ErrorMessage(
-                "Authentication changed before the request completed".to_string(),
-            ));
+            let _ = sender.send(FunctionResult::ErrorMessage(error_message.to_string()));
         }
-
-        // Sort ongoing requests by timestamp
-        let mut ordered_requests = Vec::from_iter(self.ongoing_requests.values());
-        ordered_requests.sort_by_key(|(req, _)| Reverse(req.ts));
-
-        let mut messages = VecDeque::new();
-        for (request, _) in ordered_requests {
-            messages.push_back(request.message.clone());
-        }
-        messages
+        self.ongoing_requests
+            .values_mut()
+            .map(|(request, _)| {
+                request.sent = false;
+                request.message.clone()
+            })
+            .collect()
     }
 }
