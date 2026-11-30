@@ -9,7 +9,10 @@ use std::sync::{
 use bytes::BufMut;
 use common::{
     http::fetch::build_proxied_reqwest_client,
-    knobs::HTTP_CACHE_SIZE,
+    knobs::{
+        HTTP_CACHE_MAX_TTL,
+        HTTP_CACHE_SIZE,
+    },
     try_anyhow,
 };
 use futures::Future;
@@ -23,6 +26,7 @@ use http_cache_reqwest::{
     Cache,
     CacheMode,
     HttpCache,
+    HttpCacheOptions,
     MokaManager,
 };
 use metrics::log_http_response;
@@ -80,7 +84,10 @@ impl CachedHttpClient {
             .with(Cache(HttpCache {
                 mode: CacheMode::Default,
                 manager: CACHE.clone(),
-                options: Default::default(),
+                options: HttpCacheOptions {
+                    max_ttl: Some(*HTTP_CACHE_MAX_TTL),
+                    ..Default::default()
+                },
             }))
             .build();
         Self {
@@ -102,8 +109,8 @@ impl CachedHttpClient {
 }
 
 /// HTTP fetch function that caches responses in memory based on the
-/// `Cache-Control` headers in the response. Also checks for SSRF mitigation
-/// responses from the proxy.
+/// `Cache-Control` headers in the response, up to `HTTP_CACHE_MAX_TTL`. Also
+/// checks for SSRF mitigation responses from the proxy.
 #[fastrace::trace]
 async fn cached_http_client_inner(
     client: reqwest_middleware::ClientWithMiddleware,

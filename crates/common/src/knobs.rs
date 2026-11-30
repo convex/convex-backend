@@ -2204,6 +2204,11 @@ pub static INDEX_BACKFILL_CONCURRENCY: LazyLock<usize> =
 pub static HTTP_CACHE_SIZE: LazyLock<u64> =
     LazyLock::new(|| env_config("HTTP_CACHE_SIZE", 16 * 1024 * 1024));
 
+/// Max freshness of responses in the global HTTP cache. Also used as the
+/// freshness of responses that don't specify a `max-age`.
+pub static HTTP_CACHE_MAX_TTL: LazyLock<Duration> =
+    LazyLock::new(|| Duration::from_secs(env_config("HTTP_CACHE_MAX_TTL_SECONDS", 600)));
+
 /// Maximum number of environment variables that can be stored.
 pub static ENV_VAR_LIMIT: LazyLock<usize> = LazyLock::new(|| env_config("ENV_VAR_LIMIT", 512));
 
