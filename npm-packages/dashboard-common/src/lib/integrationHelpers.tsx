@@ -359,8 +359,14 @@ function datadogSiteLocationToUrl(siteLocation: DatadogSiteLocation): string {
       return "https://datadoghq.eu";
     case "US1_FED":
       return "https://ddog-gov.com";
+    case "US2_FED":
+      return "https://us2.ddog-gov.com";
     case "AP1":
       return "https://ap1.datadoghq.com";
+    case "AP2":
+      return "https://ap2.datadoghq.com";
+    case "UK1":
+      return "https://uk1.datadoghq.com";
     default: {
       siteLocation satisfies never;
       throw new Error(`Unrecognized site location ${siteLocation}`);

@@ -2458,7 +2458,10 @@
           "US5",
           "EU",
           "US1_FED",
-          "AP1"
+          "US2_FED",
+          "AP1",
+          "AP2",
+          "UK1"
         ]
       },
       "DeploymentAuditLogEventResponse": {

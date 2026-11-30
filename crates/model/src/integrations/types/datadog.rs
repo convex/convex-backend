@@ -26,7 +26,11 @@ pub enum DatadogSiteLocation {
     EU,
     #[allow(non_camel_case_types)]
     US1_FED,
+    #[allow(non_camel_case_types)]
+    US2_FED,
     AP1,
+    AP2,
+    UK1,
 }
 
 impl DatadogSiteLocation {
@@ -37,7 +41,10 @@ impl DatadogSiteLocation {
             Self::US5 => "us5.datadoghq.com",
             Self::EU => "datadoghq.eu",
             Self::US1_FED => "ddog-gov.com",
+            Self::US2_FED => "us2.ddog-gov.com",
             Self::AP1 => "ap1.datadoghq.com",
+            Self::AP2 => "ap2.datadoghq.com",
+            Self::UK1 => "uk1.datadoghq.com",
         }
     }
 
@@ -59,7 +66,10 @@ impl FromStr for DatadogSiteLocation {
             "US5" => Self::US5,
             "EU" => Self::EU,
             "US1_FED" => Self::US1_FED,
+            "US2_FED" => Self::US2_FED,
             "AP1" => Self::AP1,
+            "AP2" => Self::AP2,
+            "UK1" => Self::UK1,
             _ => anyhow::bail!("Datadog site location is not a valid site location string"),
         })
     }
@@ -73,7 +83,10 @@ impl fmt::Display for DatadogSiteLocation {
             DatadogSiteLocation::US5 => "US5",
             DatadogSiteLocation::EU => "EU",
             DatadogSiteLocation::US1_FED => "US1_FED",
+            DatadogSiteLocation::US2_FED => "US2_FED",
             DatadogSiteLocation::AP1 => "AP1",
+            DatadogSiteLocation::AP2 => "AP2",
+            DatadogSiteLocation::UK1 => "UK1",
         };
         write!(f, "{s}")
     }

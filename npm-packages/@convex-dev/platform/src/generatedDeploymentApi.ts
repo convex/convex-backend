@@ -1030,7 +1030,7 @@ export interface components {
          * @description The Datadog deployment locations, used to construct URLs
          * @enum {string}
          */
-        DatadogSiteLocation: "US1" | "US3" | "US5" | "EU" | "US1_FED" | "AP1";
+        DatadogSiteLocation: "US1" | "US3" | "US5" | "EU" | "US1_FED" | "US2_FED" | "AP1" | "AP2" | "UK1";
         DeploymentAuditLogEventResponse: {
             /** @description The identity that performed the action. */
             actor: components["schemas"]["AuditLogActor"];
