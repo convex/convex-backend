@@ -2,7 +2,7 @@
 name = "convex"
 description = "Client library for Convex (convex.dev)"
 authors = ["Convex, Inc. <no-reply@convex.dev>"]
-version = "0.10.4"
+version = "0.11.0"
 edition = "2021"
 rust-version = "1.85"
 resolver = "2"
@@ -31,7 +31,7 @@ anyhow = { workspace = true }
 async-trait = { workspace = true }
 base64 = { workspace = true }
 bytes = { workspace = true }
-convex_sync_types = { path = "./sync_types", version = "=0.10.4" }
+convex_sync_types = { path = "./sync_types", version = "=0.11.0" }
 futures = { workspace = true }
 imbl = { workspace = true }
 parking_lot = { workspace = true, optional = true }
@@ -53,7 +53,7 @@ uuid = { workspace = true, features = ["serde", "v4"] }
 
 [dev-dependencies]
 colored = { workspace = true }
-convex_sync_types = { path = "./sync_types", version = "=0.10.4", features = [
+convex_sync_types = { path = "./sync_types", version = "=0.11.0", features = [
     "testing",
 ] }
 dotenvy = { workspace = true }

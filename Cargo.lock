@@ -2811,7 +2811,7 @@ dependencies = [
 
 [[package]]
 name = "convex"
-version = "0.10.4"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2851,7 +2851,7 @@ dependencies = [
 
 [[package]]
 name = "convex_sync_types"
-version = "0.10.4"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "base64 0.13.1",

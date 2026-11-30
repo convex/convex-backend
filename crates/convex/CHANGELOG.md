@@ -1,14 +1,27 @@
-# Unreleased
+# 0.11.0
 
 - Breaking change: Added the error types `InvalidPathComponentError`,
   `InvalidModulePathError`, and `CanonicalModulePathError` replacing some uses
   of `anyhow::Error`
+- Breaking change: Actions that were already sent when the connection drops now
+  fail with "Connection lost while action was in flight" instead of being resent
+  on reconnect, which could run them twice. If you use `BaseConvexClient`
+  directly, call the new `mark_request_sent` after each request is sent.
+- Mutations and actions made before an auth change now fail on reconnect instead
+  of being resent as the new user. If the auth callback fails, the client signs
+  out instead of staying authenticated as the previous user.
+- `mutation(...).await` completes only once subscribed queries reflect the write
+- Reuse the WebSocket session ID across reconnects, which makes mutation retries
+  idempotent (matches TS/JS client)
+- Fix a deadlock that could freeze the WebSocket connection, and ignore stale
+  messages from the previous connection after a reconnect
+- Dependency updates, including security fixes
 
 # 0.10.4
 
 - Optimizations to `check_valid_field_name` in `sync_types`
 - Fix for memory leak in query subscriptions
-  (https://github.com/convex/convex-rs/issues/15)
+  (<https://github.com/convex/convex-rs/issues/15>)
 - Bump rust-version minimum from 1.80.1 to 1.85
 
 # 0.10.3
