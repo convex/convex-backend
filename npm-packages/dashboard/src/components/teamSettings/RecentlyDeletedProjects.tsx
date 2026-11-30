@@ -49,7 +49,7 @@ function DeletedProjectsSheet({ teamId }: { teamId: number }) {
         <h3>Recently deleted projects</h3>
         <Tooltip
           aria-label="About project recovery"
-          tip="Deleted projects are recoverable for 7 days before they are purged."
+          tip="Team admins can recover deleted projects for 7 days, after which they are permanently purged."
           side="right"
         >
           <InfoCircledIcon className="size-4 text-content-secondary" />

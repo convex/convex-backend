@@ -117,7 +117,7 @@ you can:
   [default environment variables](/production/environment-variables.mdx#project-environment-variable-defaults).
 - View instructions to regain access to your project, should you lose track of
   your `CONVEX_DEPLOYMENT` config.
-- Permanently delete the project.
+- [Delete the project](#deleting-a-project).
 
 <Screenshot story="docs/pages/project/ProjectSettings" alt="Project settings" />
 
@@ -153,14 +153,32 @@ To transfer a project:
 
 ## Deleting a project
 
-To delete a project, click on the triple-dot `⋮` button on the Project card and
-select "Delete". You may also delete your project from the Project Settings
-page.
+To delete a project, open the triple-dot `⋮` menu on its project card and select
+**Delete**, or go to **Delete Project** in
+[Project Settings](#project-settings).
 
-Once a project is deleted, it cannot be recovered. All deployments and data
-associated with the project will be permanently removed. When deleting a project
-from the dashboard, you will be asked to confirm the deletion. Projects with
-activity in the production deployment will have additional confirmation steps to
-prevent accidental deletion.
+The dashboard asks you to confirm the deletion. If the production deployment
+contains data or files, the dashboard also asks you to acknowledge what will be
+deleted.
 
-![Delete project](/screenshots/project_delete.png)
+Deleting a project takes its deployments offline. Team admins can
+[recover the project](#recovering-a-deleted-project) for 7 days after deletion.
+After 7 days, Convex permanently purges the project and its data, and recovery
+is no longer possible.
+
+<Screenshot
+  story="docs/pages/project/ProjectSettings#Delete Project"
+  alt="Delete Project confirmation showing the 7-day recovery window"
+/>
+
+## Recovering a deleted project
+
+If you're a team admin, you can recover a project within 7 days of deletion:
+
+1. Open **Team Settings** for the team that owned the project.
+2. In **Recently deleted projects**, find the project and click **Recover**.
+3. Click **Recover** in the confirmation dialog.
+
+Recovery restores the project and its eligible production and development
+deployments, including their data. Recovery excludes preview deployments and
+custom domains. Projects in Vercel-managed teams are ineligible for recovery.

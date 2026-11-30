@@ -1,8 +1,9 @@
 import { Meta, StoryObj } from "@storybook/nextjs";
-import { mocked, fn } from "storybook/test";
+import { mocked, fn, screen, userEvent } from "storybook/test";
 import { PlatformDeployKeyResponse } from "@convex-dev/platform/managementApi";
 import { ProjectSettingsPage } from "../../../pages/t/[team]/[project]/settings";
 import { useUpdateProject } from "api/projects";
+import { useDeployments } from "api/deployments";
 import {
   useCurrentProjectRoles,
   useProjectRoles,
@@ -121,6 +122,22 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+export const DeleteProject: Story = {
+  parameters: {
+    screenshotSelector: '[id^="headlessui-dialog-panel-"]',
+  },
+  play: async () => {
+    mocked(useDeployments).mockReturnValue({
+      deployments: [],
+      isLoading: false,
+    });
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Delete" }),
+    );
+    await screen.findByText(/Deleted projects can be recovered for 7 days/);
+  },
+};
 
 /**
  * The Edit Project form, where project admins rename a project and edit its

@@ -1275,5 +1275,18 @@ export const screenshots = [
       "width": 2048,
       "height": 1400
     }
+  },
+  {
+    "storyTitle": "docs/pages/project/ProjectSettings#Delete Project",
+    "light": {
+      "filename": "pages_project_project_settings_delete_project_light.webp",
+      "width": 1280,
+      "height": 760
+    },
+    "dark": {
+      "filename": "pages_project_project_settings_delete_project_dark.webp",
+      "width": 1280,
+      "height": 764
+    }
   }
 ] as const;

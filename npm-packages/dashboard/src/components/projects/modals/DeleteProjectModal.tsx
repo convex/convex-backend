@@ -222,7 +222,9 @@ function DeleteProjectModalContent({
     <div className="flex w-full flex-col gap-2">
       {warningMessage}
       <span className="font-semibold">
-        Deleted projects cannot be recovered.
+        {team.managedBy === "vercel"
+          ? "Deleted projects cannot be recovered."
+          : "Deleted projects can be recovered for 7 days, after which they are permanently purged."}
       </span>
       {additionalBody}
     </div>

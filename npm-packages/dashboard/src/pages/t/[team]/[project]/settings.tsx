@@ -332,8 +332,7 @@ function DeleteProject() {
       <Sheet>
         <h3 className="mb-4">Delete Project</h3>
         <p className="mb-5 text-sm text-content-primary">
-          Permanently delete this project for you and all team members. This
-          action cannot be undone.
+          Delete this project for all team members.
         </p>
         <Button
           variant="danger"
