@@ -17,6 +17,7 @@ use common::{
         CoDelQueue,
         CoDelQueueReceiver,
         CoDelQueueSender,
+        QueueFull,
     },
     components::{
         ComponentId,
@@ -29,6 +30,7 @@ use common::{
     },
     types::IndexRef,
 };
+use errors::ErrorMetadata;
 use fastrace::{
     collector::SpanContext,
     future::{
@@ -452,7 +454,9 @@ impl<
                         // If the queue is too full, just bail here. The cache state is unmodified
                         // and there can't be any other waiters for this key
                         // right now, so it should be safe to abort.
-                        Err(e) => Err(e.into()),
+                        Err(QueueFull) => Err(anyhow::Error::new(QueueFull).context(
+                            ErrorMetadata::overloaded("QueueFull", "Queue is Overloaded"),
+                        )),
                     },
                 )
             },
