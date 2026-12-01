@@ -6,14 +6,15 @@ on:
       - release
   workflow_dispatch:
 
-permissions:
-  actions: read
-  contents: write
+permissions: {}
 
 jobs:
   release_metadata:
     name: Select release name
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
     outputs:
       release_name: ${{ steps.release_name.outputs.release_name }}
     steps:
@@ -33,9 +34,14 @@ jobs:
     name: Build Convex Dashboard
     needs: release_metadata
     runs-on: [self-hosted, aws, x64, xlarge]
+    timeout-minutes: 60
+    permissions:
+      contents: write
     steps:
       - name: Check out code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # Restore-only: OSS can't write this cache (cache-write role is convex/convex-only).
       - name: Restore pnpm artifacts
@@ -115,6 +121,10 @@ jobs:
             container: public.ecr.aws/docker/library/ubuntu:22.04
     name: Build Convex Backend
     runs-on: ${{ fromJSON(matrix.os) }}
+    # Cold macOS Intel builds have taken 49 minutes.
+    timeout-minutes: 120
+    permissions:
+      contents: write
     # Linux binaries run on arbitrary user machines, and glibc is only
     # backwards-compatible, so build them against an older distro than the
     # runner image: Ubuntu 22.04 (glibc 2.35, libstdc++ GLIBCXX_3.4.30).
@@ -141,6 +151,8 @@ jobs:
 
       - name: Check out code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # rusty_v8 contains deeply nested Chromium sources that exceed MAX_PATH
       # under the default user-profile Cargo directory.
@@ -284,6 +296,9 @@ jobs:
     name: Validate release
     needs: [release_metadata, release_dashboard, release_backend]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - name: Validate release tag and assets
         shell: bash

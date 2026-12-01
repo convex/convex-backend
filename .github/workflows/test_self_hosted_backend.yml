@@ -12,6 +12,11 @@ on:
         type: string
         required: true
 
+# The runner pulls the GHCR service image with GITHUB_TOKEN.
+permissions:
+  contents: read
+  packages: read
+
 jobs:
   test_self_hosted_backend:
     name: Test self-hosted backend
@@ -37,6 +42,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # Restore-only: OSS can't write this cache (cache-write role is convex/convex-only).
       - name: Restore pnpm artifacts

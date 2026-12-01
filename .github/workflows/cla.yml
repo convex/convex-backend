@@ -5,13 +5,19 @@ on:
     # Run when PRs are opened, reopened, edited or updated with new commits
     types: [opened, reopened, synchronize, edited]
 
+permissions:
+  contents: read
+
 jobs:
   check-cla:
     name: Check CLA in PR description
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Validate PR has CLA confirmation
         # Exclude automated PRs from bots

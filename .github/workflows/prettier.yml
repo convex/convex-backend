@@ -12,6 +12,9 @@ on:
   pull_request:
     branches: ["**", "!release"]
 
+permissions:
+  contents: read
+
 jobs:
   check:
     name: Prettier
