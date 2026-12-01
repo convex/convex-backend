@@ -5,6 +5,11 @@ import { runSystemPaginatedQuery } from "./run.js";
 
 const documents = Array.from({ length: 25_000 }, (_, n) => ({ n }));
 const readPage = vi.fn(({ cursor, numItems }: PaginationOptions) => {
+  if (numItems > 8_192) {
+    throw new Error(
+      `Array length is too long (${numItems} > maximum length 8192)`,
+    );
+  }
   const start = cursor === null ? 0 : Number(cursor);
   const end = start + numItems;
   return {
