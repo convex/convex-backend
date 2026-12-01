@@ -269,6 +269,9 @@ function simpleHash(string: string) {
   return hash;
 }
 
+// System query pages are returned as Convex arrays, which can hold at most 8,192 items.
+const MAX_SYSTEM_QUERY_PAGE_SIZE = 8_192;
+
 export async function runSystemPaginatedQuery(
   ctx: Context,
   args: {
@@ -291,7 +294,12 @@ export async function runSystemPaginatedQuery(
         paginationOpts: {
           cursor,
           numItems:
-            args.limit === undefined ? 10000 : args.limit - results.length,
+            args.limit === undefined
+              ? 10000
+              : Math.min(
+                  MAX_SYSTEM_QUERY_PAGE_SIZE,
+                  args.limit - results.length,
+                ),
         },
       },
     })) as unknown as PaginationResult<Record<string, Value>>;
