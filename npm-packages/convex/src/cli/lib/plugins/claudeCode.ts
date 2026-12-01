@@ -1,6 +1,5 @@
 import os from "os";
 import path from "path";
-import * as Sentry from "@sentry/node";
 import { z } from "zod";
 import type { Cli, Places } from "./harness.js";
 import {
@@ -64,25 +63,10 @@ export const getClaudeCodeLocations = createGetClaudeCodeLocations({
   path: process.env.PATH ?? "",
 });
 
-/** The newest Convex plugin a Claude Code user can install, which is the commit Anthropic's marketplace pins, not our main. */
+/** The newest Convex plugin a Claude Code user can install, which is main of our repo. */
 export async function claudeCodeLatest(): Promise<Record<string, string>> {
-  const marketplace = await fetchGitHubJson<{
-    plugins: { name: string; source: { url: string; sha: string } }[];
-  }>("anthropics/claude-plugins-official/main/.claude-plugin/marketplace.json");
-  if (marketplace === null) return {};
-  const source = marketplace.plugins.find((p) => p.name === "convex")?.source;
-  if (source === undefined) {
-    Sentry.captureMessage(
-      "Anthropic's marketplace has no convex plugin",
-      "error",
-    );
-    return {};
-  }
-  const repo = source.url
-    .replace(/^https:\/\/github\.com\//, "")
-    .replace(/\.git$/, "");
   const plugin = await fetchGitHubJson<{ version: string }>(
-    `${repo}/${source.sha}/.claude-plugin/plugin.json`,
+    "convex/convex-backend-skill/main/.claude-plugin/plugin.json",
   );
   return plugin === null ? {} : { convex: plugin.version };
 }
@@ -171,7 +155,7 @@ export function claudeCodeMarketplaces(
   );
 }
 
-const pluginId = "convex@claude-plugins-official";
+const pluginId = "convex@convex";
 /** The install step that brings an installed plugin to the latest version. When it fails, the user keeps an old version. */
 const upgradeStep = ["plugin", "update", pluginId, "--scope", "user"];
 
@@ -189,7 +173,7 @@ export const claudeCode = {
     //    installed, so an old version stays until the plugin is updated.
 
     // Add the marketplace
-    ["plugin", "marketplace", "add", "anthropics/claude-plugins-official"],
+    ["plugin", "marketplace", "add", "convex/convex-backend-skill"],
     // Install the plugin if it isn't installed yet
     ["plugin", "install", pluginId, "--scope", "user"],
     // Update an installed plugin to the latest version
