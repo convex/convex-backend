@@ -89,6 +89,8 @@ const OUTPUT_PATH = fileURLToPath(
   new URL("../docs/ai-gateway/_models-list.mdx", import.meta.url),
 );
 
+const MODEL_ID_PATTERN = /^~?[a-z0-9][a-z0-9._-]*\/[A-Za-z0-9._:-]+$/;
+
 async function fetchModelIds() {
   const response = await fetch(MODELS_ENDPOINT, {
     method: "POST",
@@ -104,7 +106,21 @@ async function fetchModelIds() {
   if (body.status !== "success") {
     throw new Error(`models:list failed: ${body.errorMessage}`);
   }
-  return body.value;
+  const ids = body.value;
+  if (!Array.isArray(ids)) {
+    throw new Error("models:list did not return an array");
+  }
+  // IDs are written into MDX unescaped (inside code spans and, through the
+  // prefix, into headings), so anything outside this character set could break
+  // out into JSX or a JS expression. Fail instead of rendering it.
+  for (const id of ids) {
+    if (typeof id !== "string" || !MODEL_ID_PATTERN.test(id)) {
+      throw new Error(
+        `models:list returned an unexpected ID: ${JSON.stringify(id)}`,
+      );
+    }
+  }
+  return ids;
 }
 
 // `:batch` variants run only through OpenRouter's Batch API, which the gateway
