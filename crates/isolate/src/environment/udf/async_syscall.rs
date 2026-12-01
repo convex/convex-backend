@@ -1044,6 +1044,13 @@ fn deployment_metadata<RT: Runtime>(
 fn request_metadata<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
 ) -> anyhow::Result<Box<RawValue>> {
+    // Request metadata varies per request in ways the query cache key doesn't
+    // capture: `requestId` is unique per call, `ip`/`userAgent` vary across
+    // clients of the same user, and `authToken` carries `exp`/`iat`, which
+    // change on every token refresh. Neither the query cache nor the sync
+    // worker's subscription reuse across token refreshes can handle a query
+    // that reads any of it, so `request_metadata` is limited to mutations and
+    // init functions.
     match provider.udf_type {
         UdfType::Mutation | UdfType::Init => {},
         UdfType::Query | UdfType::Action | UdfType::HttpAction => {

@@ -965,19 +965,14 @@ impl<RT: Runtime> SyncWorker<RT> {
 
         // Step 2: Take all remaining subscriptions.
         let taken = self.state.take_subscriptions(&identity);
-        let mut identity_version = current_version.identity;
-        let identity_changed = new_identity_version > identity_version;
-        if identity_changed {
-            // If the identity version has changed, invalidate all existing tokens.
-            // TODO(CX-737): Don't invalidate queries that don't examine auth state.
-            // TODO(CX-737): Don't invalidate the queries if the User the is the same
-            // only with refreshed token. This is a bit tricky because:
-            // - We need to prove that query does not depend on token issue/expiration time.
-            // - We need to make rpc to backend to compare the properties since Usher can't
-            // validate auth tokens. Alternatively, we make Usher be able to validate tokens
-            // long term.
-            identity_version = new_identity_version;
-        }
+        let identity_changed = !taken.equivalent_identity;
+        let identity_version = if new_identity_version > current_version.identity {
+            // The transition advances the identity version which the client waits on it to
+            // confirm a new token.
+            new_identity_version
+        } else {
+            current_version.identity
+        };
         let remaining_subscriptions = if identity_changed {
             BTreeMap::new()
         } else {
@@ -989,15 +984,6 @@ impl<RT: Runtime> SyncWorker<RT> {
         let api = self.api.clone();
         let rt = self.rt.clone();
         let need_fetch: Vec<_> = self.state.need_fetch().collect();
-        if identity_changed {
-            metrics::log_identity_change_query_reruns(
-                taken.equivalent_identity,
-                need_fetch
-                    .iter()
-                    .filter(|query| query.has_run_before)
-                    .count(),
-            );
-        }
         let host = self.host.clone();
         let client_version = self.config.client_version.clone();
         let partition_id = self.partition_id;

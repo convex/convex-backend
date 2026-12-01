@@ -188,7 +188,8 @@ impl SyncState {
         Ok(())
     }
 
-    /// Check that all queries have a subscription and token.
+    /// Check that every query has a result, and, unless a refill is pending,
+    /// a subscription and an invalidation future.
     pub fn validate(&self) -> anyhow::Result<()> {
         for query in self.queries.values() {
             anyhow::ensure!(query.result_hash.is_some());
