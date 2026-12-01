@@ -68,7 +68,7 @@ runs:
     - name: Install Mold
       uses: rui314/setup-mold@9c9c13bf4c3f1adef0cc596abc155580bcb04444 # v1
       with:
-        mold-version: "2.41.0"
+        mold-version: "3.0.0"
 
     - name: Export environment variables
       shell: bash
