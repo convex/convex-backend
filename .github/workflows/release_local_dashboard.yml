@@ -19,8 +19,12 @@ jobs:
     name: Build dashboard image
     strategy:
       matrix:
-        arch: [x64, arm64]
-    runs-on: [self-hosted, aws, "${{ matrix.arch }}", xlarge]
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     # Each leg sets only its own arch's key, and GitHub merges the legs' outputs.
     outputs:

@@ -5,11 +5,17 @@ inputs:
     required: true
     description: "pass secrets.GITHUB_TOKEN"
   r2-access-key:
-    required: true
-    description: "pass secrets.R2_ACCESS_KEY_ID"
+    required: false
+    default: ""
+    description:
+      "pass secrets.R2_ACCESS_KEY_ID; read only by convex/convex jobs that use
+      the R2 compiler cache"
   r2-secret-key:
-    required: true
-    description: "pass secrets.R2_SECRET_ACCESS_KEY"
+    required: false
+    default: ""
+    description:
+      "pass secrets.R2_SECRET_ACCESS_KEY; read only by convex/convex jobs that
+      use the R2 compiler cache"
   in-vpc-cache:
     required: false
     default: "true"
@@ -20,9 +26,40 @@ inputs:
 runs:
   using: composite
   steps:
+    # Route OSS repos and forks to the GitHub Actions cache (no cloud creds or
+    # secrets), convex/convex self-hosted to in-VPC S3, and other convex/convex
+    # jobs to R2. Public jobs write caches only on main/release pushes.
+    - name: Select cache backend
+      id: cache
+      shell: bash
+      env:
+        ROUTE:
+          ${{ github.repository != 'convex/convex' && 'public-gha' ||
+          (runner.environment == 'self-hosted' && inputs.in-vpc-cache == 'true'
+          && 'private-s3' || 'private-r2') }}
+        PROTECTED_PUSH:
+          ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' ||
+          github.ref == 'refs/heads/release') }}
+        # The shared S3 entry has no branch scoping and ~/.cargo contents are
+        # executed on restore, so on self-hosted runners only the protected
+        # main/release branches may write it. Private GitHub-hosted jobs use
+        # GitHub's branch-scoped cache, which is safe to save on any branch.
+        PRIVATE_SAVE_CARGO:
+          ${{ runner.environment != 'self-hosted' || github.ref ==
+          'refs/heads/main' || github.ref == 'refs/heads/release' }}
+      run: |
+        if [ "$ROUTE" = public-gha ]; then
+          save_cargo=$PROTECTED_PUSH
+        else
+          save_cargo=$PRIVATE_SAVE_CARGO
+        fi
+        echo "route=$ROUTE" >> "$GITHUB_OUTPUT"
+        echo "protected-push=$PROTECTED_PUSH" >> "$GITHUB_OUTPUT"
+        echo "save-cargo=$save_cargo" >> "$GITHUB_OUTPUT"
+        echo "cache backend: $ROUTE (protected push: $PROTECTED_PUSH, save cargo: $save_cargo)"
+
     - name: Configure AWS credentials for cache writes
-      # sccache and the cache save (post) steps write as this role; forks/OSS can't
-      # assume it and fall back to the instance profile. Must precede "Start sccache"
+      # sccache and the cache save (post) steps write as this role. Must precede "Start sccache"
       # (the server captures creds at spawn); the env guard dedups to one assume/job.
       if: >-
         github.repository == 'convex/convex' && runner.environment ==
@@ -77,11 +114,15 @@ runs:
         echo "CARGO_INCREMENTAL=0" >> $GITHUB_ENV
         echo "RUSTC_WRAPPER=sccache" >> $GITHUB_ENV
         if [ "$RUNNER_OS" == "Linux" ]; then
-          # mise can select a source build before Rust setup registers the prebuilt library.
-          if [ "${ROCKSDB_COMPILE:-}" = 1 ] &&
-             pkg-config --atleast-version=8 rocksdb &&
+          # Link the runner image's prebuilt RocksDB 8.x when pkg-config
+          # resolves it (mise can select a source build before Rust setup
+          # registers it); otherwise, as on GitHub-hosted images, build the
+          # bundled copy. librocksdb-sys checks this before ROCKSDB_LIB_DIR.
+          if pkg-config --atleast-version=8 rocksdb &&
              ! pkg-config --atleast-version=9 rocksdb; then
             echo "ROCKSDB_COMPILE=" >> "$GITHUB_ENV"
+          else
+            echo "ROCKSDB_COMPILE=1" >> "$GITHUB_ENV"
           fi
           echo "SNAPPY_LIB_DIR=/usr/lib/$(uname -m)-linux-gnu" >> $GITHUB_ENV
           echo "SODIUM_USE_PKG_CONFIG=1" >> $GITHUB_ENV
@@ -122,30 +163,40 @@ runs:
         # a long link tail (>600s, the default idle timeout) makes the server
         # shut down mid-build; the rest then compiles locally without the cache.
         SCCACHE_IDLE_TIMEOUT: "0"
+        CACHE_ROUTE: ${{ steps.cache.outputs.route }}
+        PROTECTED_PUSH: ${{ steps.cache.outputs.protected-push }}
         R2_ACCESS_KEY: ${{ inputs.r2-access-key }}
         R2_SECRET_KEY: ${{ inputs.r2-secret-key }}
-        IS_SELF_HOSTED:
-          ${{ runner.environment == 'self-hosted' && inputs.in-vpc-cache ==
-          'true' }}
       run: |
-        if [ "$IS_SELF_HOSTED" = "true" ]; then
-          # In-VPC S3 (assumed-role env creds when present, else the instance
-          # profile), same bucket as the rust-cache. Lower-latency than R2.
-          export SCCACHE_BUCKET=convex-ci-cache SCCACHE_S3_KEY_PREFIX=sccache
-          export SCCACHE_REGION=us-west-2 AWS_REGION=us-west-2
-        else
-          # GitHub-hosted OSS mac/windows have no IMDS; use R2 with static creds.
-          export SCCACHE_ENDPOINT=https://a4aa0fffebef8bc497f64875c40ee6fb.r2.cloudflarestorage.com
-          export SCCACHE_BUCKET=cvx-actions-cache SCCACHE_REGION=auto
-          export AWS_ACCESS_KEY_ID=$R2_ACCESS_KEY AWS_SECRET_ACCESS_KEY=$R2_SECRET_KEY
-        fi
-        # OSS can only read shared caches: self-hosted uses S3 (unwritable -- the
-        # cache-write role is convex/convex-only), github-hosted uses R2
-        # (writable, but not from PRs). main's github-hosted runs still warm R2.
-        if [ "$GITHUB_REPOSITORY" != "convex/convex" ] &&
-          { [ "$IS_SELF_HOSTED" = "true" ] || [ "$GITHUB_EVENT_NAME" = "pull_request" ]; }; then
-          export SCCACHE_S3_RW_MODE=READ_ONLY
-        fi
+        case "$CACHE_ROUTE" in
+          private-s3)
+            # In-VPC S3 (assumed-role env creds when present, else the instance
+            # profile), same bucket as the rust-cache. Lower-latency than R2.
+            export SCCACHE_BUCKET=convex-ci-cache SCCACHE_S3_KEY_PREFIX=sccache
+            export SCCACHE_REGION=us-west-2 AWS_REGION=us-west-2
+            ;;
+          private-r2)
+            # GitHub-hosted runners and job containers have no instance
+            # profile; use R2 with static creds.
+            export SCCACHE_ENDPOINT=https://a4aa0fffebef8bc497f64875c40ee6fb.r2.cloudflarestorage.com
+            export SCCACHE_BUCKET=cvx-actions-cache SCCACHE_REGION=auto
+            export AWS_ACCESS_KEY_ID=$R2_ACCESS_KEY AWS_SECRET_ACCESS_KEY=$R2_SECRET_KEY
+            ;;
+          public-gha)
+            # sccache-action exported ACTIONS_RESULTS_URL and
+            # ACTIONS_RUNTIME_TOKEN for the cache service. GitHub scopes PR
+            # writes to the PR's own ref, but only protected pushes write here
+            # so PRs don't churn the repository's cache quota.
+            export SCCACHE_GHA_ENABLED=on
+            if [ "$PROTECTED_PUSH" != "true" ]; then
+              export SCCACHE_GHA_RW_MODE=READ_ONLY
+            fi
+            ;;
+          *)
+            echo "::error::unknown cache route '$CACHE_ROUTE'"
+            exit 1
+            ;;
+        esac
         # Try to start sccache up to 3 times. Sometimes it times out for unknown reasons.
         (r=3;while ! sccache --start-server ; do ((--r))||exit;sleep 5;done)
 
@@ -160,18 +211,15 @@ runs:
         # The S3 provider reads the region from the environment; credentials
         # come from the SDK default chain (assumed-role env creds when
         # present, else the instance profile).
-        AWS_REGION: us-west-2
+        AWS_REGION:
+          ${{ steps.cache.outputs.route == 'private-s3' && 'us-west-2' || '' }}
       with:
-        cache-provider: "s3"
-        # Bucket and region are hardcoded like the sccache R2 endpoint above;
-        # composite actions cannot read `vars.*`. Self-hosted runners (shared
-        # by this repo and the copybara-exported OSS repo) reach this in-VPC
-        # bucket; GitHub-hosted runners (the OSS mac/windows precompile jobs)
-        # can't, so the empty bucket makes the fork fall back to the GitHub
-        # cache provider there.
+        # Hardcoded because composite actions cannot read `vars.*`.
+        cache-provider:
+          ${{ steps.cache.outputs.route == 'private-s3' && 's3' || 'github' }}
         s3-bucket:
-          ${{ runner.environment == 'self-hosted' && inputs.in-vpc-cache ==
-          'true' && 'convex-ci-cache' || '' }}
+          ${{ steps.cache.outputs.route == 'private-s3' && 'convex-ci-cache' ||
+          '' }}
         # One shared cache entry for all jobs instead of a per-job key; the
         # jobs' cargo registries are near-identical and the entry is only
         # ~/.cargo (registry + git checkouts), not job-specific artifacts.
@@ -179,12 +227,4 @@ runs:
         # Only cache the `.cargo` directory; not build artifacts.
         cache-targets: "false"
         cache-bin: "false"
-        # The shared S3 entry has no branch scoping and ~/.cargo contents are
-        # executed on restore, so on self-hosted runners only the protected
-        # main/release branches may write it; PRs restore read-only. On
-        # GitHub-hosted runners (OSS mac/windows) the empty bucket falls back
-        # to GitHub's own branch-scoped cache, which is safe to save on any
-        # branch -- so keep the default there rather than starving those jobs.
-        save-if: >-
-          ${{ runner.environment != 'self-hosted' || github.ref ==
-          'refs/heads/main' || github.ref == 'refs/heads/release' }}
+        save-if: ${{ steps.cache.outputs.save-cargo == 'true' }}

@@ -19,8 +19,12 @@ jobs:
     name: Build backend image
     strategy:
       matrix:
-        arch: [x64, arm64]
-    runs-on: [self-hosted, aws, "${{ matrix.arch }}", xlarge]
+        include:
+          - arch: x64
+            runner: large-runner
+          - arch: arm64
+            runner: large-arm64-runners
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     # Each leg sets only its own arch's key, and GitHub merges the legs' outputs.
     outputs:
