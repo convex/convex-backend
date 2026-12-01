@@ -1953,7 +1953,7 @@ impl<RT: Runtime> ApplicationFunctionRunner<RT> {
         &self,
         udf_config: UdfConfig,
         new_modules: Vec<ModuleConfig>,
-        source_package: SourcePackage,
+        node_source_package: Option<SourcePackage>,
         user_environment_variables: BTreeMap<EnvVarName, EnvVarValue>,
         system_env_var_overrides: BTreeMap<EnvVarName, EnvVarValue>,
     ) -> anyhow::Result<Result<BTreeMap<CanonicalizedModulePath, AnalyzedModule>, JsError>> {
@@ -1978,6 +1978,8 @@ impl<RT: Runtime> ApplicationFunctionRunner<RT> {
             if node_modules.is_empty() {
                 return Ok(Ok(BTreeMap::new()));
             }
+            let source_package =
+                node_source_package.context("Missing source package for Node modules")?;
             for path_str in ["schema.js", "crons.js", "http.js"] {
                 let path = path_str
                     .parse()

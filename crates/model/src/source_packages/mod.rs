@@ -23,6 +23,7 @@ use value::{
 use crate::{
     modules::ModuleModel,
     source_packages::types::{
+        PushSourcePackages,
         SourcePackage,
         SourcePackageId,
     },
@@ -63,6 +64,24 @@ impl<'a, RT: Runtime> SourcePackageModel<'a, RT> {
             .await?;
         let id: DeveloperDocumentId = document_id.into();
         Ok(id.into())
+    }
+
+    pub async fn put_all(
+        &mut self,
+        source_packages: PushSourcePackages,
+    ) -> anyhow::Result<PushSourcePackages<SourcePackageId>> {
+        Ok(match source_packages {
+            PushSourcePackages::Combined(package) => {
+                PushSourcePackages::Combined(self.put(package).await?)
+            },
+            PushSourcePackages::Split { isolate, node } => PushSourcePackages::Split {
+                isolate: self.put(isolate).await?,
+                node: match node {
+                    Some(package) => Some(self.put(package).await?),
+                    None => None,
+                },
+            },
+        })
     }
 
     pub async fn get(

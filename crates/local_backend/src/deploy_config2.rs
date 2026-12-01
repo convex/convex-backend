@@ -65,7 +65,11 @@ use model::{
     environment_variables::types::EnvVarName,
     external_packages::types::ExternalDepsPackageId,
     modules::module_versions::SerializedAnalyzedModule,
-    source_packages::types::SourcePackage,
+    source_packages::types::{
+        PushSourcePackages,
+        SourcePackage,
+        SourcePackageEnvironment,
+    },
 };
 use roles::RequireDeploymentOp;
 use serde::{
@@ -143,7 +147,7 @@ impl TryFrom<StartPushResponse> for SerializedStartPushResponse {
             component_definition_packages: value
                 .component_definition_packages
                 .into_iter()
-                .map(|(k, v)| Ok((String::from(k), JsonValue::from(ConvexObject::try_from(v)?))))
+                .map(|(k, v)| Ok((String::from(k), v.try_into()?)))
                 .collect::<anyhow::Result<_>>()?,
             app_auth: value
                 .app_auth
@@ -180,12 +184,7 @@ impl TryFrom<SerializedStartPushResponse> for StartPushResponse {
             component_definition_packages: value
                 .component_definition_packages
                 .into_iter()
-                .map(|(k, v)| {
-                    Ok((
-                        k.parse()?,
-                        SourcePackage::try_from(ConvexObject::try_from(v)?)?,
-                    ))
-                })
+                .map(|(k, v)| Ok((k.parse()?, v.try_into()?)))
                 .collect::<anyhow::Result<_>>()?,
             app_auth: value
                 .app_auth
@@ -204,13 +203,66 @@ impl TryFrom<SerializedStartPushResponse> for StartPushResponse {
 }
 
 #[derive(Deserialize, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum SerializedPushSourcePackages {
+    Split {
+        isolate: JsonValue,
+        node: Option<JsonValue>,
+    },
+    #[serde(untagged)]
+    Combined(JsonValue),
+}
+
+impl TryFrom<PushSourcePackages> for SerializedPushSourcePackages {
+    type Error = anyhow::Error;
+
+    fn try_from(value: PushSourcePackages) -> anyhow::Result<Self> {
+        let serialize = |p: SourcePackage| anyhow::Ok(JsonValue::from(ConvexObject::try_from(p)?));
+        Ok(match value {
+            PushSourcePackages::Combined(package) => Self::Combined(serialize(package)?),
+            PushSourcePackages::Split { isolate, node } => Self::Split {
+                isolate: serialize(isolate)?,
+                node: node.map(serialize).transpose()?,
+            },
+        })
+    }
+}
+
+impl TryFrom<SerializedPushSourcePackages> for PushSourcePackages {
+    type Error = anyhow::Error;
+
+    fn try_from(value: SerializedPushSourcePackages) -> anyhow::Result<Self> {
+        let parse = |value: JsonValue, env: SourcePackageEnvironment| {
+            let package = SourcePackage::try_from(ConvexObject::try_from(value)?)?;
+            anyhow::ensure!(
+                package.environment == env,
+                "Expected a {env} source package, got a {} one",
+                package.environment
+            );
+            anyhow::Ok(package)
+        };
+        Ok(match value {
+            SerializedPushSourcePackages::Combined(package) => {
+                Self::Combined(parse(package, SourcePackageEnvironment::Combined)?)
+            },
+            SerializedPushSourcePackages::Split { isolate, node } => Self::Split {
+                isolate: parse(isolate, SourcePackageEnvironment::Isolate)?,
+                node: node
+                    .map(|node| parse(node, SourcePackageEnvironment::Node))
+                    .transpose()?,
+            },
+        })
+    }
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SerializedStartPushResponse {
     environment_variables: BTreeMap<String, String>,
 
     // Pointers to uploaded code.
     external_deps_id: Option<String>,
-    component_definition_packages: BTreeMap<String, JsonValue>,
+    component_definition_packages: BTreeMap<String, SerializedPushSourcePackages>,
 
     // Analysis results.
     app_auth: Vec<SerializedAuthInfo>,

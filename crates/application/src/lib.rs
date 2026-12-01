@@ -317,6 +317,7 @@ use model::{
         types::{
             NodeVersion,
             PackageSize,
+            PushSourcePackages,
             SourcePackage,
             SourcePackageEnvironment,
         },
@@ -2199,7 +2200,7 @@ impl<RT: Runtime> Application<RT> {
         &self,
         udf_config: UdfConfig,
         new_modules: Vec<ModuleConfig>,
-        source_package: SourcePackage,
+        node_source_package: Option<SourcePackage>,
         user_environment_variables: BTreeMap<EnvVarName, EnvVarValue>,
         system_env_var_overrides: BTreeMap<EnvVarName, EnvVarValue>,
     ) -> anyhow::Result<Result<BTreeMap<CanonicalizedModulePath, AnalyzedModule>, JsError>> {
@@ -2207,7 +2208,7 @@ impl<RT: Runtime> Application<RT> {
             .analyze(
                 udf_config,
                 new_modules,
-                source_package,
+                node_source_package,
                 user_environment_variables,
                 system_env_var_overrides,
             )
@@ -2454,7 +2455,7 @@ impl<RT: Runtime> Application<RT> {
         &self,
         udf_config: UdfConfig,
         modules: Vec<ModuleConfig>,
-        source_package: SourcePackage,
+        node_source_package: Option<SourcePackage>,
         user_environment_variables: BTreeMap<EnvVarName, EnvVarValue>,
         system_env_var_overrides: BTreeMap<EnvVarName, EnvVarValue>,
     ) -> anyhow::Result<(
@@ -2472,7 +2473,7 @@ impl<RT: Runtime> Application<RT> {
             .analyze_modules(
                 udf_config,
                 analyzed_modules,
-                source_package,
+                node_source_package,
                 user_environment_variables,
                 system_env_var_overrides,
             )
@@ -2493,7 +2494,7 @@ impl<RT: Runtime> Application<RT> {
         config: &ProjectConfig,
     ) -> anyhow::Result<(
         Option<ExternalDepsPackageId>,
-        BTreeMap<ComponentDefinitionPath, SourcePackage>,
+        BTreeMap<ComponentDefinitionPath, PushSourcePackages>,
         Vec<ModuleConfig>,
     )> {
         let upload_limit = Arc::new(Semaphore::new(*APPLICATION_MAX_CONCURRENT_UPLOADS));
@@ -2627,10 +2628,13 @@ impl<RT: Runtime> Application<RT> {
         total_size.verify_size()?;
 
         let mut component_definition_packages = BTreeMap::new();
-        component_definition_packages.insert(ComponentDefinitionPath::root(), app_pkg);
+        component_definition_packages.insert(
+            ComponentDefinitionPath::root(),
+            PushSourcePackages::Combined(app_pkg),
+        );
         for (definition_path, component_pkg) in component_pkgs {
             anyhow::ensure!(component_definition_packages
-                .insert(definition_path, component_pkg)
+                .insert(definition_path, PushSourcePackages::Combined(component_pkg))
                 .is_none());
         }
 
@@ -2648,7 +2652,7 @@ impl<RT: Runtime> Application<RT> {
         &self,
         udf_config: UdfConfig,
         modules: Vec<ModuleConfig>,
-        source_package: SourcePackage,
+        node_source_package: Option<SourcePackage>,
         user_environment_variables: BTreeMap<EnvVarName, EnvVarValue>,
         system_env_var_overrides: BTreeMap<EnvVarName, EnvVarValue>,
     ) -> anyhow::Result<BTreeMap<CanonicalizedModulePath, AnalyzedModule>> {
@@ -2680,7 +2684,7 @@ impl<RT: Runtime> Application<RT> {
             .analyze(
                 udf_config,
                 modules,
-                source_package,
+                node_source_package,
                 user_environment_variables,
                 system_env_var_overrides,
             )
@@ -2938,7 +2942,7 @@ impl<RT: Runtime> Application<RT> {
             .analyze(
                 udf_config.clone(),
                 vec![module.clone()],
-                source_package.clone(),
+                Some(source_package.clone()),
                 user_environment_variables,
                 system_env_var_overrides,
             )

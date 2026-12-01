@@ -222,6 +222,42 @@ impl SourcePackage {
     }
 }
 
+/// The source packages uploaded for one component definition in a push.
+///
+/// Each package's `environment` matches its slot. `finish_push` checks this
+/// when it parses the `start_push` response the CLI sends back.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PushSourcePackages<T = SourcePackage> {
+    /// One package holds every module of the push.
+    Combined(T),
+    /// Each environment's modules have their own package. The isolate package
+    /// exists even when it holds no modules, and the Node package is absent
+    /// when the push has no Node modules.
+    Split { isolate: T, node: Option<T> },
+}
+
+impl<T> PushSourcePackages<T> {
+    /// Returns the package that holds the modules in `environment`.
+    pub fn for_environment(&self, environment: ModuleEnvironment) -> Option<&T> {
+        match (self, environment) {
+            (Self::Combined(package), _) => Some(package),
+            (Self::Split { node, .. }, ModuleEnvironment::Node) => node.as_ref(),
+            (
+                Self::Split { isolate, .. },
+                ModuleEnvironment::Isolate | ModuleEnvironment::Invalid,
+            ) => Some(isolate),
+        }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &T> {
+        let (first, second) = match self {
+            Self::Combined(package) => (package, None),
+            Self::Split { isolate, node } => (isolate, node.as_ref()),
+        };
+        std::iter::once(first).chain(second)
+    }
+}
+
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Default)]
 pub struct PackageSize {
     pub zipped_size_bytes: usize,

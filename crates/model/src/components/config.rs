@@ -80,7 +80,7 @@ use crate::{
         ModuleModel,
     },
     source_packages::{
-        types::SourcePackage,
+        types::PushSourcePackages,
         SourcePackageModel,
     },
     udf_config::{
@@ -103,7 +103,7 @@ impl<'a, RT: Runtime> ComponentDefinitionConfigModel<'a, RT> {
     pub async fn apply_component_definitions_diff(
         &mut self,
         new_definitions: &BTreeMap<ComponentDefinitionPath, EvaluatedComponentDefinition>,
-        source_packages: &BTreeMap<ComponentDefinitionPath, SourcePackage>,
+        source_packages: &BTreeMap<ComponentDefinitionPath, PushSourcePackages>,
         downloaded_source_packages: &BTreeMap<
             ComponentDefinitionPath,
             BTreeMap<CanonicalizedModulePath, ModuleConfig>,
@@ -133,7 +133,7 @@ impl<'a, RT: Runtime> ComponentDefinitionConfigModel<'a, RT> {
         let mut udf_config_by_definition = BTreeMap::new();
 
         for (definition_path, new_definition) in new_definitions {
-            let source_package = source_packages.get(definition_path).ok_or_else(|| {
+            let source_packages = source_packages.get(definition_path).ok_or_else(|| {
                 ErrorMetadata::bad_request(
                     "MissingSourcePackage",
                     "Missing source package for component",
@@ -179,7 +179,7 @@ impl<'a, RT: Runtime> ComponentDefinitionConfigModel<'a, RT> {
                 id,
                 NewModules {
                     modules: new_modules,
-                    source_package: source_package.clone(),
+                    source_packages: source_packages.clone(),
                     analyze_results: functions,
                 },
             );
@@ -253,7 +253,7 @@ pub struct ComponentConfigModel<'a, RT: Runtime> {
 
 pub struct NewModules {
     modules: Vec<ModuleConfig>,
-    source_package: SourcePackage,
+    source_packages: PushSourcePackages,
     analyze_results: BTreeMap<CanonicalizedModulePath, AnalyzedModule>,
 }
 
@@ -573,15 +573,15 @@ impl<'a, RT: Runtime> ComponentConfigModel<'a, RT> {
         let udf_config_diff = UdfConfigModel::new(self.tx, component_id.into())
             .set(udf_config.clone())
             .await?;
-        let source_package_id = SourcePackageModel::new(self.tx, component_id.into())
-            .put(modules.source_package.clone())
+        let source_package_ids = SourcePackageModel::new(self.tx, component_id.into())
+            .put_all(modules.source_packages.clone())
             .await?;
 
         let module_diff = ModuleModel::new(self.tx)
             .apply(
                 component_id,
                 modules.modules.clone(),
-                Some(source_package_id),
+                Some(source_package_ids),
                 modules.analyze_results.clone(),
             )
             .await?;
@@ -638,8 +638,8 @@ impl<'a, RT: Runtime> ComponentConfigModel<'a, RT> {
         SystemMetadataModel::new_global(self.tx)
             .replace(existing.id(), new_metadata.try_into()?)
             .await?;
-        let source_package_id = SourcePackageModel::new(self.tx, component_id.into())
-            .put(modules.source_package.clone())
+        let source_package_ids = SourcePackageModel::new(self.tx, component_id.into())
+            .put_all(modules.source_packages.clone())
             .await?;
         let udf_config_diff = UdfConfigModel::new(self.tx, component_id.into())
             .set(udf_config.clone())
@@ -648,7 +648,7 @@ impl<'a, RT: Runtime> ComponentConfigModel<'a, RT> {
             .apply(
                 component_id,
                 modules.modules.clone(),
-                Some(source_package_id),
+                Some(source_package_ids),
                 modules.analyze_results.clone(),
             )
             .await?;

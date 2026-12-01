@@ -60,7 +60,10 @@ use crate::{
         ModuleDiff,
     },
     source_packages::{
-        types::SourcePackageId,
+        types::{
+            PushSourcePackages,
+            SourcePackageId,
+        },
         upload_download::download_package,
         SourcePackageModel,
     },
@@ -111,7 +114,7 @@ impl<'a, RT: Runtime> ModuleModel<'a, RT> {
         &mut self,
         component: ComponentId,
         modules: Vec<ModuleConfig>,
-        source_package_id: Option<SourcePackageId>,
+        source_package_ids: Option<PushSourcePackages<SourcePackageId>>,
         mut analyze_results: BTreeMap<CanonicalizedModulePath, AnalyzedModule>,
     ) -> anyhow::Result<ModuleDiff> {
         if modules.iter().any(|c| c.path.is_system()) {
@@ -151,7 +154,13 @@ impl<'a, RT: Runtime> ModuleModel<'a, RT> {
                     module_path: path.clone(),
                 },
                 module.source,
-                source_package_id.context("missing source_package_id")?,
+                *source_package_ids
+                    .as_ref()
+                    .context("missing source_package_id")?
+                    .for_environment(module.environment)
+                    .with_context(|| {
+                        format!("Missing source package for {} modules", module.environment)
+                    })?,
                 module.source_map,
                 analyze_result,
                 module.environment,

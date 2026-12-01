@@ -152,7 +152,7 @@ use model::{
             check_node_default_memory_mb_supported,
             NodeVersion,
             NodeVersionDiff,
-            SourcePackage,
+            PushSourcePackages,
             SourcePackageEnvironment,
         },
         upload_download::download_package,
@@ -228,7 +228,7 @@ pub struct PushMetrics {
 struct EvaluatedPushContents {
     app: CheckedComponent,
     auth_info: Vec<AuthInfo>,
-    component_definition_packages: BTreeMap<ComponentDefinitionPath, SourcePackage>,
+    component_definition_packages: BTreeMap<ComponentDefinitionPath, PushSourcePackages>,
     evaluated_components: BTreeMap<ComponentDefinitionPath, EvaluatedComponentDefinition>,
     external_deps_id: Option<ExternalDepsPackageId>,
     environment_variable_commit_timestamps: BTreeMap<EnvVarName, Timestamp>,
@@ -312,7 +312,7 @@ impl<RT: Runtime> Application<RT> {
                 &Identity::system(),
             )
             .await?;
-        let app_pkg = component_definition_packages
+        let app_pkgs = component_definition_packages
             .get(&ComponentDefinitionPath::root())
             .context("No package for app?")?;
 
@@ -333,7 +333,7 @@ impl<RT: Runtime> Application<RT> {
             .analyze_modules_with_auth_config(
                 app_udf_config.clone(),
                 app_functions.clone(),
-                app_pkg.clone(),
+                app_pkgs.for_environment(ModuleEnvironment::Node).cloned(),
                 user_environment_variables.clone(),
                 system_env_var_overrides.clone(),
             )
@@ -444,7 +444,7 @@ impl<RT: Runtime> Application<RT> {
     async fn evaluate_components(
         &self,
         config: &ProjectConfig,
-        component_definition_packages: &BTreeMap<ComponentDefinitionPath, SourcePackage>,
+        component_definition_packages: &BTreeMap<ComponentDefinitionPath, PushSourcePackages>,
         app_analysis: BTreeMap<CanonicalizedModulePath, AnalyzedModule>,
         app_udf_config: UdfConfig,
         user_environment_variables: BTreeMap<EnvVarName, EnvVarValue>,
@@ -471,14 +471,16 @@ impl<RT: Runtime> Application<RT> {
             component_udf_config_by_def_path
                 .insert(component_def.definition_path.clone(), udf_config.clone());
 
-            let component_pkg = component_definition_packages
+            let component_pkgs = component_definition_packages
                 .get(&component_def.definition_path)
                 .context("No package for component?")?;
             let component_analysis = self
                 .analyze_modules(
                     udf_config,
                     component_def.functions.clone(),
-                    component_pkg.clone(),
+                    component_pkgs
+                        .for_environment(ModuleEnvironment::Node)
+                        .cloned(),
                     // User env vars are root-only; analyze() itself supplies
                     // the default system env vars.
                     BTreeMap::new(),
@@ -884,8 +886,13 @@ impl<RT: Runtime> Application<RT> {
         // Download all source packages. We can remove this once we don't store source
         // in the database.
         let mut downloaded_source_packages = BTreeMap::new();
-        for (definition_path, source_package) in &start_push.component_definition_packages {
-            let package = download_package(self.modules_storage().clone(), source_package).await?;
+        for (definition_path, source_packages) in &start_push.component_definition_packages {
+            let mut package = BTreeMap::new();
+            for source_package in source_packages.iter() {
+                package.extend(
+                    download_package(self.modules_storage().clone(), source_package).await?,
+                );
+            }
             downloaded_source_packages.insert(definition_path.clone(), package);
         }
 
@@ -1229,7 +1236,7 @@ impl<RT: Runtime> Application<RT> {
             .analyze_modules_with_auth_config(
                 udf_config.clone(),
                 modules.clone(),
-                source_package.clone(),
+                Some(source_package.clone()),
                 user_environment_variables,
                 system_env_var_overrides,
             )
@@ -1403,7 +1410,7 @@ pub struct StartPushResponse {
     pub environment_variable_commit_timestamps: BTreeMap<EnvVarName, Timestamp>,
 
     pub external_deps_id: Option<ExternalDepsPackageId>,
-    pub component_definition_packages: BTreeMap<ComponentDefinitionPath, SourcePackage>,
+    pub component_definition_packages: BTreeMap<ComponentDefinitionPath, PushSourcePackages>,
 
     pub app_auth: Vec<AuthInfo>,
     pub analysis: BTreeMap<ComponentDefinitionPath, EvaluatedComponentDefinition>,

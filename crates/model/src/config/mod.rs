@@ -37,7 +37,10 @@ use crate::{
         ModuleModel,
     },
     source_packages::{
-        types::SourcePackage,
+        types::{
+            PushSourcePackages,
+            SourcePackage,
+        },
         SourcePackageModel,
     },
     udf_config::{
@@ -71,10 +74,10 @@ impl<'a, RT: Runtime> ConfigModel<'a, RT> {
             anyhow::bail!(unauthorized_error("apply_config"));
         }
 
-        let source_package_id = match source_package {
+        let source_package_ids = match source_package {
             Some(source_package) => Some(
                 SourcePackageModel::new(self.tx, self.component.into())
-                    .put(source_package)
+                    .put_all(PushSourcePackages::Combined(source_package))
                     .await?,
             ),
             None => None,
@@ -93,7 +96,7 @@ impl<'a, RT: Runtime> ConfigModel<'a, RT> {
             .await?;
 
         let module_diff = ModuleModel::new(self.tx)
-            .apply(self.component, modules, source_package_id, analyze_results)
+            .apply(self.component, modules, source_package_ids, analyze_results)
             .await?;
 
         // Update auth info.
