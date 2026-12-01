@@ -1,6 +1,7 @@
 {
   "name": "udf-tests",
   "version": "0.0.0",
+  "type": "module",
   "dependencies": {
     "convex": "workspace:*",
     "shapes": "workspace:*",
@@ -22,8 +23,8 @@
   "scripts": {
     "build": "",
     "test": "tsc -p convex && tsc -p wpt-import",
-    "generate_crypto_interop_data": "tsx src/generate_crypto_interop_data.ts",
-    "consume_crypto_interop_data": "tsx src/consume_crypto_interop_data.ts",
+    "generate_crypto_interop_data": "node src/generate_crypto_interop_data.ts",
+    "consume_crypto_interop_data": "node src/consume_crypto_interop_data.ts",
     "wpt:sync": "tsx wpt-import/src/main.ts sync",
     "wpt:bump": "tsx wpt-import/src/main.ts bump",
     "wpt:verify": "tsx wpt-import/src/main.ts verify"
