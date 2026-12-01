@@ -52,8 +52,7 @@ const SPARSE_CHECKOUT_PATTERNS = [
   `/${WORKSPACE_DIR}/pnpm-workspace.yaml`,
   `/${WORKSPACE_DIR}/pnpm-lock.yaml`,
   `/${WORKSPACE_DIR}/.npmrc`,
-  // Patch files belong here too once pnpm-workspace.yaml has
-  // `patchedDependencies`.
+  `/${WORKSPACE_DIR}/patches/`,
 ];
 // How many commits to fetch at a time when the commit that set the version is
 // missing from a shallow clone.

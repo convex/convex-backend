@@ -160,6 +160,9 @@ overrides:
 
 packageExtensionsChecksum: sha256-zZ56fCQEyIIj3nll2DollGU6bFFiIgVendW2FdzpCJM=
 
+patchedDependencies:
+  web-streams-polyfill@3.3.3: cbfa473653854ba514d2c41aea6020bba0902268e8a7a4efea191c642c039db6
+
 importers:
 
   .:
@@ -5660,7 +5663,7 @@ importers:
         version: link:../udf-syscall-ffi
       web-streams-polyfill:
         specifier: ~3.3.0
-        version: 3.3.3
+        version: 3.3.3(patch_hash=cbfa473653854ba514d2c41aea6020bba0902268e8a7a4efea191c642c039db6)
       zod:
         specifier: ^4.6.6
         version: 4.6.7
@@ -6120,7 +6123,7 @@ importers:
         version: link:../udf-syscall-ffi
       web-streams-polyfill:
         specifier: ~3.3.0
-        version: 3.3.3
+        version: 3.3.3(patch_hash=cbfa473653854ba514d2c41aea6020bba0902268e8a7a4efea191c642c039db6)
     devDependencies:
       '@types/node':
         specifier: ^22.0.0
@@ -6188,7 +6191,7 @@ importers:
         version: link:../udf-runtime
       web-streams-polyfill:
         specifier: ~3.3.0
-        version: 3.3.3
+        version: 3.3.3(patch_hash=cbfa473653854ba514d2c41aea6020bba0902268e8a7a4efea191c642c039db6)
 
 packages:
 
@@ -47489,7 +47492,7 @@ snapshots:
   fetch-blob@3.2.0:
     dependencies:
       node-domexception: 1.0.0
-      web-streams-polyfill: 3.3.3
+      web-streams-polyfill: 3.3.3(patch_hash=cbfa473653854ba514d2c41aea6020bba0902268e8a7a4efea191c642c039db6)
 
   fetch-nodeshim@0.4.10: {}
 
@@ -58466,7 +58469,7 @@ snapshots:
 
   web-namespaces@2.0.1: {}
 
-  web-streams-polyfill@3.3.3: {}
+  web-streams-polyfill@3.3.3(patch_hash=cbfa473653854ba514d2c41aea6020bba0902268e8a7a4efea191c642c039db6): {}
 
   web-streams-polyfill@4.0.0-beta.3:
     optional: true

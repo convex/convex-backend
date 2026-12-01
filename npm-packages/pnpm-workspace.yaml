@@ -480,3 +480,11 @@ allowBuilds:
   puppeteer: false
   sharp: false
   unrs-resolver: false
+# A TransformStream write released by read() threw `_transformAlgorithm is not
+# a function` when the readable side was cancelled in the same turn. The patch
+# guards the call as Node does (https://github.com/nodejs/node/pull/62040), in
+# dist/polyfill.min.js only: the `browser` build that the isolate and
+# wasm-runtime-bundler esbuild bundles resolve. Drop it once a release with
+# https://github.com/MattiasBuelens/web-streams-polyfill/pull/268 lands.
+patchedDependencies:
+  web-streams-polyfill@3.3.3: patches/web-streams-polyfill@3.3.3.patch
