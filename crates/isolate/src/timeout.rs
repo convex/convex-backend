@@ -28,7 +28,10 @@ use futures::{
     FutureExt,
 };
 use parking_lot::Mutex;
-use tokio::select;
+use tokio::{
+    select,
+    sync::Notify,
+};
 
 use crate::{
     concurrency_limiter::SuspendedPermit,
@@ -88,10 +91,35 @@ struct TimeoutInner<RT: Runtime> {
 
     // How long has the timeout been in the paused state?
     pause_elapsed: Duration,
+    /// Time spent in finished setup phases, less their pauses. It moves the
+    /// deadline out like `pause_elapsed` but is not system time.
+    setup_elapsed: Duration,
+    /// The setup phase in progress, if any.
+    setup: Option<SetupPhase>,
+    /// Wakes `go` when a setup phase starts or ends, either of which can bring
+    /// the deadline it is waiting on closer.
+    deadline_changed: Arc<Notify>,
     max_time_paused: Option<Duration>,
 
     state: TimeoutState,
     pause_breakdown: HashMap<PauseReason, (usize, Duration)>,
+}
+
+/// Evaluating the request's modules, before its function runs. The user clock
+/// is stopped through it, and the request is held to the phase's own `limit`
+/// instead. Pauses within it extend that limit as they do the user timeout, and
+/// count toward the system timeout as usual.
+struct SetupPhase {
+    start: tokio::time::Instant,
+    limit: Duration,
+    pause_elapsed_at_start: Duration,
+}
+
+impl SetupPhase {
+    /// How long the phase has run, less its pauses, as of `now`.
+    fn elapsed(&self, now: tokio::time::Instant, pause_elapsed: Duration) -> Duration {
+        (now - self.start).saturating_sub(pause_elapsed - self.pause_elapsed_at_start)
+    }
 }
 
 impl<RT: Runtime> TimeoutInner<RT> {
@@ -101,9 +129,20 @@ impl<RT: Runtime> TimeoutInner<RT> {
     ) -> Result<Option<TerminationReason>, impl Future<Output = ()> + 'static + use<RT>> {
         let initial_deadline = self.start + timeout;
         match self.state {
+            TimeoutState::Running if let Some(setup) = &self.setup => {
+                let now = self.rt.monotonic_now();
+                let elapsed = setup.elapsed(now, self.pause_elapsed);
+                if elapsed >= setup.limit {
+                    metrics::log_module_evaluation_timeout();
+                    return Ok(Some(
+                        IsolateTerminationReason::ModuleEvaluationTimeout(setup.limit).into(),
+                    ));
+                }
+                Err(Either::Left(self.rt.wait(setup.limit - elapsed)))
+            },
             TimeoutState::Running => {
-                // Extend the deadline by the time spent paused.
-                let deadline = initial_deadline + self.pause_elapsed;
+                // Extend the deadline by the time spent paused or in setup.
+                let deadline = initial_deadline + self.pause_elapsed + self.setup_elapsed;
                 let now = self.rt.monotonic_now();
                 if now >= deadline {
                     metrics::log_user_timeout();
@@ -191,6 +230,9 @@ impl<RT: Runtime> Timeout<RT> {
             start,
             timeout,
             pause_elapsed: Duration::ZERO,
+            setup_elapsed: Duration::ZERO,
+            setup: None,
+            deadline_changed: Arc::new(Notify::new()),
             max_time_paused,
             state: TimeoutState::Running,
             pause_breakdown: HashMap::new(),
@@ -348,12 +390,16 @@ impl<RT: Runtime> Timeout<RT> {
             None => return,
             Some(timeout) => timeout,
         };
+        let deadline_changed = inner.lock().deadline_changed.clone();
         let termination_reason = loop {
             let future = match inner.lock().termination_reason_or_wait(timeout) {
                 Ok(termination_reason) => break termination_reason,
                 Err(future) => future,
             };
-            future.await;
+            select! {
+                _ = future => (),
+                _ = deadline_changed.notified() => (),
+            }
         };
         if let Some(reason) = termination_reason {
             handle.terminate(reason);
@@ -361,9 +407,37 @@ impl<RT: Runtime> Timeout<RT> {
         let _ = done_tx.try_broadcast(());
     }
 
-    pub fn into_function_execution_time(self, udf_type: UdfType) -> FunctionExecutionTime {
+    /// Starts a setup phase held to `limit` rather than the user timeout. Its
+    /// time counts toward neither the user timeout nor the function's
+    /// execution time.
+    pub fn begin_setup(&mut self, limit: Duration) {
+        let mut inner = self.inner.lock();
+        assert!(inner.setup.is_none(), "Overlapping setup phases");
+        inner.setup = Some(SetupPhase {
+            start: inner.rt.monotonic_now(),
+            limit,
+            pause_elapsed_at_start: inner.pause_elapsed,
+        });
+        inner.deadline_changed.notify_one();
+    }
+
+    /// Ends the setup phase, so the user clock runs again with as much of the
+    /// user timeout left as it had when the phase began.
+    pub fn end_setup(&mut self) {
+        let mut inner = self.inner.lock();
+        let Some(setup) = inner.setup.take() else {
+            return;
+        };
+        let elapsed = setup.elapsed(inner.rt.monotonic_now(), inner.pause_elapsed);
+        inner.setup_elapsed += elapsed;
+        inner.deadline_changed.notify_one();
+    }
+
+    pub fn into_function_execution_time(mut self, udf_type: UdfType) -> FunctionExecutionTime {
+        self.end_setup();
         let inner = self.inner.lock();
-        let elapsed = inner.rt.monotonic_now() - inner.start - inner.pause_elapsed;
+        let elapsed =
+            inner.rt.monotonic_now() - inner.start - inner.pause_elapsed - inner.setup_elapsed;
         let limit = inner.timeout.unwrap_or(Duration::ZERO);
         metrics::log_user_function_execution_time(udf_type, elapsed);
         FunctionExecutionTime { elapsed, limit }

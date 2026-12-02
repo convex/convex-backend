@@ -94,6 +94,8 @@ pub enum IsolateNotClean {
     SystemError,
     #[error("Isolate hit user timeout")]
     UserTimeout,
+    #[error("Isolate hit module evaluation timeout")]
+    ModuleEvaluationTimeout,
     #[error("Isolate hit system timeout")]
     SystemTimeout,
     #[error("Isolate ran out of memory")]
@@ -112,6 +114,7 @@ impl IsolateNotClean {
         match self {
             Self::SystemError => "system_error",
             Self::UserTimeout => "user_timeout",
+            Self::ModuleEvaluationTimeout => "module_evaluation_timeout",
             Self::SystemTimeout => "system_timeout",
             Self::OutOfMemory => "out_of_memory",
             Self::TooMuchMemoryCarryOver(..) => "memory_carry_over",

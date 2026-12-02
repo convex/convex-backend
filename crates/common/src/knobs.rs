@@ -1252,6 +1252,12 @@ pub static WASM_UDF_MAX_HEAP_SIZE: LazyLock<usize> = LazyLock::new(|| {
     )
 });
 
+/// How long a wasm request's module tree may take to evaluate. Evaluation is
+/// held to this rather than the user timeout and does not count toward the
+/// function's execution time.
+pub static WASM_MODULE_EVALUATION_TIMEOUT: LazyLock<Duration> =
+    LazyLock::new(|| Duration::from_millis(env_config("WASM_MODULE_EVALUATION_TIMEOUT_MS", 2000)));
+
 /// How far a wasm function's linear memory may grow past its starting size, as
 /// a multiple of `WASM_UDF_MAX_HEAP_SIZE`. The heap limit counts the bytes live
 /// allocations requested; this backstop bounds what that count leaves out, the

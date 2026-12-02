@@ -368,6 +368,14 @@ pub fn log_user_timeout() {
     log_counter(&UDF_USER_TIMEOUT_TOTAL, 1);
 }
 
+register_convex_counter!(
+    UDF_MODULE_EVALUATION_TIMEOUT_TOTAL,
+    "Number of UDFs whose modules timed out while evaluating"
+);
+pub fn log_module_evaluation_timeout() {
+    log_counter(&UDF_MODULE_EVALUATION_TIMEOUT_TOTAL, 1);
+}
+
 register_convex_counter!(UDF_SYSTEM_TIMEOUT_TOTAL, "Number of UDF system timeouts");
 pub fn log_system_timeout() {
     log_counter(&UDF_SYSTEM_TIMEOUT_TOTAL, 1);

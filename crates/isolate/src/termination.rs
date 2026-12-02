@@ -36,6 +36,9 @@ pub enum TerminationReason {
 pub enum IsolateTerminationReason {
     SystemError(Option<anyhow::Error>), // None if error already handled.
     UserTimeout(Duration),
+    /// The request's modules took longer than this to evaluate, before its
+    /// function ran.
+    ModuleEvaluationTimeout(Duration),
     SystemTimeout(Duration),
     OutOfMemory,
 }
@@ -52,6 +55,7 @@ impl IsolateTerminationReason {
         match self {
             Self::SystemError(_) => IsolateNotClean::SystemError,
             Self::UserTimeout(_) => IsolateNotClean::UserTimeout,
+            Self::ModuleEvaluationTimeout(_) => IsolateNotClean::ModuleEvaluationTimeout,
             Self::SystemTimeout(_) => IsolateNotClean::SystemTimeout,
             Self::OutOfMemory => IsolateNotClean::OutOfMemory,
         }
@@ -243,6 +247,12 @@ impl ExecutionHandle {
                     IsolateTerminationReason::UserTimeout(max_duration) => Ok(Err(
                         JsError::from_message(format!("{}", UserTimeoutError(*max_duration))),
                     )),
+                    IsolateTerminationReason::ModuleEvaluationTimeout(max_duration) => {
+                        Ok(Err(JsError::from_message(format!(
+                            "{}",
+                            ModuleEvaluationTimeoutError(*max_duration)
+                        ))))
+                    },
                     IsolateTerminationReason::OutOfMemory => {
                         log_isolate_out_of_memory();
                         let heap_stats = inner.heap_stats.as_ref().map(|stats| stats.get());
@@ -333,3 +343,7 @@ pub struct OutOfMemoryError;
 #[derive(Error, Debug)]
 #[error("Function execution timed out (maximum duration: {0:?})")]
 pub struct UserTimeoutError(Duration);
+
+#[derive(Error, Debug)]
+#[error("Module evaluation timed out (maximum duration: {0:?})")]
+pub struct ModuleEvaluationTimeoutError(Duration);
