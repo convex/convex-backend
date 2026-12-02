@@ -324,6 +324,7 @@ function ProjectGrid({
     {
       isLoading: paginatedData?.isLoading ?? true,
       currentPageItems: paginatedData?.items,
+      hasMore,
     },
   );
 
@@ -346,7 +347,7 @@ function ProjectGrid({
           <LoadingLogo />
         </div>
       )}
-      {projects.length === 0 && !isLoading && hasFilters && (
+      {projects.length === 0 && !isLoading && !hasMore && hasFilters && (
         <div className="my-24 flex animate-fadeInFromLoading flex-col items-center gap-2 text-content-secondary">
           There are no projects matching your filters.
           <Button variant="neutral" size="sm" onClick={onClearFilters}>
@@ -354,7 +355,7 @@ function ProjectGrid({
           </Button>
         </div>
       )}
-      {projects.length === 0 && !isLoading && !hasFilters && (
+      {projects.length === 0 && !isLoading && !hasMore && !hasFilters && (
         <EmptySection
           header="Welcome to Convex!"
           sheet={false}
@@ -407,7 +408,7 @@ function ProjectGrid({
       )}
 
       {/* Bottom pagination controls */}
-      {projects.length > 0 && (
+      {(projects.length > 0 || hasMore) && (
         <div className="my-4 flex w-full justify-end">
           <PaginationControls
             showPageSize

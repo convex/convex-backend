@@ -42,9 +42,10 @@ export function useCursorPagination() {
 }
 
 /**
- * Navigates back one page when the current page has no items but earlier pages
- * exist (e.g. the user deleted every item on this page). Steps back until a
- * non-empty page or page 1 is reached.
+ * Navigates back one page when the current page has no items and is the last
+ * one, but earlier pages exist (e.g. the user deleted every item on this
+ * page). Steps back until a non-empty page or page 1 is reached. An empty page
+ * with `hasMore` stays, so the user can continue past it.
  *
  * Pops during render rather than in an effect, so React re-renders with the
  * previous cursor before painting — the empty state never flashes — and the
@@ -58,14 +59,21 @@ export function useSnapBackOnEmptyPage(
   {
     isLoading,
     currentPageItems,
+    hasMore = false,
   }: {
     isLoading: boolean;
     /** `undefined` when the query is paused or errored: not an empty page. */
     currentPageItems: readonly unknown[] | undefined;
+    hasMore?: boolean;
   },
 ) {
   const { canGoPrevious, onPreviousPage } = pagination;
-  if (!isLoading && currentPageItems?.length === 0 && canGoPrevious) {
+  if (
+    !isLoading &&
+    currentPageItems?.length === 0 &&
+    !hasMore &&
+    canGoPrevious
+  ) {
     onPreviousPage();
   }
 }

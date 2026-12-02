@@ -180,6 +180,7 @@ export function useDeploymentsWithFilters(
     {
       isLoading: paginatedData?.isLoading ?? true,
       currentPageItems: paginatedData?.items,
+      hasMore,
     },
   );
 
@@ -452,23 +453,29 @@ export function DeploymentList({
           <LoadingLogo />
         </div>
       )}
-      {deployments.length === 0 && !isLoading && hasActiveFilters && (
-        <div className="my-24 flex animate-fadeInFromLoading flex-col items-center gap-2 text-content-secondary">
-          <span>No deployments found matching your filters.</span>
-          <Button
-            variant="neutral"
-            size="sm"
-            onClick={() => filters.clearFilters()}
-          >
-            Clear filters
-          </Button>
-        </div>
-      )}
-      {deployments.length === 0 && !isLoading && !hasActiveFilters && (
-        <div className="my-24 flex animate-fadeInFromLoading flex-col items-center gap-2 text-content-secondary">
-          No deployments found.
-        </div>
-      )}
+      {deployments.length === 0 &&
+        !isLoading &&
+        !hasMore &&
+        hasActiveFilters && (
+          <div className="my-24 flex animate-fadeInFromLoading flex-col items-center gap-2 text-content-secondary">
+            <span>No deployments found matching your filters.</span>
+            <Button
+              variant="neutral"
+              size="sm"
+              onClick={() => filters.clearFilters()}
+            >
+              Clear filters
+            </Button>
+          </div>
+        )}
+      {deployments.length === 0 &&
+        !isLoading &&
+        !hasMore &&
+        !hasActiveFilters && (
+          <div className="my-24 flex animate-fadeInFromLoading flex-col items-center gap-2 text-content-secondary">
+            No deployments found.
+          </div>
+        )}
 
       {deployments.length > 0 && (
         <div className="w-full">
@@ -495,7 +502,7 @@ export function DeploymentList({
         </div>
       )}
 
-      {deployments.length > 0 && (
+      {(deployments.length > 0 || hasMore) && (
         <div className="mb-4 flex w-full items-start justify-between gap-8">
           <p className="shrink text-xs text-pretty text-content-secondary">
             Looking for a local deployment?{" "}

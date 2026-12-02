@@ -11,6 +11,7 @@ import {
   useManagementApiMutation,
   useManagementApiQuery,
 } from "./api";
+import { fillPageMiddleware } from "./fillPage";
 import { useDeploymentsPageSize } from "hooks/useDeploymentsPageSize";
 
 export function useDeployments(projectId?: number) {
@@ -219,7 +220,11 @@ export function usePaginatedDeployments(
       team_id: teamId ?? 0,
     },
     queryParams,
-    swrOptions: { refreshInterval, keepPreviousData },
+    swrOptions: {
+      refreshInterval,
+      keepPreviousData,
+      use: [fillPageMiddleware],
+    },
   });
 
   if (data === undefined) {

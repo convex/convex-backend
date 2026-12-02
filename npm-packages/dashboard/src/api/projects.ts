@@ -14,6 +14,7 @@ import {
   useManagementApiQuery,
   useMutateManagementApi,
 } from "./api";
+import { fillPageMiddleware } from "./fillPage";
 
 export function useCurrentProject() {
   return useCurrentProjectWithStatus().project;
@@ -103,6 +104,7 @@ export function usePaginatedProjects(
     queryParams,
     swrOptions: {
       refreshInterval,
+      use: [fillPageMiddleware],
       // The SSR-seeded projects list is served as SWR fallback data with
       // `hasMore: false` (see lib/ssr.ts + the bigBrainAuth middleware). Always
       // revalidate on mount so the correct pagination metadata replaces that
