@@ -319,13 +319,12 @@ export function InviteMemberForm({
         <div className="flex flex-wrap items-end justify-between gap-4">
           {subscription?.plan.seatPrice ? (
             <p className="max-w-prose text-xs text-pretty text-content-secondary">
-              Once each member accepts a team invitation,{" "}
+              Each accepted invite adds{" "}
               <span className="font-semibold">
-                your bill will increase by ${subscription.plan.seatPrice} per
-                month.
+                ${subscription.plan.seatPrice}/month
               </span>{" "}
-              There may also be an immediate charge for a prorated amount based
-              on the remaining time in your current billing cycle.
+              to your bill, and may add a prorated charge for the current
+              billing cycle.
             </p>
           ) : (
             <span />
