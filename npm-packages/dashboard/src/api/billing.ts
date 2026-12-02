@@ -29,6 +29,7 @@ export function useTeamOrbSubscription(teamId?: number) {
 export function useTeamPrices(
   teamId: number | undefined,
   range: DateRange | null,
+  { omitConsumedUnits = false }: { omitConsumedUnits?: boolean } = {},
 ) {
   const { dashboardShowCashUsage } = useLaunchDarkly();
   const canView = useHasCustomRolePermission(
@@ -48,7 +49,12 @@ export function useTeamPrices(
           ? teamId.toString()
           : "",
     },
-    queryParams: range ?? undefined,
+    queryParams:
+      range === null
+        ? undefined
+        : omitConsumedUnits
+          ? { ...range, omitConsumedUnits }
+          : range,
     swrOptions: { keepPreviousData: false },
   });
   return { ...result, canView };

@@ -1710,6 +1710,15 @@
                 "null"
               ]
             }
+          },
+          {
+            "name": "omitConsumedUnits",
+            "in": "query",
+            "description": "If true, leave `consumedUnits` unset on every rate. Defaults to\nfalse. Including `consumedUnits` has a significant impact on\nperformance.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

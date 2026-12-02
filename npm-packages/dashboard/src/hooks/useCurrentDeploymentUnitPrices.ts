@@ -22,7 +22,7 @@ export function useCurrentDeploymentUnitPrices(enabled: boolean): {
   const isCloud = deployment?.kind === "cloud";
   const today = new Date().toISOString().slice(0, 10);
   const range = enabled && isCloud ? { from: today, to: today } : null;
-  const prices = useTeamPrices(team?.id, range);
+  const prices = useTeamPrices(team?.id, range, { omitConsumedUnits: true });
   if (
     !enabled ||
     !dashboardShowCashUsage ||

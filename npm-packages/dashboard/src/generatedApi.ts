@@ -4716,6 +4716,10 @@ export interface operations {
                 from?: string | null;
                 /** @description Inclusive upper bound in YYYY-MM-DD format, using UTC. */
                 to?: string | null;
+                /** @description If true, leave `consumedUnits` unset on every rate. Defaults to
+                 *     false. Including `consumedUnits` has a significant impact on
+                 *     performance. */
+                omitConsumedUnits?: boolean;
             };
             header?: never;
             path: {
