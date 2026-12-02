@@ -217,10 +217,12 @@ function TeamUsageContents({ team }: { team: TeamResponse }) {
 
   const { subscription } = useTeamOrbSubscription(team?.id);
 
-  const isBusinessPlanType = subscription?.plan.planType === "CONVEX_BUSINESS";
-
   const prices = useTeamPrices(team.id, billingPeriodRange);
   const pricing = getUsagePricing(prices, billingPeriodRange);
+  const isBusinessPlanType =
+    (pricing.status === "ready"
+      ? pricing.periods[0].period.plan.planType
+      : subscription?.plan.planType) === "CONVEX_BUSINESS";
   const isFiltered =
     !!query.projectSlug || projectId !== null || !!componentPrefix;
   // A project slug resolves to its ID asynchronously; until then, usage

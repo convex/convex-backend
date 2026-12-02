@@ -402,6 +402,18 @@ export function hasIncludedUsage(periods: PricesPeriod[]): boolean {
   );
 }
 
+export function isPriced(
+  periods: PricesPeriod[],
+  sectionMetric: string,
+): boolean {
+  if (!Object.hasOwn(sections, sectionMetric)) return false;
+  const section = sections[sectionMetric];
+  const metrics = Array.isArray(section) ? section : [section];
+  return periods.some((period) =>
+    metrics.some((metric) => period.metrics[metric.name] !== undefined),
+  );
+}
+
 // With `teamSummary`, `summary` is filtered usage and its spend is a share of
 // the team's spend.
 export function getUsageSpend(
@@ -411,17 +423,10 @@ export function getUsageSpend(
   teamSummary?: UsageSummaryRow[],
 ): UsageSpend | undefined {
   if (!summary || !pricesPeriod) return undefined;
-  if (!Object.hasOwn(sections, sectionMetric)) {
-    return undefined;
-  }
+  if (!isPriced([pricesPeriod], sectionMetric)) return undefined;
 
   const section = sections[sectionMetric];
   const metrics = Array.isArray(section) ? section : [section];
-  if (
-    !metrics.some((metric) => pricesPeriod.metrics[metric.name] !== undefined)
-  ) {
-    return undefined;
-  }
 
   let total = 0;
   let includedAmount = 0;

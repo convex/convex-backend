@@ -26,6 +26,7 @@ import {
   getIncludedUsage,
   hasIncludedUsage,
   isGaugeMetric,
+  isPriced,
   formatSpend,
 } from "./lib/usageSpend";
 import type { PricedUsageState, UsageSpend } from "./lib/usageSpend";
@@ -531,6 +532,13 @@ export function BusinessPlanSummary({
             // value for filtered usage.
             const unavailableWhenFiltered =
               isFiltered && section.metric === "deploymentCount";
+            const unpricedWithoutUsage =
+              section.metric === "auditLogBandwidth" &&
+              metric === 0 &&
+              pricing.status === "ready" &&
+              !pricing.periods.every(({ period }) =>
+                isPriced([period], section.metric),
+              );
             const isGauge = isGaugeMetric(section.metric);
             // Unfiltered gauges price the whole-range summary at the latest
             // prices. Filtered gauges price the latest period's usage instead,
@@ -684,7 +692,9 @@ export function BusinessPlanSummary({
                 )}
                 {showSpend && (
                   <div className="animate-fadeInFromLoading tabular-nums">
-                    {unavailableWhenFiltered || section.noOnDemand ? (
+                    {unavailableWhenFiltered ||
+                    section.noOnDemand ||
+                    unpricedWithoutUsage ? (
                       <EmptyValue />
                     ) : aiCostFailed || pricedSummaryFailed ? (
                       <span className="text-content-secondary">
