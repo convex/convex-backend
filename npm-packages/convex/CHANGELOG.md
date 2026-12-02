@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.51.1
+
+- Fixed `npx convex plugins install` failing for Claude Code with
+  `Plugin "convex" not found`. The command now installs the plugin from the
+  Convex plugin marketplace.
+- The Convex MCP server now uses the dev deployment set in `CONVEX_DEPLOYMENT`
+  when it isn't your default dev deployment in the project. Previously, tools
+  like `run`, `data` and `logs` ran against your default dev deployment.
+- `externalPackages` in `convex.json` now applies to packages imported through
+  pnpm workspace packages, which were bundled instead of marked external.
+- CLI commands now print reconnect notices to stderr instead of stdout, and
+  `npx convex run --watch` prints function logs to stderr. Command output such
+  as query results stays on stdout.
+- Clients now wait 3 seconds before reconnecting when a text search index
+  exceeds its in-memory limit.
+
 ## 1.51.0
 
 - Node actions can now run with 2048 MiB of memory. Set `node.defaultMemoryMb`
