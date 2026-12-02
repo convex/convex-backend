@@ -20,7 +20,7 @@
   "files": [
     "dist",
     "src/index.ts",
-    "src/evaluation-model.ts",
+    "src/decision-model.ts",
     "src/transcription-model.ts",
     "src/video-model.ts",
     "src/video-webhook.ts",

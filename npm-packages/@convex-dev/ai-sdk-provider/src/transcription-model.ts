@@ -4,7 +4,7 @@ import {
   type ProviderMetadata,
 } from "ai";
 
-type TranscriptionModel = Extract<
+export type TranscriptionModel = Extract<
   Parameters<typeof transcribe>[0]["model"],
   { specificationVersion: "v4" }
 >;

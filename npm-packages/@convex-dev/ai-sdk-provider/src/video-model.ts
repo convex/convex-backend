@@ -21,7 +21,7 @@ type StatusResult = {
   providerMetadata?: ProviderMetadata;
   response: VideoResult["response"];
 } & ({ status: "pending" | "completed" } | { status: "error"; error: string });
-type GatewayVideoModel = Omit<
+export type GatewayVideoModel = Omit<
   VideoModel,
   "doStatus" | "handleWebhookOption"
 > & {

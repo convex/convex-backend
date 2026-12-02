@@ -5,7 +5,7 @@ import {
 } from "ai";
 import { z } from "zod";
 
-type EvaluationModel = Exclude<
+export type DecisionModel = Exclude<
   Parameters<typeof experimental_evaluate>[0]["model"],
   string
 >;
@@ -33,12 +33,12 @@ const responseSchema = z.object({
   }),
 });
 
-export function createEvaluationModel(
+export function createDecisionModel(
   modelId: string,
   baseURL: string,
   fetch: typeof globalThis.fetch,
   usageMetadata: (usage: unknown) => ProviderMetadata | undefined,
-): EvaluationModel {
+): DecisionModel {
   return {
     specificationVersion: "v4",
     provider: "convexGateway",

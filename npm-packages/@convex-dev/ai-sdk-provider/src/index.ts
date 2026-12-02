@@ -10,9 +10,12 @@ import {
   wrapLanguageModel,
 } from "ai";
 import { getServiceToken } from "convex/server";
-import { createEvaluationModel } from "./evaluation-model.js";
-import { createTranscriptionModel } from "./transcription-model.js";
-import { createVideoModel } from "./video-model.js";
+import { createDecisionModel, type DecisionModel } from "./decision-model.js";
+import {
+  createTranscriptionModel,
+  type TranscriptionModel,
+} from "./transcription-model.js";
+import { createVideoModel, type GatewayVideoModel } from "./video-model.js";
 
 type Provider = ReturnType<typeof createOpenAICompatible>;
 type ChatModel = ReturnType<Provider>;
@@ -21,6 +24,7 @@ type ProviderMetadata = NonNullable<
   Awaited<ReturnType<MetadataExtractor["extractMetadata"]>>
 >;
 type ImageModel = ReturnType<Provider["imageModel"]>;
+type SpeechModel = ReturnType<ReturnType<typeof createOpenAI>["speech"]>;
 type LanguageModel = Parameters<typeof wrapLanguageModel>[0]["model"];
 type GatewayLanguageModel = ReturnType<typeof wrapLanguageModel>;
 
@@ -145,7 +149,7 @@ function gatewayLanguageModel(
  * `getServiceToken` caches and refreshes credentials within the current action,
  * so calling this more than once in the same action is fine.
  */
-export function convexGateway(
+function convexGateway(
   modelId: string,
   options?: GatewayModelOptions,
 ): ChatModel {
@@ -154,7 +158,7 @@ export function convexGateway(
   )(modelId);
 }
 
-convexGateway.messages = function (
+function messages(
   modelId: string,
   options?: GatewayModelOptions,
 ): GatewayLanguageModel {
@@ -168,9 +172,9 @@ convexGateway.messages = function (
     modelId,
     provider.messages(sdkModelId(modelId, "anthropic")),
   );
-};
+}
 
-convexGateway.responses = function (
+function responses(
   modelId: string,
   options?: GatewayModelOptions,
 ): GatewayLanguageModel {
@@ -187,22 +191,22 @@ convexGateway.responses = function (
       settings: { providerOptions: { openai: { store: false } } },
     }),
   );
-};
+}
 
-/** Evaluate typed questions through the alpha Decisions API. */
-convexGateway.evaluationModel = function (
+/** Decide typed questions through the alpha Decisions API. */
+function decisionModel(
   modelId: string,
   options?: GatewayModelOptions,
-) {
-  return createEvaluationModel(
+): DecisionModel {
+  return createDecisionModel(
     modelId,
     gatewayBaseURL("alpha"),
     (input, init) => gatewayModelFetch(modelId, input, init, options),
     convexGatewayUsageMetadata,
   );
-};
+}
 
-convexGateway.embeddingModel = function (
+function embeddingModel(
   modelId: string,
   options?: GatewayModelOptions,
 ): EmbeddingModel {
@@ -215,10 +219,10 @@ convexGateway.embeddingModel = function (
       overrideMaxEmbeddingsPerCall: () => maxEmbeddingsPerCall,
     },
   });
-};
+}
 
 /** Image model for the AI SDK's `generateImage`. */
-convexGateway.imageModel = function (modelId: string): ImageModel {
+function imageModel(modelId: string): ImageModel {
   const { specificationVersion, provider, maxImagesPerCall } =
     createGatewayProvider().imageModel(modelId);
   return {
@@ -253,23 +257,23 @@ convexGateway.imageModel = function (modelId: string): ImageModel {
       };
     },
   };
-};
+}
 
 /** Speech-to-text for the AI SDK's `experimental_transcribe`. */
-convexGateway.transcriptionModel = function (modelId: string) {
+function transcriptionModel(modelId: string): TranscriptionModel {
   return createTranscriptionModel(
     modelId,
     gatewayBaseURL(),
     gatewayFetch,
     convexGatewayUsageMetadata,
   );
-};
+}
 
 /**
  * Text-to-speech for the AI SDK's `experimental_generateSpeech`. The gateway
  * reports speech cost after the call, so results carry no cost metadata.
  */
-convexGateway.speechModel = function (modelId: string) {
+function speechModel(modelId: string): SpeechModel {
   const provider = createOpenAI({
     name: "convexGateway.speech",
     baseURL: gatewayBaseURL(),
@@ -277,16 +281,39 @@ convexGateway.speechModel = function (modelId: string) {
     fetch: (input, init) => gatewayModelFetch(modelId, input, init),
   });
   return provider.speech(modelId);
-};
+}
 
 /** Video generation for the AI SDK's `experimental_generateVideo`. */
-convexGateway.videoModel = function (modelId: string) {
+function videoModel(modelId: string): GatewayVideoModel {
   return createVideoModel(
     modelId,
     gatewayBaseURL(),
     gatewayFetch,
     convexGatewayUsageMetadata,
   );
-};
+}
+
+// Editors show this copy on hover over the import and the function's copy on calls and signature help.
+/**
+ * The recommended model interface for text generation through the Convex AI gateway.
+ * Use `messages` or `responses` only for endpoint-specific features.
+ *
+ * `getServiceToken` caches and refreshes credentials within the current action,
+ * so calling this more than once in the same action is fine.
+ */
+const gateway = Object.assign(convexGateway, {
+  messages,
+  responses,
+  decisionModel,
+  /** @deprecated Use `decisionModel` instead. */
+  evaluationModel: decisionModel,
+  embeddingModel,
+  imageModel,
+  transcriptionModel,
+  speechModel,
+  videoModel,
+});
+
+export { gateway as convexGateway };
 
 export { verifyVideoWebhook, type VideoWebhookEvent } from "./video-webhook.js";
