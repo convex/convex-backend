@@ -984,6 +984,14 @@ pub struct JsonSchemaArgs {
     /// { "waitlist": { "users": { "type": "object", "properties": { ... } } } }
     #[serde(default)]
     by_component: bool,
+    /// When includeExportSizes=true, each table's schema also carries
+    /// `documentCount` and `documentSizeBytes` from the table summaries. The
+    /// size is the sum of the table's document sizes and excludes indexes.
+    /// While table summaries bootstrap, every table omits both keywords.
+    /// JSON Schema validators treat unknown keywords as annotations, so these
+    /// don't change validation.
+    #[serde(default)]
+    include_export_sizes: bool,
 }
 
 /// Similar to /shapes2 API, but returns JSONSchema (https://json-schema.org/)
@@ -1058,6 +1066,13 @@ pub async fn json_schemas(
                     properties.insert("_ts".to_string(), json!({"type": "integer"}));
                     properties.insert("_deleted".to_string(), json!({"type": "boolean"}));
                 }
+            }
+            if query_args.include_export_sizes
+                && let Some(count) = snapshot.table_count(namespace, table_name)
+                && let Some(m) = json_schema.as_object_mut()
+            {
+                m.insert("documentCount".to_string(), json!(count.num_values()));
+                m.insert("documentSizeBytes".to_string(), json!(count.total_size()));
             }
             component_out.insert(String::from(table_name.clone()), json_schema);
         }

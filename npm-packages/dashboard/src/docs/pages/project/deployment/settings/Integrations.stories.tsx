@@ -71,13 +71,18 @@ const adminKey = "storybook-admin-key";
 const swrFallback = {
   [unstable_serialize([
     mockDeployment.deploymentUrl,
-    "/api/json_schemas?byComponent=true",
+    "/api/json_schemas?byComponent=true&includeExportSizes=true",
     `Convex ${adminKey}`,
-  ])]: {
-    "": ["customers", "invoices", "orders", "products"],
-    aggregate: ["items", "namespaces"],
-    workpool: ["config", "pendingWork", "work", "workers"],
-  },
+  ])]: Object.fromEntries(
+    Object.entries({
+      "": ["customers", "invoices", "orders", "products"],
+      aggregate: ["items", "namespaces"],
+      workpool: ["config", "pendingWork", "work", "workers"],
+    }).map(([component, names]) => [
+      component,
+      names.map((name) => ({ name })),
+    ]),
+  ),
 };
 
 function renderIntegrations(

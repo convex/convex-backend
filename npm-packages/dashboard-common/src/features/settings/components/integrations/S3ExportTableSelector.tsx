@@ -6,7 +6,6 @@ import {
 import { ChevronDownIcon, ChevronRightIcon } from "@radix-ui/react-icons";
 import { useState } from "react";
 import useSWR from "swr";
-import { z } from "zod";
 import { SyncSelection } from "system-udfs/convex/_system/frontend/common";
 import { Callout } from "@ui/Callout";
 import { Button } from "@ui/Button";
@@ -17,14 +16,22 @@ import {
   useDeploymentIsDisconnected,
 } from "@common/lib/deploymentApi";
 import { deploymentFetch } from "@common/lib/fetching";
+import { formatBytes, formatNumberCompact } from "@common/lib/format";
 import {
   ExportTables,
   includeNewTables,
+  parseExportTables,
+  selectedTableSize,
   selectTables,
+  TableSize,
   tableIncluded,
+  tableNames,
 } from "./s3ExportSelection";
 
-const schema = z.record(z.string(), z.record(z.string(), z.unknown()));
+export function formatTableSize({ documents, bytes }: TableSize): string {
+  const count = formatNumberCompact(documents, 1);
+  return `${count} ${documents === 1 ? "document" : "documents"} · ${formatBytes(bytes)}`;
+}
 
 export function S3ExportTableSelector(props: {
   selection: SyncSelection;
@@ -33,19 +40,13 @@ export function S3ExportTableSelector(props: {
 }) {
   const disconnected = useDeploymentIsDisconnected();
   const { data, error, mutate } = useSWR(
-    disconnected ? null : "/api/json_schemas?byComponent=true",
+    disconnected
+      ? null
+      : "/api/json_schemas?byComponent=true&includeExportSizes=true",
     async (...args: Parameters<typeof deploymentFetch>) => {
       const response = await deploymentFetch(...args);
       if (!response) throw new Error("Could not load tables");
-      const components = schema.parse(response);
-      return Object.fromEntries(
-        Object.entries(components).map(([component, tables]) => [
-          component,
-          Object.keys(tables)
-            .filter((name) => !name.startsWith("_"))
-            .sort(),
-        ]),
-      );
+      return parseExportTables(response);
     },
     { use: [deploymentAuthMiddleware] },
   );
@@ -90,25 +91,31 @@ export function TableChoices({
   const visible: ExportTables = Object.fromEntries(
     entries
       .map(
-        ([component, names]) =>
+        ([component, componentTables]) =>
           [
             component,
-            names.filter((name) =>
+            componentTables.filter(({ name }) =>
               `${component || "App"}/${name}`
                 .toLowerCase()
                 .includes(search.toLowerCase()),
             ),
           ] as const,
       )
-      .filter(([, names]) => names.length > 0),
+      .filter(([, componentTables]) => componentTables.length > 0),
   );
-  const total = entries.reduce((sum, [, names]) => sum + names.length, 0);
-  const selected = entries.reduce(
-    (sum, [component, names]) =>
-      sum +
-      names.filter((name) => tableIncluded(selection, component, name)).length,
+  const total = entries.reduce(
+    (sum, [, componentTables]) => sum + componentTables.length,
     0,
   );
+  const selected = entries.reduce(
+    (sum, [component, componentTables]) =>
+      sum +
+      componentTables.filter(({ name }) =>
+        tableIncluded(selection, component, name),
+      ).length,
+    0,
+  );
+  const selectedSize = selectedTableSize(selection, tables);
   const defaults = [
     selection._other !== "excluded",
     ...entries.map(([component]) => {
@@ -134,15 +141,17 @@ export function TableChoices({
       />
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span aria-live="polite">
-          Exporting {selected.toLocaleString()} of {total.toLocaleString()}{" "}
-          tables
+          {`Exporting ${selected.toLocaleString()} of ${total.toLocaleString()} tables`}
+          {selectedSize && ` · ${formatTableSize(selectedSize)}`}
         </span>
         <div className="flex gap-2">
           <Button
             variant="neutral"
             size="xs"
             disabled={disabled || !Object.keys(visible).length}
-            onClick={() => onChange(selectTables(selection, visible, true))}
+            onClick={() =>
+              onChange(selectTables(selection, tableNames(visible), true))
+            }
           >
             Select {search ? "results" : "all"}
           </Button>
@@ -150,14 +159,17 @@ export function TableChoices({
             variant="neutral"
             size="xs"
             disabled={disabled || !Object.keys(visible).length}
-            onClick={() => onChange(selectTables(selection, visible, false))}
+            onClick={() =>
+              onChange(selectTables(selection, tableNames(visible), false))
+            }
           >
             Deselect {search ? "results" : "all"}
           </Button>
         </div>
       </div>
       <div className="scrollbar max-h-72 overflow-y-auto rounded-sm border">
-        {Object.entries(visible).map(([component, names]) => {
+        {Object.entries(visible).map(([component, componentTables]) => {
+          const names = componentTables.map(({ name }) => name);
           const count = names.filter((name) =>
             tableIncluded(selection, component, name),
           ).length;
@@ -207,7 +219,7 @@ export function TableChoices({
                   />
                   All {search ? "matching " : ""}tables
                 </label>
-                {names.map((name) => (
+                {componentTables.map(({ name, size }) => (
                   <label
                     key={name}
                     className="flex min-w-0 items-center gap-2 text-sm"
@@ -227,7 +239,10 @@ export function TableChoices({
                         )
                       }
                     />
-                    <span className="break-all">{name}</span>
+                    <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+                      <span className="break-all">{name}</span>
+                      <TableSizeLabel size={size} />
+                    </span>
                   </label>
                 ))}
               </DisclosurePanel>
@@ -246,7 +261,13 @@ export function TableChoices({
           checked={newTables}
           disabled={disabled}
           onChange={() =>
-            onChange(includeNewTables(selection, tables, newTables !== true))
+            onChange(
+              includeNewTables(
+                selection,
+                tableNames(tables),
+                newTables !== true,
+              ),
+            )
           }
         />
         Automatically include new tables
@@ -256,5 +277,14 @@ export function TableChoices({
         choices stay the same.
       </p>
     </div>
+  );
+}
+
+function TableSizeLabel({ size }: { size: TableSize | undefined }) {
+  if (!size) return null;
+  return (
+    <span className="text-xs text-content-secondary tabular-nums">
+      {formatTableSize(size)}
+    </span>
   );
 }

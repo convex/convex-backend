@@ -16,6 +16,7 @@ import { useActiveDataSyncs } from "@common/features/settings/lib/api";
 import { Sheet } from "@ui/Sheet";
 import { PanelCard } from "./PanelCard";
 import { S3ExportConfigurationForm } from "./S3ExportConfigurationForm";
+import { ExportTables } from "./s3ExportSelection";
 
 const minutesAgo = (minutes: number) => Date.now() - minutes * 60 * 1000;
 // The API reports database timestamps in nanoseconds since the epoch.
@@ -395,8 +396,44 @@ function s3Export(progress: S3Progress | undefined): S3Integration {
   };
 }
 
+const tableSizes = {
+  "": {
+    customers: { documents: 48_210, bytes: 31 * 1024 ** 2 },
+    invoices: { documents: 1_204_118, bytes: 912 * 1024 ** 2 },
+    orders: { documents: 12_400_000, bytes: 3.1 * 1024 ** 3 },
+    products: { documents: 812, bytes: 640 * 1024 },
+  },
+  aggregate: {
+    items: { documents: 2_100_000, bytes: 410 * 1024 ** 2 },
+    namespaces: { documents: 4, bytes: 512 },
+  },
+  workpool: {
+    config: { documents: 1, bytes: 96 },
+    pendingWork: { documents: 0, bytes: 0 },
+    work: { documents: 31_500, bytes: 18 * 1024 ** 2 },
+    workers: { documents: 3, bytes: 1024 },
+  },
+};
+
+function exportTables(withSizes: boolean): ExportTables {
+  return Object.fromEntries(
+    Object.entries(tableSizes).map(([component, sizes]) => [
+      component,
+      Object.entries(sizes).map(([name, size]) =>
+        withSizes ? { name, size } : { name },
+      ),
+    ]),
+  );
+}
+
 // The S3 card and form read the deployment's name and its API helpers.
-function S3Providers({ children }: { children: React.ReactNode }) {
+function S3Providers({
+  children,
+  withTableSizes = true,
+}: {
+  children: React.ReactNode;
+  withTableSizes?: boolean;
+}) {
   return (
     <DeploymentInfoContext.Provider
       value={mockDeploymentInfo as ContextType<typeof DeploymentInfoContext>}
@@ -410,13 +447,9 @@ function S3Providers({ children }: { children: React.ReactNode }) {
             fallback: {
               [unstable_serialize([
                 connectedDeployment.deployment.deploymentUrl,
-                "/api/json_schemas?byComponent=true",
+                "/api/json_schemas?byComponent=true&includeExportSizes=true",
                 "Convex ",
-              ])]: {
-                "": ["customers", "invoices", "orders", "products"],
-                aggregate: ["items", "namespaces"],
-                workpool: ["config", "pendingWork", "work", "workers"],
-              },
+              ])]: exportTables(withTableSizes),
             },
           }}
         >
@@ -572,6 +605,48 @@ export const S3ExportComponentSelection: Story = {
     await userEvent.click(
       canvas.getByRole("button", { name: "Choose specific tables Advanced" }),
     );
-    await canvas.findByText("Exporting 4 of 10 tables");
+    await canvas.findByText(
+      "Exporting 4 of 10 tables · 13.6M documents · 4.02 GB",
+    );
+  },
+};
+
+export const S3ExportTableSizes: Story = {
+  name: "S3 Export Table Sizes",
+  render: () => (
+    <S3Providers>
+      <div className="flex h-192 w-full max-w-2xl flex-col">
+        <S3ExportConfigurationForm
+          integration={s3Export(undefined)}
+          onClose={() => {}}
+        />
+      </div>
+    </S3Providers>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Choose specific tables Advanced" }),
+    );
+  },
+};
+
+export const S3ExportTableSizesUnavailable: Story = {
+  name: "S3 Export Table Sizes Unavailable",
+  render: () => (
+    <S3Providers withTableSizes={false}>
+      <div className="flex h-192 w-full max-w-2xl flex-col">
+        <S3ExportConfigurationForm
+          integration={s3Export(undefined)}
+          onClose={() => {}}
+        />
+      </div>
+    </S3Providers>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Choose specific tables Advanced" }),
+    );
   },
 };

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { SyncSelection } from "system-udfs/convex/_system/frontend/common";
 
 export function componentTablesIncluded(
@@ -30,7 +31,7 @@ export function selectionWithComponents(
   };
 }
 
-export type ExportTables = Record<string, string[]>;
+export type TableNames = Record<string, string[]>;
 
 export function tableIncluded(
   selection: SyncSelection,
@@ -47,7 +48,7 @@ export function tableIncluded(
 
 export function selectTables(
   selection: SyncSelection,
-  tables: ExportTables,
+  tables: TableNames,
   included: boolean,
 ): SyncSelection {
   const next = { ...selection };
@@ -79,7 +80,7 @@ export function selectTables(
 
 export function includeNewTables(
   selection: SyncSelection,
-  tables: ExportTables,
+  tables: TableNames,
   included: boolean,
 ): SyncSelection {
   const next: SyncSelection = {
@@ -104,4 +105,72 @@ export function includeNewTables(
     }
   }
   return next;
+}
+
+export type TableSize = { documents: number; bytes: number };
+
+export type ExportTable = { name: string; size?: TableSize };
+
+export type ExportTables = Record<string, ExportTable[]>;
+
+export function tableNames(tables: ExportTables): TableNames {
+  return Object.fromEntries(
+    Object.entries(tables).map(([component, entries]) => [
+      component,
+      entries.map(({ name }) => name),
+    ]),
+  );
+}
+
+export function selectedTableSize(
+  selection: SyncSelection,
+  tables: ExportTables,
+): TableSize | undefined {
+  let known = false;
+  const total = { documents: 0, bytes: 0 };
+  for (const [component, entries] of Object.entries(tables)) {
+    for (const { name, size } of entries) {
+      if (!size) continue;
+      known = true;
+      if (!tableIncluded(selection, component, name)) continue;
+      total.documents += size.documents;
+      total.bytes += size.bytes;
+    }
+  }
+  return known ? total : undefined;
+}
+
+const tableSchema = z
+  .object({
+    documentCount: z.number().optional(),
+    documentSizeBytes: z.number().optional(),
+  })
+  .passthrough();
+
+const jsonSchemasResponse = z.record(
+  z.string(),
+  z.record(z.string(), tableSchema),
+);
+
+export function parseExportTables(response: unknown): ExportTables {
+  return Object.fromEntries(
+    Object.entries(jsonSchemasResponse.parse(response)).map(
+      ([component, schemas]) => [
+        component,
+        Object.entries(schemas)
+          .filter(([name]) => !name.startsWith("_"))
+          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+          .map(([name, schema]): ExportTable => {
+            const { documentCount, documentSizeBytes } = schema;
+            return documentCount === undefined ||
+              documentSizeBytes === undefined
+              ? { name }
+              : {
+                  name,
+                  size: { documents: documentCount, bytes: documentSizeBytes },
+                };
+          }),
+      ],
+    ),
+  );
 }
