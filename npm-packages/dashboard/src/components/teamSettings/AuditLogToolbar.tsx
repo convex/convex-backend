@@ -57,6 +57,7 @@ const AUDIT_LOG_ACTIONS = [
   "billing:paymentMethod:update",
   "billing:contact:update",
   "billing:address:update",
+  "billing:taxId:update",
   "billing:subscription:create",
   "billing:subscription:resume",
   "billing:subscription:cancel",

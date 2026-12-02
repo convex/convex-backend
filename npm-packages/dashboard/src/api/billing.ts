@@ -15,15 +15,16 @@ export function useTeamOrbSubscription(teamId?: number) {
     data: subscription,
     error,
     isLoading,
+    mutate,
   } = useBBQuery({
     path: "/teams/{team_id}/get_orb_subscription",
     pathParams: { team_id: teamId?.toString() ?? "" },
     swrOptions: { refreshInterval: 0, keepPreviousData: false },
   });
   if (error) {
-    return { isLoading, subscription: null, hasError: true };
+    return { isLoading, subscription: null, hasError: true, mutate };
   }
-  return { isLoading, subscription, hasError: false };
+  return { isLoading, subscription, hasError: false, mutate };
 }
 
 export function useTeamPrices(
@@ -138,6 +139,20 @@ export function useUpdateBillingAddress(teamId: number) {
     mutateKey: "/teams/{team_id}/get_orb_subscription",
     mutatePathParams: { team_id: teamId.toString() },
     successToast: "Billing address updated.",
+  });
+}
+
+// Errors carry a message about the tax ID itself, which the form shows next to
+// the field instead of in a toast.
+export function useUpdateTaxId(teamId: number) {
+  return useBBMutation({
+    method: "put",
+    path: "/teams/{team_id}/update_tax_id",
+    pathParams: { team_id: teamId.toString() },
+    mutateKey: "/teams/{team_id}/get_orb_subscription",
+    mutatePathParams: { team_id: teamId.toString() },
+    successToast: "Saving tax ID…",
+    toastOnError: false,
   });
 }
 

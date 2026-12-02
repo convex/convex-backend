@@ -24,6 +24,7 @@ export const flagDefaults: {
   showLegacyKeyUsage: boolean;
   teamIntegrationsPage: boolean;
   projectRecovery: boolean;
+  selfServiceTaxId: boolean;
 } = {
   allowDefaultEnvRollout: false,
   commandPaletteDeleteProjects: false,
@@ -47,6 +48,7 @@ export const flagDefaults: {
   showLegacyKeyUsage: false,
   teamIntegrationsPage: false,
   projectRecovery: false,
+  selfServiceTaxId: false,
 };
 
 export const flagDefaultsKebabCase = Object.entries(flagDefaults).reduce(

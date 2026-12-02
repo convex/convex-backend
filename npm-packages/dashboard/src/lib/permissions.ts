@@ -296,6 +296,7 @@ const ACTION_RESOURCE_KIND: Record<RoleStatementAction, ResourceKind> = {
   "billing:paymentMethod:update": "billing",
   "billing:contact:update": "billing",
   "billing:address:update": "billing",
+  "billing:taxId:update": "billing",
   "billing:subscription:changePlan": "billing",
   "billing:spendingLimit:update": "billing",
   "billing:view": "billing",

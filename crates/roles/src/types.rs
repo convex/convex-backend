@@ -251,6 +251,7 @@ pub enum RolePolicyAction {
     UpdatePaymentMethod,
     UpdateBillingContact,
     UpdateBillingAddress,
+    UpdateTaxId,
     /// All subscription lifecycle operations — creating a subscription,
     /// changing the plan, cancelling, and resuming — share a single
     /// permission. Handlers emit their own audit log action
@@ -449,6 +450,7 @@ impl RolePolicyAction {
             P::UpdatePaymentMethod
             | P::UpdateBillingContact
             | P::UpdateBillingAddress
+            | P::UpdateTaxId
             | P::ChangeSubscriptionPlan
             | P::UpdateSpendingLimit
             | P::ViewBillingDetails
@@ -662,6 +664,7 @@ impl RolePolicyAction {
             P::UpdatePaymentMethod => S::UpdatePaymentMethod,
             P::UpdateBillingContact => S::UpdateBillingContact,
             P::UpdateBillingAddress => S::UpdateBillingAddress,
+            P::UpdateTaxId => S::UpdateTaxId,
             P::ChangeSubscriptionPlan => S::ChangeSubscriptionPlan,
             P::UpdateSpendingLimit => S::UpdateSpendingLimit,
             P::ViewBillingDetails => S::ViewBillingDetails,
@@ -841,6 +844,9 @@ pub enum RoleStatementAction {
     #[serde(rename = "billing:address:update")]
     #[strum(serialize = "billing:address:update")]
     UpdateBillingAddress,
+    #[serde(rename = "billing:taxId:update")]
+    #[strum(serialize = "billing:taxId:update")]
+    UpdateTaxId,
     /// Authorizes all subscription lifecycle actions — creating, changing the
     /// plan, cancelling, and resuming. Teams using custom roles already have a
     /// paid plan, so splitting these into separate gates would only matter if
@@ -1088,6 +1094,7 @@ impl RoleStatementAction {
             A::UpdatePaymentMethod
             | A::UpdateBillingContact
             | A::UpdateBillingAddress
+            | A::UpdateTaxId
             | A::ChangeSubscriptionPlan
             | A::UpdateSpendingLimit
             | A::ViewBillingDetails

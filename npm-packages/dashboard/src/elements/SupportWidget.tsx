@@ -26,18 +26,23 @@ export const useSupportFormOpen = createGlobalState<
   { defaultMessage: string; defaultSubject: string } | boolean
 >(false);
 
-export function SupportWidget() {
+export function useCanSubmitSupportTicket() {
   const team = useCurrentTeam();
   const { subscription } = useTeamOrbSubscription(team?.id);
-  const { user } = useWorkOS();
   const { supportTicketForAllPlans } = useLaunchDarkly();
-  const [openState, setOpenState] = useSupportFormOpen();
-
-  const canSubmitTicket =
+  return (
     supportTicketForAllPlans ||
     (subscription &&
       (subscription.plan.planType === "CONVEX_PROFESSIONAL" ||
-        subscription.plan.planType === "CONVEX_BUSINESS"));
+        subscription.plan.planType === "CONVEX_BUSINESS"))
+  );
+}
+
+export function SupportWidget() {
+  const { user } = useWorkOS();
+  const [openState, setOpenState] = useSupportFormOpen();
+  const canSubmitTicket = useCanSubmitSupportTicket();
+
   if (openState === false || !user) {
     return null;
   }

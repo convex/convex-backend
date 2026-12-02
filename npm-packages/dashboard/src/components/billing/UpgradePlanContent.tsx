@@ -172,7 +172,13 @@ export function UpgradePlanContentContainer({
             <div className="flex flex-col gap-2">
               <h5>Billing Address</h5>
               <Elements stripe={stripePromise} options={options}>
-                <BillingAddressInputs onChangeAddress={setBillingAddress} />
+                <BillingAddressInputs
+                  onChangeAddress={setBillingAddress}
+                  onChangeName={async (name) => {
+                    await formState.setFieldValue("name", name);
+                  }}
+                  name={formState.values.name}
+                />
               </Elements>
             </div>
           ) : undefined

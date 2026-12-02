@@ -40,6 +40,7 @@ export const ACTIONS_BY_CATEGORY: Record<
     "billing:paymentMethod:update",
     "billing:contact:update",
     "billing:address:update",
+    "billing:taxId:update",
     "billing:subscription:changePlan",
     "billing:spendingLimit:update",
     "billing:view",

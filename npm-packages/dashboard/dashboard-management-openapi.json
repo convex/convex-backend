@@ -1897,6 +1897,36 @@
         }
       }
     },
+    "/teams/{team_id}/update_tax_id": {
+      "put": {
+        "summary": "Set or remove the team's tax ID.",
+        "description": "The change is applied shortly afterwards, to invoices issued from then on.\nInvoices that were already issued keep the tax ID they had.",
+        "operationId": "update_tax_id",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "",
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTaxIdArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/teams/{team_id}/update_payment_method": {
       "put": {
         "operationId": "update_payment_method",
@@ -3564,6 +3594,7 @@
           "updatePaymentMethod",
           "updateBillingContact",
           "updateBillingAddress",
+          "updateTaxId",
           "createSubscription",
           "resumeSubscription",
           "cancelSubscription",
@@ -5758,6 +5789,17 @@
               }
             ]
           },
+          "taxId": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaxIdResponse",
+                "description": "Only populated for actors that can view billing details."
+              }
+            ]
+          },
           "paymentMethod": {
             "oneOf": [
               {
@@ -6701,6 +6743,7 @@
           "billing:paymentMethod:update",
           "billing:contact:update",
           "billing:address:update",
+          "billing:taxId:update",
           "billing:subscription:changePlan",
           "billing:spendingLimit:update",
           "billing:view",
@@ -7096,6 +7139,55 @@
             }
           }
         }
+      },
+      "TaxIdArgs": {
+        "type": "object",
+        "required": [
+          "type",
+          "value"
+        ],
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/TaxIdType"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TaxIdResponse": {
+        "type": "object",
+        "description": "A customer's tax ID as Orb stores it and prints it on invoices.",
+        "required": [
+          "country",
+          "type",
+          "value"
+        ],
+        "properties": {
+          "country": {
+            "type": "string",
+            "description": "ISO 3166-1 alpha-2 country code, such as \"DE\"."
+          },
+          "type": {
+            "type": "string",
+            "description": "Orb's tax ID type, such as \"eu_vat\"."
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "TaxIdType": {
+        "type": "string",
+        "description": "The Orb tax ID types customers can choose. Other types can only be set by\nsupport in Orb.",
+        "enum": [
+          "eu_vat",
+          "gb_vat",
+          "au_abn",
+          "ca_bn",
+          "ca_gst_hst"
+        ]
       },
       "TeamCurrentBillingPeriodResponse": {
         "type": "object",
@@ -7546,6 +7638,26 @@
             ]
           }
         }
+      },
+      "UpdateTaxIdArgs": {
+        "type": "object",
+        "required": [
+          "taxId"
+        ],
+        "properties": {
+          "taxId": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaxIdArgs",
+                "description": "The tax ID to print on future invoices, or `null` to remove it."
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "UpdateTeamArgs": {
         "type": "object",

@@ -3,10 +3,12 @@ import {
   useUpdateBillingAddress,
   useUpdateBillingContact,
   useUpdatePaymentMethod,
+  useUpdateTaxId,
   useResumeSubscription,
   useGetCurrentSpend,
   useGetSpendingLimits,
   useListCredits,
+  useTeamOrbSubscription,
 } from "api/billing";
 import { Loading } from "@ui/Loading";
 import { NoPermissionMessage } from "elements/NoPermissionMessage";
@@ -44,6 +46,11 @@ import { PaymentDetailsForm } from "./PaymentDetailsForm";
 import { PrepaidCredits } from "./PrepaidCredits";
 import { SubscriptionCredits } from "./SubscriptionCredits";
 import { BillingAddressInputs } from "./BillingAddressInputs";
+import {
+  useCanSubmitSupportTicket,
+  useSupportFormOpen,
+} from "elements/SupportWidget";
+import { TaxIdSection } from "./TaxIdSection";
 import {
   SpendingLimitsForm,
   SpendingLimitsValue,
@@ -86,6 +93,7 @@ export function SubscriptionOverview({
   );
   const canResumeSubscription =
     hasAdminPermissions || canResumeSubscriptionCustom;
+  const { selfServiceTaxId } = useLaunchDarkly();
 
   if (isLoading) {
     return <Loading className="h-60 w-full" fullHeight={false} />;
@@ -197,6 +205,12 @@ export function SubscriptionOverview({
                   billingContact={subscription.billingContact}
                   team={team}
                 />
+                {selfServiceTaxId && (
+                  <>
+                    <hr />
+                    <TaxIdForm subscription={subscription} team={team} />
+                  </>
+                )}
                 <hr />
                 <PaymentMethodForm subscription={subscription} team={team} />
               </>
@@ -768,6 +782,49 @@ function BillingAddressForm({
         </form>
       )}
     </div>
+  );
+}
+
+function TaxIdForm({
+  team,
+  subscription,
+}: {
+  team: TeamResponse;
+  subscription: OrbSubscriptionResponse;
+}) {
+  const updateTaxId = useUpdateTaxId(team.id);
+  const { mutate: refetchSubscription } = useTeamOrbSubscription(team.id);
+  const isTeamAdmin = useIsCurrentMemberTeamAdmin();
+  const canUpdateCustom = useHasCustomRolePermission(
+    team.id,
+    "billing:taxId:update",
+    BILLING_RESOURCE,
+    false,
+  );
+  const canSubmitSupportTicket = useCanSubmitSupportTicket();
+  const [, setSupportFormOpen] = useSupportFormOpen();
+  return (
+    <TaxIdSection
+      taxId={subscription.taxId}
+      canUpdate={isTeamAdmin || canUpdateCustom}
+      onUpdate={async (taxId) => {
+        await updateTaxId({ taxId });
+        // A task sets the tax ID in Orb after the save returns, usually
+        // within 3 seconds, so the refetch that follows the save tends to
+        // miss it.
+        setTimeout(() => void refetchSubscription(), 4000);
+      }}
+      onRequestPastInvoiceUpdate={
+        canSubmitSupportTicket
+          ? () =>
+              setSupportFormOpen({
+                defaultSubject: "Update past invoices with our tax ID",
+                defaultMessage:
+                  "Please update our past invoices with our current tax ID.",
+              })
+          : undefined
+      }
+    />
   );
 }
 

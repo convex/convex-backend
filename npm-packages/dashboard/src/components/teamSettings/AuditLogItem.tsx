@@ -150,6 +150,8 @@ function EntryAction({
       return <span>updated the billing contact</span>;
     case "billing:address:update":
       return <span>updated the billing address</span>;
+    case "billing:taxId:update":
+      return <span>updated the tax ID</span>;
     case "billing:paymentMethod:update":
       return <span>updated the payment method</span>;
     case "member:remove":

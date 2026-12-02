@@ -78,6 +78,7 @@ const meta = {
     mocked(useTeamOrbSubscription).mockImplementation((teamId) => ({
       isLoading: false,
       hasError: false,
+      mutate: fn(),
       subscription:
         teamId === undefined
           ? undefined
