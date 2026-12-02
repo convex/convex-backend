@@ -14,34 +14,14 @@ Cloud hosted dashboard.
 
 First run `just install-js` to install dependencies.
 
-You need environment variables set up to run the dashboard locally. First, run
-`npx vercel link` to link your local instance to the Vercel project. You’ll need
-to log in a Vercel account that is part of the Convex organization.
-
-```
-$ npx vercel link
-Vercel CLI 30.2.3
-> > No existing credentials found. Please log in:
-? Log in to Vercel github
-> Success! GitHub authentication complete for nicolas@convex.dev
-? Set up “~/Documents/convex-alt/npm-packages/dashboard”? [Y/n] y
-? Which scope should contain your project? Convex
-? Found project “convex-dev/dashboard”. Link to it? [Y/n] y
-✅  Linked to convex-dev/dashboard (created .vercel)
-```
-
-Then, you can run this command to pull an env configuration from Vercel:
-
-```
-npm run pullEnv
-```
+Big Brain and the dashboard both need the WorkOS staging API key. See
+[Running the dashboard locally](../../README.md#running-the-dashboard-locally)
+in the repository README for how to load it.
 
 ### Start the dashboard local server
 
-Run `just run-dash`. It will prompt you to start big brain, in which case run
-`just run-dash` again in another terminal.
-
-Log in to the dashboard with, which will create an account on our staging WorkOS
+Start Big Brain and the dashboard as described there, then open
+http://127.0.0.1:6789 and log in, which creates an account on our staging WorkOS
 instance.
 
 ### Reset big brain
@@ -73,8 +53,9 @@ If you make changes to any NPM packages used by the dashboard run
 
 We have a few tools for testing in the dashboard. It is recommended to write
 tests for new code and regressions you fix, but not required. However, be sure
-to always test your changes via the Vercel deployment previews attached to your
-GitHub pull requests.
+to always test your changes by hand, either in a
+[local dashboard](#running-against-a-local-big-brain) or in the Vercel preview
+deployment attached to your pull request.
 
 ### Unit tests
 
