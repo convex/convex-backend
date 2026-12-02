@@ -37,6 +37,7 @@ use crate::{
     termination::{
         ContextId,
         ExecutionHandle,
+        Interrupt,
         IsolateTerminationReason,
         TerminationReason,
     },
@@ -396,17 +397,15 @@ pub fn start_request_on_handle<RT: Runtime, E: JsEnvironment<RT>>(
 }
 
 /// Starts a request on a fresh handle for an engine with no V8 isolate behind
-/// it. The timeout can only record its reason, so the engine must poll
-/// [`ExecutionHandle::check_terminated`] between steps to notice it.
-/// TODO(runtime): Replace this when we have an impl that uses epoch
-/// interruption in wasm
-pub fn start_cooperative_request<RT: Runtime, E: JsEnvironment<RT>>(
+/// it. The timeout stops the engine through `interrupt`.
+pub fn start_request_with_interrupt<RT: Runtime, E: JsEnvironment<RT>>(
     rt: RT,
     permit: ConcurrencyPermit,
     environment: &E,
     max_user_timeout: Option<Duration>,
+    interrupt: impl Interrupt,
 ) -> (ExecutionHandle, ContextId, Timeout<RT>) {
-    let handle = ExecutionHandle::cooperative();
+    let handle = ExecutionHandle::with_interrupt(Arc::new(interrupt));
     let (context_id, timeout) =
         start_request_on_handle(rt, &handle, permit, environment, max_user_timeout);
     (handle, context_id, timeout)

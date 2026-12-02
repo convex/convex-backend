@@ -73,11 +73,9 @@ impl From<IsolateTerminationReason> for TerminationReason {
 /// How a [`Timeout`](crate::timeout::Timeout) stops the engine it is guarding
 /// once the deadline passes.
 ///
-/// The timeout fires on a background task, so for V8 stopping execution means
-/// interrupting the isolate from another thread. Engines that offer no
-/// asynchronous interruption supply [`NoInterrupt`] and instead poll
-/// [`ExecutionHandle::check_terminated`] between steps, which bounds how long a
-/// guest keeps running past its deadline by the length of one step.
+/// The timeout fires on a background task. To stop execution, we either attempt
+/// to interrupt the engine from another thread, or rely on the engine
+/// cooperatively yielding after checking [`ExecutionHandle::check_terminated`].
 ///
 /// TODO(runtime): wasmtime impl that uses epoch interruption
 /// (`Engine::increment_epoch()`)
@@ -96,15 +94,6 @@ impl Interrupt for V8Interrupt {
     fn cancel_interrupt(&self) {
         self.0.cancel_terminate_execution();
     }
-}
-
-/// Interrupt implementation for engines that are only stopped cooperatively.
-pub struct NoInterrupt;
-
-impl Interrupt for NoInterrupt {
-    fn interrupt(&self) {}
-
-    fn cancel_interrupt(&self) {}
 }
 
 struct ExecutionHandleInner {
@@ -130,13 +119,8 @@ impl ExecutionHandle {
         Self::with_interrupt(Arc::new(V8Interrupt(v8_handle)))
     }
 
-    /// Creates a handle for an engine that stops itself by polling
-    /// [`Self::check_terminated`] rather than being interrupted.
-    pub fn cooperative() -> Self {
-        Self::with_interrupt(Arc::new(NoInterrupt))
-    }
-
-    fn with_interrupt(interrupt: Arc<dyn Interrupt>) -> Self {
+    /// Creates a handle that calls `interrupt` when terminated.
+    pub fn with_interrupt(interrupt: Arc<dyn Interrupt>) -> Self {
         Self {
             interrupt,
             inner: Arc::new(Mutex::new(ExecutionHandleInner {

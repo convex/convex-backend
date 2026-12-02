@@ -63,10 +63,11 @@ pub use self::{
     termination::{
         ContextId,
         ExecutionHandle,
+        Interrupt,
         OutOfMemoryError,
     },
     timeout::{
-        start_cooperative_request,
+        start_request_with_interrupt,
         Timeout,
     },
 };
