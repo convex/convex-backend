@@ -67,3 +67,19 @@ test("fetches a large data limit and its lookahead across bounded pages", async 
   ]);
   expect(rows).toEqual(documents.slice(0, 20_001));
 });
+
+test("lists without a limit in bounded pages", async () => {
+  readPage.mockClear();
+  const ctx = await oneoffContext({ skipAuth: true });
+
+  const rows = await runSystemPaginatedQuery(ctx, {
+    deploymentUrl: "http://127.0.0.1:3210",
+    adminKey: "test-key",
+    functionName: "_system/cli/tables",
+    componentPath: "",
+    args: {},
+  });
+
+  expect(readPage).toHaveBeenCalledTimes(4);
+  expect(rows).toEqual(documents);
+});

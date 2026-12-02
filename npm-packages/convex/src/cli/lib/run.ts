@@ -295,7 +295,7 @@ export async function runSystemPaginatedQuery(
           cursor,
           numItems:
             args.limit === undefined
-              ? 10000
+              ? MAX_SYSTEM_QUERY_PAGE_SIZE
               : Math.min(
                   MAX_SYSTEM_QUERY_PAGE_SIZE,
                   args.limit - results.length,
