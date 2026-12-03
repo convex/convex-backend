@@ -737,6 +737,29 @@ impl<RT: Runtime> common::persistence::Persistence for Persistence<RT> {
                 false
             }
         });
+        // Under READ UNCOMMITTED, the prefetch's scans of the secondary index read only
+        // that index, so that PRIMARY is read after those leaf latches are released.
+        {
+            let mut connection = self
+                .inner
+                .pool
+                .acquire("v6_prefetch_delete_documents", &self.inner.db_name)
+                .await?;
+            let mut tx = connection
+                .transaction(
+                    self.inner.pool.cluster_name(),
+                    Some(IsolationLevel::ReadUncommitted),
+                )
+                .await?;
+            for chunk in smart_chunks(&document_ids) {
+                tx.exec_drop(
+                    &documents::prefetch_delete_chunk(chunk.len()),
+                    prefetch_delete_params(self.inner.deployment_id, chunk),
+                )
+                .await?;
+            }
+            tx.commit().await?;
+        }
         self.lease
             .transact("delete_documents", async |tx| {
                 let mut deleted = 0;
@@ -1034,6 +1057,36 @@ impl<RT: Runtime> PersistenceReader for Reader<RT> {
     fn needs_index_retention_deletes(&self) -> bool {
         false
     }
+}
+
+/// Returns the params for `documents::prefetch_delete_chunk`.
+pub(crate) fn prefetch_delete_params(
+    deployment_id: PersistenceDeploymentId,
+    chunk: &[(Timestamp, InternalDocumentId)],
+) -> Vec<Value> {
+    let mut params = Vec::with_capacity(1 + chunk.len() * (3 + 7));
+    params.push(deployment_id.into());
+    for (ts, id) in chunk {
+        params.extend([
+            Value::Bytes(id.table().0.into()),
+            Value::Bytes(id.internal_id().into()),
+            Value::Int(i64::from(*ts)),
+        ]);
+    }
+    for (ts, id) in chunk {
+        let table_id = Value::Bytes(id.table().0.into());
+        let internal_id = Value::Bytes(id.internal_id().into());
+        params.extend([
+            deployment_id.into(),
+            table_id.clone(),
+            internal_id.clone(),
+            Value::Int(i64::from(*ts)),
+            table_id.clone(),
+            internal_id,
+            table_id,
+        ]);
+    }
+    params
 }
 
 pub(crate) struct Lease<RT: Runtime> {
