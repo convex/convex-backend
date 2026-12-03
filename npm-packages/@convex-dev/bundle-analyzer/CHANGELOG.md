@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
 
 - `insights` warns when convex.json sets `"externalPackages": ["*"]`, with the
   installed size of the packages it makes external and their dependencies
