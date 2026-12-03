@@ -364,6 +364,7 @@ async function deployToNewPreviewDeployment(
     stagedValidatorDeletionCheck: "no verification",
     warnOnSlowSchemaValidation: true,
     message: options.message,
+    agentDocsPointer: "hint",
   };
   showSpinner(`Deploying to ${previewUrl}...`);
   await runPush(ctx, pushOptions);

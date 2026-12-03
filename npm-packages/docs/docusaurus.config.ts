@@ -384,6 +384,7 @@ const config: Config = {
           "/search/**",
           "/components/**",
 
+          "/recipes/**",
           "/ai/**",
           "/ai-gateway/**",
           "/agents/**",

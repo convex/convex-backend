@@ -1,5 +1,8 @@
 {
   "words": [
+    "prosemirror",
+    "CRDT",
+    "cooldowns",
     "oxlint",
     "oxlintrc",
     "jsonencode",

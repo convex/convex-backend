@@ -10,7 +10,9 @@ import {
   showSpinnerIfSlow,
   stopSpinner,
 } from "../../bundler/log.js";
+import { printAgentDocsReminder } from "./aiFiles/agentDocsPointer.js";
 import { runPush } from "./components.js";
+import { copyEnvFileDeployKey } from "./deploymentSelection.js";
 import { performance } from "perf_hooks";
 import path from "path";
 import { LogManager, LogMode, watchLogs } from "./logs.js";
@@ -164,6 +166,7 @@ export async function devAgainstDeployment(
             : "no verification",
         warnOnSlowSchemaValidation: true,
         message: null,
+        agentDocsPointer: "write",
       },
       devOptions,
     ),
@@ -213,6 +216,7 @@ export async function watchAndPush(
         outerCtx.bigBrainAuth(),
         isFirstPush,
       );
+      copyEnvFileDeployKey(outerCtx, ctx);
       options.logManager?.beginDeploy();
       showSpinner("Preparing Convex functions...");
       try {
@@ -228,6 +232,8 @@ export async function watchAndPush(
             end - start,
           )})`,
         );
+        // `--once` repeats it on exit instead, after anything `--run` prints.
+        if (!cmdOptions.once) printAgentDocsReminder();
 
         // Sync AuthKit configuration if it has changed
         const { projectConfig } = await readProjectConfig(ctx);
@@ -423,6 +429,7 @@ export async function watchAndPush(
         // in any edge cases that didn't call `logFailure`
         // before throwing.
         stopSpinner();
+        printAgentDocsReminder();
       }
       if (cmdOptions.once) {
         return;

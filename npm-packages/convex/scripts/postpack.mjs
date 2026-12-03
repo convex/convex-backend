@@ -9,84 +9,92 @@ import * as tar from "tar";
 const __dirname = url.fileURLToPath(new URL(".", import.meta.url));
 const convexDir = path.join(__dirname, "..");
 
-const tarball = getOnlyTarball(convexDir);
-
-const tmpDir = path.join(
-  convexDir,
-  "tmpPackage" + ("" + Math.random()).slice(2, 8),
-);
-console.log("creating temp folder", tmpDir);
-fs.rmSync(tmpDir, { force: true, recursive: true });
-fs.mkdirSync(tmpDir);
-
-await tar.extract({
-  gzip: true,
-  file: tarball,
-  cwd: tmpDir,
-  strict: true,
-});
-const tmpPackage = path.join(tmpDir, "package");
-
-console.log("modifying package.json");
-let packageJson = JSON.parse(
-  fs.readFileSync(path.join(tmpPackage, "package.json")),
-);
-removeInternal(packageJson.exports);
-pointToPublic(packageJson.typesVersions);
-
-console.log("removing dev-only ts-node CLI script");
-packageJson.bin["convex"] = packageJson.bin["convex-bundled"];
-delete packageJson.bin["convex-bundled"];
-delete packageJson.bin["//"];
-
-fs.writeFileSync(
-  path.join(tmpPackage, "package.json"),
-  JSON.stringify(packageJson, null, 2) + "\n",
-);
-
-console.log("modifying stub directories");
-const stubs = getStubDirectories(convexDir);
-for (const [dirname, contents] of Object.entries(stubs)) {
-  pointToPublic(contents);
-  fs.writeFileSync(
-    path.join(tmpPackage, dirname, "package.json"),
-    JSON.stringify(contents, null, 2) + "\n",
+let tmpDir;
+try {
+  const tarball = getOnlyTarball(convexDir);
+  tmpDir = path.join(
+    convexDir,
+    "tmpPackage" + ("" + Math.random()).slice(2, 8),
   );
-}
+  console.log("creating temp folder", tmpDir);
+  fs.rmSync(tmpDir, { force: true, recursive: true });
+  fs.mkdirSync(tmpDir);
 
-// Remove internal types
-fs.rmSync(path.join(tmpPackage, "dist", "internal-cjs-types"), {
-  recursive: true,
-});
-fs.rmSync(path.join(tmpPackage, "dist", "internal-esm-types"), {
-  recursive: true,
-});
-
-// Remove `./bundle-analyzer-internal`
-for (const dir of [
-  "src",
-  "dist/esm",
-  "dist/cjs",
-  "dist/esm-types",
-  "dist/cjs-types",
-]) {
-  fs.rmSync(path.join(tmpPackage, dir, "bundle-analyzer-internal"), {
-    recursive: true,
-  });
-}
-
-auditInternal(tmpPackage);
-
-await tar.create(
-  {
+  await tar.extract({
     gzip: true,
     file: tarball,
     cwd: tmpDir,
     strict: true,
-  },
-  ["package"],
-);
-fs.rmSync(tmpDir, { recursive: true });
+  });
+  const tmpPackage = path.join(tmpDir, "package");
+
+  console.log("modifying package.json");
+  let packageJson = JSON.parse(
+    fs.readFileSync(path.join(tmpPackage, "package.json")),
+  );
+  removeInternal(packageJson.exports);
+  pointToPublic(packageJson.typesVersions);
+
+  console.log("removing dev-only ts-node CLI script");
+  packageJson.bin["convex"] = packageJson.bin["convex-bundled"];
+  delete packageJson.bin["convex-bundled"];
+  delete packageJson.bin["//"];
+
+  fs.writeFileSync(
+    path.join(tmpPackage, "package.json"),
+    JSON.stringify(packageJson, null, 2) + "\n",
+  );
+
+  console.log("modifying stub directories");
+  const stubs = getStubDirectories(convexDir);
+  for (const [dirname, contents] of Object.entries(stubs)) {
+    pointToPublic(contents);
+    fs.writeFileSync(
+      path.join(tmpPackage, dirname, "package.json"),
+      JSON.stringify(contents, null, 2) + "\n",
+    );
+  }
+
+  // Remove internal types
+  fs.rmSync(path.join(tmpPackage, "dist", "internal-cjs-types"), {
+    recursive: true,
+  });
+  fs.rmSync(path.join(tmpPackage, "dist", "internal-esm-types"), {
+    recursive: true,
+  });
+
+  // Remove `./bundle-analyzer-internal`
+  for (const dir of [
+    "src",
+    "dist/esm",
+    "dist/cjs",
+    "dist/esm-types",
+    "dist/cjs-types",
+  ]) {
+    fs.rmSync(path.join(tmpPackage, dir, "bundle-analyzer-internal"), {
+      recursive: true,
+    });
+  }
+
+  auditInternal(tmpPackage);
+
+  await tar.create(
+    {
+      gzip: true,
+      file: tarball,
+      cwd: tmpDir,
+      strict: true,
+    },
+    ["package"],
+  );
+} finally {
+  if (tmpDir && fs.existsSync(tmpDir)) {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+  // Built by scripts/build-docs.mjs for the tarball. Left in place, every
+  // workspace project that links this package would ship it to its agents.
+  fs.rmSync(path.join(convexDir, "docs"), { recursive: true, force: true });
+}
 
 function getOnlyTarball(dirname) {
   const files = fs.readdirSync(dirname);

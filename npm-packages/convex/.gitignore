@@ -1,5 +1,7 @@
 temp/
 dist
+# Built from ../docs by scripts/build-docs.mjs at pack time
+/docs
 node_modules
 
 # The convex npm package does not use a package-lock.json.

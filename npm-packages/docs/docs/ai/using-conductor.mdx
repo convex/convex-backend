@@ -15,8 +15,9 @@ its own deployment without stepping on the others.
 
 Create a new Conductor workspace on an empty directory and describe what you
 want to build. The agent handles the rest. It runs `npm create convex@latest`,
-`npx convex ai-files install` (which writes a managed Convex section into
-`CLAUDE.md` and `AGENTS.md` and installs Convex
+`npx convex ai-files install` (which writes a Convex section pointing at the
+Convex docs into `AGENTS.md`, creates a `CLAUDE.md` that imports it with
+`@AGENTS.md` if there's none, and installs Convex
 [Agent Skills](/ai/agent-skills.mdx) into `.agents/skills/`), and
 `npx convex dev --once`, which
 [auto-provisions a local backend](/cli/agent-mode#local-backend) without

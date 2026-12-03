@@ -9,8 +9,9 @@ Most smoke scenarios are now covered by automated tests:
 
 The integration suite covers install, update, status, disable, enable, remove
 flows, functions directory overrides, nested-directory detection, AGENTS.md /
-CLAUDE.md preservation, legacy cursor rules cleanup, staleness nag logic, and
-locally modified guidelines skip behavior.
+CLAUDE.md preservation, legacy cursor rules cleanup, and staleness nag logic.
+`index.test.ts` covers removing the `guidelines.md` older versions wrote
+(keeping a locally modified one).
 
 Only the scenarios below remain manual because they depend on real
 environment/agent tooling and the live `skills` CLI behavior.

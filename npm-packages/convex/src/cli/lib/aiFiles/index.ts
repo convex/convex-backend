@@ -7,11 +7,21 @@ import { chalkStderr } from "chalk";
 import { logMessage } from "../../../bundler/log.js";
 import { promptYesNo } from "../utils/prompts.js";
 import { fetchAgentSkillsCatalog } from "../versionApi.js";
-import { type AiFilesPaths, aiDirForConvexDir } from "./paths.js";
 import {
-  installGuidelinesFile,
+  type AiFilesPaths,
+  agentsMdPath,
+  aiDirForConvexDir,
+  claudeMdPath,
+} from "./paths.js";
+import {
   hasGuidelinesInstalled,
+  removeManagedGuidelinesFile,
 } from "./guidelinesmd.js";
+import {
+  captureUnexpectedFsError,
+  installAgentDocsPointer,
+  removeAgentDocsPointer,
+} from "./agentDocsPointer.js";
 import {
   attemptReadAiState,
   readAiStateOrDefault,
@@ -19,7 +29,18 @@ import {
   hasAiState,
 } from "./state.js";
 import { type AiFilesProjectConfig } from "../config.js";
-import { exhaustiveCheck, isInInteractiveTerminal } from "./utils.js";
+import {
+  AGENTS_MD_END_MARKER,
+  AGENTS_MD_START_MARKER,
+} from "../../codegen_templates/agentsmd.js";
+import {
+  contentHasAgentDocsPointer,
+  exhaustiveCheck,
+  findMarkedSection,
+  hasAgentDocsPointer,
+  isInInteractiveTerminal,
+  readFileOrNull,
+} from "./utils.js";
 import {
   hasAgentsMdInstalled,
   applyAgentsMdSection,
@@ -54,8 +75,14 @@ type InstallAiFilesResult =
  * Reads the existing state if present, or starts from a blank one for a
  * fresh install.
  *
- * Writes everything it can even when the guidelines download or the skills
- * install fails, and returns an error if either of them failed.
+ * AGENTS.md and CLAUDE.md get the docs pointer block, which points agents at
+ * the docs that ship in the convex package. A package without docs (built
+ * from the open source repo) gets the AI files section instead, which points
+ * at docs.convex.dev. The guidelines file older versions wrote is removed
+ * (see `removeManagedGuidelinesFile`).
+ *
+ * Writes everything it can even when the skills install or an AGENTS.md or
+ * CLAUDE.md write fails, and returns an error if one did.
  */
 export async function installAiFiles({
   projectDir,
@@ -64,12 +91,35 @@ export async function installAiFiles({
 }: AiFilesPaths & {
   aiFilesConfig?: AiFilesProjectConfig | undefined;
 }): Promise<InstallAiFilesResult> {
-  const convexDirName = path.relative(projectDir, convexDir);
   const state = await readAiStateOrDefault(convexDir);
 
-  const guidelinesInstalled = await installGuidelinesFile({ convexDir, state });
-  await applyAgentsMdSection({ projectDir, state, convexDirName });
-  await applyClaudeMdSection({ projectDir, state, convexDirName });
+  const pointer = await attemptStep("write AGENTS.md and CLAUDE.md", async () =>
+    installAgentDocsPointer(projectDir),
+  );
+  let filesFailed = pointer === null || pointer === "failed";
+  if (pointer === "no-docs") {
+    filesFailed =
+      (await attemptStep("write AGENTS.md", async () => {
+        await applyAgentsMdSection({ projectDir, state });
+        return !(await hasUnbalancedSection(agentsMdPath(projectDir)));
+      })) !== true;
+    // If AGENTS.md didn't get the section, CLAUDE.md is left as it is too,
+    // so Claude Code doesn't lose its copy.
+    if (!filesFailed)
+      filesFailed =
+        (await attemptStep("write CLAUDE.md", async () => {
+          await applyClaudeMdSection({ projectDir, state });
+          return !(await hasUnbalancedSection(claudeMdPath(projectDir)));
+        })) !== true;
+  }
+  const guidelinesChecked = await attemptStep(
+    "check the old guidelines.md",
+    async () => {
+      await removeManagedGuidelinesFile({ projectDir, convexDir, state });
+      return true;
+    },
+  );
+  if (guidelinesChecked === null) filesFailed = true;
   const skillsInstalled = await installSkills({
     projectDir,
     state,
@@ -78,7 +128,7 @@ export async function installAiFiles({
   await removeLegacyCursorRules(projectDir);
   await writeAiState({ state, convexDir });
 
-  if (!guidelinesInstalled || !skillsInstalled) {
+  if (!skillsInstalled || filesFailed) {
     return {
       kind: "error",
       message:
@@ -86,6 +136,38 @@ export async function installAiFiles({
     };
   }
   return { kind: "success" };
+}
+
+/**
+ * Runs one step of the install, so a filesystem error in it doesn't stop the
+ * rest. Says what failed and returns null if it throws.
+ */
+async function attemptStep<T>(
+  what: string,
+  step: () => Promise<T>,
+): Promise<T | null> {
+  try {
+    return await step();
+  } catch (error) {
+    logMessage(chalkStderr.yellow(`Couldn't ${what} (${String(error)}).`));
+    captureUnexpectedFsError(error);
+    return null;
+  }
+}
+
+/**
+ * Whether the AI files markers in `filePath` are missing a half or repeated,
+ * so the section couldn't be written. A file with the docs pointer is left
+ * alone on purpose, so it doesn't count.
+ */
+async function hasUnbalancedSection(filePath: string): Promise<boolean> {
+  const content = await readFileOrNull(filePath);
+  return (
+    content !== null &&
+    !contentHasAgentDocsPointer(content) &&
+    findMarkedSection(content, AGENTS_MD_START_MARKER, AGENTS_MD_END_MARKER)
+      .kind === "unbalanced"
+  );
 }
 
 async function attemptToInstallAiFiles(
@@ -109,13 +191,11 @@ export function isAiFilesDisabled(
 }
 
 async function determineAiFilesStaleness({
-  canonicalGuidelinesHash,
   canonicalAgentSkillsSha,
   aiFilesConfig,
   projectDir,
   convexDir,
 }: {
-  canonicalGuidelinesHash: string | null;
   canonicalAgentSkillsSha: string | null;
   aiFilesConfig?: AiFilesProjectConfig | undefined;
 } & AiFilesPaths): Promise<AiFilesStalenessStatus> {
@@ -128,26 +208,25 @@ async function determineAiFilesStaleness({
       projectDir,
       convexDir,
     });
+    // The docs pointer from `npx convex dev` already tells agents where the
+    // docs are, so "not installed" would contradict it.
+    if (!hasArtifacts && (await hasAgentDocsPointer(projectDir)))
+      return "silent";
     return hasArtifacts ? "silent" : "not-installed";
   }
 
   if (result.kind === "ok") {
     const { state } = result;
 
-    if (canonicalGuidelinesHash === null && canonicalAgentSkillsSha === null)
-      return "silent";
-
-    const guidelinesStale =
-      canonicalGuidelinesHash !== null &&
-      state.guidelinesHash !== null &&
-      state.guidelinesHash !== canonicalGuidelinesHash;
-
+    // Only skills count: AI files no longer writes guidelines.md, and the
+    // hash of one it kept (see `removeManagedGuidelinesFile`) only says
+    // whether it's ours, so comparing it would ask for updates forever.
     const skillsStale =
       canonicalAgentSkillsSha !== null &&
       state.agentSkillsSha !== null &&
       state.agentSkillsSha !== canonicalAgentSkillsSha;
 
-    return guidelinesStale || skillsStale ? "stale" : "silent";
+    return skillsStale ? "stale" : "silent";
   }
 
   return exhaustiveCheck(result);
@@ -159,7 +238,6 @@ async function determineAiFilesStaleness({
  */
 export async function checkAiFilesStalenessAndLog(
   opts: {
-    canonicalGuidelinesHash: string | null;
     canonicalAgentSkillsSha: string | null;
     aiFilesConfig?: AiFilesProjectConfig | undefined;
   } & AiFilesPaths,
@@ -238,6 +316,7 @@ export async function removeAiFiles({
   }
 
   const removals = [
+    (await removeAgentDocsPointer(projectDir, "")).kind === "removed",
     await attemptToRemoveAgentsMdSection(projectDir),
     await attemptToRemoveClaudeMdSection(projectDir),
     (await removeInstalledSkills({
@@ -313,7 +392,7 @@ export async function attemptSetupAiFiles({
   }
 
   const shouldInstall = await promptYesNo(ctx, {
-    message: "Set up Convex AI files? (guidelines, AGENTS.md, agent skills)",
+    message: "Set up Convex AI files? (AGENTS.md, agent skills)",
     default: true,
   });
 

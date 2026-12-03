@@ -21,6 +21,11 @@ import {
   waitForSchema,
 } from "./deploy2.js";
 import { version } from "../version.js";
+import { commandUsesDeployKey } from "./deploymentSelection.js";
+import {
+  type AgentDocsPointerMode,
+  syncAgentDocsPointerBeforePush,
+} from "./aiFiles/agentDocsPointer.js";
 import { ensureHasConvexDependency, functionsDir } from "./utils/utils.js";
 import {
   bundleDefinitions,
@@ -100,6 +105,9 @@ export type PushOptions = {
   // runs never deploy (e.g. codegen).
   warnOnSlowSchemaValidation: boolean;
   message: string | null;
+  // `write` keeps the docs pointer in AGENTS.md and CLAUDE.md when a coding
+  // agent pushes; `hint` (deploy) only prints it and never touches a file.
+  agentDocsPointer: AgentDocsPointerMode;
 };
 
 export async function runCodegen(
@@ -166,6 +174,14 @@ export async function runCodegen(
 
 export async function runPush(ctx: Context, options: PushOptions) {
   const { configPath, projectConfig } = await readProjectConfig(ctx);
+  // Before the push, so an agent whose code fails to push still gets the docs.
+  await syncAgentDocsPointerBeforePush({
+    dryRun: options.dryRun,
+    mode: options.agentDocsPointer,
+    configPath,
+    aiFilesConfig: projectConfig.aiFiles,
+    signedInWithDeployKey: commandUsesDeployKey(ctx),
+  });
   await runComponentsPush(ctx, options, configPath, projectConfig);
 }
 

@@ -542,6 +542,7 @@ export async function pushToDeployment(
       stagedValidatorDeletionCheck: "no verification", // ditto
       warnOnSlowSchemaValidation: true,
       message: null,
+      agentDocsPointer: "write",
     },
     {
       once: true,

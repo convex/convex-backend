@@ -82,9 +82,13 @@ using rigorous evals. You can help by
 
 The Convex CLI can install and maintain AI helper files in your project:
 
-- `convex/_generated/ai/guidelines.md`
-- Managed sections in `AGENTS.md` and `CLAUDE.md`
+- A managed section in `AGENTS.md` and `CLAUDE.md` that points agents at the
+  Convex docs shipped in the `convex` package, in `node_modules/convex/docs/`.
+  These match the version you have installed.
 - Agent skills installed via `npx skills`
+
+Older versions also wrote `convex/_generated/ai/guidelines.md`.
+`npx convex ai-files update` removes it, unless you've edited it.
 
 Use these commands to manage AI files:
 

@@ -518,6 +518,7 @@ export async function deployToDeployment(
       : "ask for confirmation",
     warnOnSlowSchemaValidation: true,
     message: options.message,
+    agentDocsPointer: "hint",
   };
   showSpinner(`Deploying to ${url}...${options.dryRun ? " [dry run]" : ""}`);
   await runPush(ctx, pushOptions);

@@ -12,6 +12,7 @@ import {
   removeAiFiles,
 } from "./lib/aiFiles/index.js";
 import { statusAiFiles } from "./lib/aiFiles/status.js";
+import { removeAgentDocsPointer } from "./lib/aiFiles/agentDocsPointer.js";
 import { writeAiFilesConfig } from "./lib/config.js";
 
 async function resolveProjectPaths() {
@@ -27,10 +28,11 @@ const aiInstall = new Command("install")
   .summary("Install or refresh Convex AI files")
   .description(
     "Installs the following (or refreshes them if already present):\n" +
-      "  - convex/_generated/ai/guidelines.md\n" +
-      "  - AGENTS.md (Convex section only)\n" +
+      "  - AGENTS.md (Convex section only, pointing agents at the docs in the convex package)\n" +
       "  - CLAUDE.md (Convex section only)\n" +
-      "  - Agent skills (installed to each coding agent's native path, configured via convex.json)",
+      "  - Agent skills (installed to each coding agent's native path, configured via convex.json)\n\n" +
+      "Also removes convex/_generated/ai/guidelines.md if an older version wrote it\n" +
+      "and it hasn't been edited.",
   )
   .allowExcessArguments(false)
   .action(async () => {
@@ -78,10 +80,11 @@ const aiUpdate = new Command("update")
   .summary("Update Convex AI files to the latest version")
   .description(
     "Updates the following to their latest versions:\n" +
-      "  - convex/_generated/ai/guidelines.md\n" +
-      "  - AGENTS.md (Convex section only)\n" +
+      "  - AGENTS.md (Convex section only, pointing agents at the docs in the convex package)\n" +
       "  - CLAUDE.md (Convex section only)\n" +
-      "  - Agent skills (installed to each coding agent's native path, configured via convex.json)",
+      "  - Agent skills (installed to each coding agent's native path, configured via convex.json)\n\n" +
+      "Also removes convex/_generated/ai/guidelines.md if an older version wrote it\n" +
+      "and it hasn't been edited.",
   )
   .allowExcessArguments(false)
   .action(async () => {
@@ -110,8 +113,9 @@ const aiDisable = new Command("disable")
   .description(
     "Writes `aiFiles.enabled: false` to `convex.json` so `npx convex dev`\n" +
       "stops prompting to install AI files and suppresses staleness messages.\n\n" +
-      "Files already installed are left untouched - use `npx convex ai-files remove`\n" +
-      "if you also want to delete them.\n\n" +
+      "Removes the Convex docs pointer that `npx convex dev` writes to AGENTS.md\n" +
+      "and CLAUDE.md. Other files already installed are left untouched - use\n" +
+      "`npx convex ai-files remove` if you also want to delete them.\n\n" +
       "Run `npx convex ai-files enable` to re-enable at any time.",
   )
   .allowExcessArguments(false)
@@ -124,6 +128,7 @@ const aiDisable = new Command("disable")
       projectDir,
       aiFiles: newAiFilesConfig,
     });
+    await removeAgentDocsPointer(projectDir);
 
     logMessage(
       `${chalkStderr.green(`✔`)} Convex AI files disabled. Run ${chalkStderr.bold(`npx convex ai-files enable`)} to re-enable.`,
@@ -134,7 +139,6 @@ const aiStatus = new Command("status")
   .summary("Show the current status of Convex AI files")
   .description(
     "Prints whether Convex AI files are enabled, and for each component:\n" +
-      "  - convex/_generated/ai/guidelines.md\n" +
       "  - AGENTS.md (Convex section)\n" +
       "  - CLAUDE.md (if installed by Convex)\n" +
       "  - Agent skills\n\n" +
@@ -154,8 +158,8 @@ const aiRemove = new Command("remove")
   .summary("Remove all Convex AI files from the project")
   .description(
     "Removes the following:\n" +
-      "  - convex/_generated/ai/ directory (guidelines.md, ai-files.state.json)\n" +
-      "  - Convex sections from AGENTS.md and CLAUDE.md\n" +
+      "  - convex/_generated/ai/ directory (ai-files.state.json, and guidelines.md from older versions)\n" +
+      "  - Convex sections from AGENTS.md and CLAUDE.md, the docs pointer included\n" +
       "  - Agent skills installed by `npx convex ai-files install`\n\n" +
       "If removing the managed section leaves AGENTS.md or CLAUDE.md empty, the\n" +
       "empty file is deleted. Otherwise the rest of the file is kept.\n\n" +

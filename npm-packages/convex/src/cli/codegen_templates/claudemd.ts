@@ -10,10 +10,10 @@ export const CLAUDE_MD_END_MARKER = "<!-- convex-ai-end -->";
 /**
  * Returns the Convex section to inject into CLAUDE.md.
  */
-export function claudeMdConvexSection(convexDir: string): string {
+export function claudeMdConvexSection(): string {
   return `${CLAUDE_MD_START_MARKER}
 
-${convexAiMarkdownBody(convexDir)}
+${convexAiMarkdownBody()}
 
 ${CLAUDE_MD_END_MARKER}`;
 }

@@ -8,8 +8,8 @@ import { safelyDeleteFile } from "./utils.js";
  * This file was written by the old cursor rules auto-update feature (removed
  * in favour of the AI files system). We clean it up unconditionally
  * during `writeAiFiles`, `convex ai-files update`, and `convex ai-files remove`
- * since it was always auto-managed and is now superseded by
- * `convex/_generated/ai/guidelines.md`.
+ * since it was always auto-managed and is now superseded by the Convex docs
+ * that ship in the convex package.
  */
 export async function removeLegacyCursorRulesFile(
   projectDir: string,
@@ -19,7 +19,7 @@ export async function removeLegacyCursorRulesFile(
   );
   if (removed)
     logMessage(
-      `${chalkStderr.green("✔")} Removed legacy .cursor/rules/convex_rules.mdc (superseded by convex/_generated/ai/guidelines.md).`,
+      `${chalkStderr.green("✔")} Removed legacy .cursor/rules/convex_rules.mdc (no longer used).`,
     );
   return removed;
 }

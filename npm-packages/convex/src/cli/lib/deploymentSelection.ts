@@ -61,6 +61,42 @@ import * as dotenv from "dotenv";
 // Big Brain Auth
 // ----------------------------------------------------------------------------
 
+const envFileDeployKeys = new WeakSet<Context>();
+
+/**
+ * Whether the command's `--env-file` has a deploy key. It may still sign in
+ * with a saved login (which `getBigBrainAuth` prefers over a preview key),
+ * so `ctx.bigBrainAuth()` alone doesn't say.
+ */
+export function envFileHasDeployKey(ctx: Context): boolean {
+  return envFileDeployKeys.has(ctx);
+}
+
+/** Whether `auth` is a deploy key of any kind. */
+export function isDeployKeyAuth(auth: BigBrainAuth | null): boolean {
+  return (
+    auth?.kind === "deploymentKey" ||
+    auth?.kind === "projectKey" ||
+    auth?.kind === "previewDeployKey"
+  );
+}
+
+/**
+ * Whether the command signed in with a deploy key, or has one in its
+ * `--env-file` (a key there never reaches `process.env`).
+ */
+export function commandUsesDeployKey(ctx: Context): boolean {
+  return envFileHasDeployKey(ctx) || isDeployKeyAuth(ctx.bigBrainAuth());
+}
+
+/**
+ * Gives `to` the `--env-file` deploy key status of `from`, for a context made
+ * from another one (`convex dev` makes a new one for each push).
+ */
+export function copyEnvFileDeployKey(from: Context, to: Context): void {
+  if (envFileDeployKeys.has(from)) envFileDeployKeys.add(to);
+}
+
 /**
  * The auth header can be a few different things:
  * * An access token (corresponds to device authorization, usually stored in `~/.convex/config.json`)
@@ -117,6 +153,7 @@ export async function initializeBigBrainAuth(
     const rawDeployKey = readDeployKeyFromEnv((name) => config[name]);
     const deployKey = await processDeployKeyValue(ctx, rawDeployKey);
     if (deployKey !== undefined) {
+      envFileDeployKeys.add(ctx);
       const bigBrainAuth = await getBigBrainAuth(ctx, {
         previewDeployKey: isPreviewDeployKey(deployKey) ? deployKey : null,
         projectKey: isProjectKey(deployKey) ? deployKey : null,

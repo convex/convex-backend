@@ -1,11 +1,19 @@
-// eslint-disable-next-line no-restricted-imports
-import { promises as fs } from "fs";
+import path from "path";
 import { chalkStderr } from "chalk";
 import { logMessage } from "../../../bundler/log.js";
-import { downloadGuidelines } from "../versionApi.js";
 import { hashSha256 } from "../utils/hash.js";
-import { aiDirForConvexDir, guidelinesPathForConvexDir } from "./paths.js";
-import { attemptReadFile, exhaustiveCheck } from "./utils.js";
+import {
+  type AiFilesPaths,
+  agentsMdPath,
+  claudeMdPath,
+  guidelinesPathForConvexDir,
+} from "./paths.js";
+import {
+  attemptReadFile,
+  exhaustiveCheck,
+  readFileOrNull,
+  safelyDeleteFile,
+} from "./utils.js";
 import { type AiFilesState } from "./state.js";
 
 export async function hasGuidelinesInstalled(
@@ -18,37 +26,53 @@ export async function hasGuidelinesInstalled(
 }
 
 /**
- * Download and write the guidelines file.
- * Guidelines live in `_generated/` so local edits are not expected and are
- * not preserved.
+ * Older versions of AI files wrote `convex/_generated/ai/guidelines.md`.
+ * Agents now read the docs that ship in the convex package instead, so this
+ * deletes that file when it's still the copy AI files wrote (its hash is
+ * `state.guidelinesHash`) and nothing in AGENTS.md or CLAUDE.md mentions a
+ * `guidelines.md`.
+ * A copy with local changes is left alone and no longer tracked, so it's
+ * only mentioned once.
  *
- * Returns false if the guidelines could not be downloaded.
+ * Runs after the AGENTS.md and CLAUDE.md sections are rewritten, which drops
+ * our own mention of the file.
  */
-export async function installGuidelinesFile({
+export async function removeManagedGuidelinesFile({
+  projectDir,
   convexDir,
   state,
-}: {
-  convexDir: string;
-  state: AiFilesState;
-}): Promise<boolean> {
-  const guidelines = await downloadGuidelines();
+}: AiFilesPaths & { state: AiFilesState }): Promise<void> {
+  const filePath = guidelinesPathForConvexDir(convexDir);
+  const relPath = path.relative(projectDir, filePath);
+  const content = await readFileOrNull(filePath);
+  if (content === null) {
+    state.guidelinesHash = null;
+    return;
+  }
+  if (state.guidelinesHash === null) return;
 
-  if (guidelines === null) {
+  if (hashSha256(content) !== state.guidelinesHash) {
+    state.guidelinesHash = null;
     logMessage(
       chalkStderr.yellow(
-        "Could not download Convex AI guidelines right now. You can retry with: npx convex ai-files install",
+        `Left ${relPath} alone: it has local changes. AI files no longer update it, so delete it when you're done with it.`,
       ),
     );
-    return false;
+    return;
   }
 
-  await fs.mkdir(aiDirForConvexDir(convexDir), { recursive: true });
-  await fs.writeFile(guidelinesPathForConvexDir(convexDir), guidelines, "utf8");
-  state.guidelinesHash = hashSha256(guidelines);
+  // Any mention counts, however the path is written (`./`, `@` imports).
+  for (const name of [agentsMdPath(projectDir), claudeMdPath(projectDir)]) {
+    if ((await readFileOrNull(name))?.includes("guidelines.md")) {
+      logMessage(`Left ${relPath}: ${path.basename(name)} still mentions it.`);
+      return;
+    }
+  }
 
-  logMessage(
-    `${chalkStderr.green("✔")} ${guidelinesPathForConvexDir(convexDir)} written`,
-  );
-
-  return true;
+  if (await safelyDeleteFile(filePath)) {
+    state.guidelinesHash = null;
+    logMessage(
+      `${chalkStderr.green("✔")} Removed ${relPath}. Agents now read the Convex docs that ship in the convex package.`,
+    );
+  }
 }

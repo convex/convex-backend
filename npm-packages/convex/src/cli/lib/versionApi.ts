@@ -159,24 +159,3 @@ export async function fetchAgentSkillsCatalog(): Promise<AgentSkillCatalogFetchR
     return { kind: "error" };
   }
 }
-
-export async function downloadGuidelines(): Promise<string | null> {
-  try {
-    const req = await fetch(versionApiEndpoint("/v1/guidelines"), {
-      headers: HEADERS,
-    });
-
-    if (!req.ok) {
-      Sentry.captureMessage(
-        `Failed to fetch Convex guidelines: status = ${req.status}`,
-      );
-      return null;
-    }
-
-    const text = await req.text();
-    return text;
-  } catch (error) {
-    Sentry.captureException(error);
-    return null;
-  }
-}

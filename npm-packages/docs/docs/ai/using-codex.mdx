@@ -75,9 +75,10 @@ codex "build me a todo app with Convex"
 ```
 
 Codex handles the rest. It runs `npm create convex@latest`,
-`npx convex ai-files install` (which writes a managed Convex section into
-`AGENTS.md` and installs Convex [Agent Skills](/ai/agent-skills.mdx) into
-`.agents/skills/`), and `npx convex dev --once`, which
+`npx convex ai-files install` (which writes a Convex section pointing at the
+Convex docs into `AGENTS.md` and installs Convex
+[Agent Skills](/ai/agent-skills.mdx) into `.agents/skills/`), and
+`npx convex dev --once`, which
 [auto-provisions a local backend](/cli/agent-mode#local-backend) without
 prompting for login because the agent's shell is non-interactive.
 

@@ -13,8 +13,9 @@ import {
   attemptToStripManagedSection,
   hasManagedSection,
   attemptToRemoveMarkdownSection,
+  fileHasAgentDocsPointer,
 } from "./utils.js";
-import { logMessage } from "../../../bundler/log.js";
+import { logMessage, logVerbose } from "../../../bundler/log.js";
 import { chalkStderr } from "chalk";
 
 function target(projectDir?: string): ManagedSectionTarget {
@@ -60,18 +61,26 @@ export async function hasAgentsMdInstalled(
 /**
  * Inject (or update) the Convex section in AGENTS.md and record the hash.
  * Returns true if the file was actually written.
+ *
+ * Skipped while the project has the docs pointer block from `npx convex dev`,
+ * which replaces this section: adding it back would give agents two blocks
+ * that each say to read something first.
  */
 export async function applyAgentsMdSection({
   projectDir,
   state,
-  convexDirName,
 }: {
   projectDir: string;
   state: AiFilesState;
-  convexDirName: string;
 }): Promise<boolean> {
+  if (await fileHasAgentDocsPointer(agentsMdPath(projectDir))) {
+    logVerbose(
+      `Left AGENTS.md alone: it has the Convex docs pointer from \`npx convex dev\`.`,
+    );
+    return false;
+  }
   const result = await injectAgentsMdSection({
-    section: agentsMdConvexSection(convexDirName),
+    section: agentsMdConvexSection(),
     projectDir,
   });
   if (result.didWrite)
