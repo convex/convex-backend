@@ -6,6 +6,7 @@ import {
   deploymentSelectionWithinProjectSchema,
   DeploymentSelectionOptions,
   DetailedDeploymentCredentials,
+  isProductionDeployment,
   loadSelectedDeploymentCredentials,
 } from "../api.js";
 import { z } from "zod";
@@ -87,16 +88,47 @@ export class RequestContext implements Context {
     credentials: DetailedDeploymentCredentials;
   }> {
     const { projectDir, deployment } = decodeDeploymentSelector(encoded);
-    if (deployment.kind === "prod") {
-      await assertProductionAccess(this, toolAccess);
-    }
     process.chdir(projectDir);
     const selection = await getMcpDeploymentSelection(this, deployment);
+    // A `prod` or `implicitProd` selector sends `loadSelectedDeploymentCredentials`
+    // to `handleProd` in api.ts, which can provision the production deployment
+    // through `fetchDeploymentCredentialsProvisioningDevOrProdMaybeThrows`, so
+    // refuse those before loading. Skip this when `getMcpDeploymentSelection`
+    // returned an `existingDeployment` (deploy key, --admin-key, --url): it
+    // ignores the agent's selector then, and the check below sees what loads.
+    if (
+      selection.kind !== "existingDeployment" &&
+      (deployment.kind === "prod" || deployment.kind === "implicitProd")
+    ) {
+      await assertProductionAccess(this, toolAccess);
+    }
     const credentials = await loadSelectedDeploymentCredentials(
       this,
       selection,
     );
+    // Guard on the loaded credentials, not on `deployment.kind`: the selector
+    // is unsigned base64 the agent can write, and `deploymentName` and
+    // `deploymentSelector` selections reach production too, as does a prod
+    // `CONVEX_DEPLOY_KEY` or a prod admin key passed with --admin-key.
+    if (isProductionDeployment(credentials)) {
+      await assertProductionAccess(this, toolAccess);
+    }
     return { projectDir, credentials };
+  }
+
+  /**
+   * The most a tool may do with these credentials under this server's flags.
+   * `status` reports this so agents see the same rule
+   * `resolveDeploymentSelector` enforces.
+   */
+  allowedToolAccess(credentials: DetailedDeploymentCredentials): McpToolAccess {
+    if (
+      !isProductionDeployment(credentials) ||
+      this.options.dangerouslyEnableProductionDeployments
+    ) {
+      return "mutating";
+    }
+    return this.productionPiiAllowed ? "readOnlyPii" : "readOnlyNoPii";
   }
 
   get productionDeploymentsDisabled() {

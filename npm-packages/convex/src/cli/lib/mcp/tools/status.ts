@@ -1,11 +1,13 @@
 import {
   encodeDeploymentSelector,
   getMcpDeploymentSelection,
+  McpToolAccess,
   RequestContext,
 } from "../requestContext.js";
 import {
   DeploymentSelectionWithinProject,
   deploymentSelectionWithinProjectFromOptions,
+  DetailedDeploymentCredentials,
   loadSelectedDeploymentCredentials,
 } from "../../api.js";
 import { z } from "zod";
@@ -29,7 +31,8 @@ const outputSchema = z.object({
       deploymentSelector: z.string(),
       url: z.string(),
       dashboardUrl: z.string().optional(),
-      readOnly: z.boolean().optional(),
+      allowedTools: z.enum(["all", "readOnly", "metadataOnly"]),
+      readOnly: z.boolean(),
     }),
   ),
 });
@@ -47,12 +50,33 @@ deployment unless you'd specifically like to debug issues in production.
 
 When running locally, there will be a single "urlWithAdminKey" deployment.
 
-If a deployment has "readOnly: true", it can only be used with read-only tools
-that don't expose PII (\`insights\`, \`functionSpec\`, \`tables\`). Tools that read
-user data (\`data\`, \`logs\`, \`runOneoffQuery\`) and mutating tools will reject it.
+Each deployment's "allowedTools" says which tools can use it:
+- "all": every tool.
+- "readOnly": tools that don't change anything, including ones that read user
+  data (\`data\`, \`logs\`, \`runOneoffQuery\`). Mutating tools (\`run\`, env
+  tools) will reject it.
+- "metadataOnly": only read-only tools that don't expose PII (\`insights\`,
+  \`functionSpec\`, \`tables\`).
 
-If "readOnly" is false or absent, all tools can be used with the deployment.
+"readOnly" is true unless "allowedTools" is "all".
 `.trim();
+
+const ALLOWED_TOOLS = {
+  mutating: "all",
+  readOnlyPii: "readOnly",
+  readOnlyNoPii: "metadataOnly",
+} as const satisfies Record<McpToolAccess, string>;
+
+// `RequestContext.allowedToolAccess` is the same rule
+// `resolveDeploymentSelector` enforces, so what `status` reports matches what
+// the other tools will accept, including for a prod `CONVEX_DEPLOY_KEY`.
+function toolAccess(
+  ctx: RequestContext,
+  credentials: DetailedDeploymentCredentials,
+) {
+  const allowedTools = ALLOWED_TOOLS[ctx.allowedToolAccess(credentials)];
+  return { allowedTools, readOnly: allowedTools !== "all" };
+}
 
 export const StatusTool: ConvexTool<typeof inputSchema, typeof outputSchema> = {
   name: "status",
@@ -92,6 +116,7 @@ export const StatusTool: ConvexTool<typeof inputSchema, typeof outputSchema> = {
           selectionWithinProject,
         ),
         url: credentials.url,
+        ...toolAccess(ctx, credentials),
         dashboardUrl:
           credentials.deploymentFields?.deploymentName &&
           deploymentDashboardUrlPage(
@@ -130,20 +155,13 @@ export const StatusTool: ConvexTool<typeof inputSchema, typeof outputSchema> = {
             prodSelectionWithinProject,
           ),
           url: prodCredentials.url,
+          ...toolAccess(ctx, prodCredentials),
           dashboardUrl: deploymentDashboardUrlPage(
             prodCredentials.deploymentFields.deploymentName,
             "",
           ),
         });
       }
-    }
-    if (ctx.productionDeploymentsDisabled) {
-      const readOnly = ctx.productionPiiAllowed ? false : true;
-      return {
-        availableDeployments: availableDeployments.map((d) =>
-          d.kind === "prod" ? { ...d, readOnly } : d,
-        ),
-      };
     }
     return { availableDeployments };
   },

@@ -872,6 +872,43 @@ export type DetailedDeploymentCredentials = {
 };
 
 /**
+ * Whether these credentials act on a production deployment. Policy code should
+ * ask this rather than read `deploymentFields`, so every credential source is
+ * classified in one place. Deployments the CLI can't classify, like
+ * self-hosted ones, are not production.
+ */
+export function isProductionDeployment(
+  credentials: DetailedDeploymentCredentials,
+): boolean {
+  const { adminKey, url, deploymentFields } = credentials;
+  // Cloud production admin keys look like `prod:<deploymentName>|...`, which
+  // holds even when the key arrived without deployment metadata.
+  if (
+    adminKey.startsWith("prod:") ||
+    deploymentFields?.deploymentType === "prod"
+  ) {
+    return true;
+  }
+  // Without metadata, fall back on the key and URL: legacy cloud admin keys
+  // have no type prefix and are production (see `deploymentTypeFromAdminKey`).
+  // Self-hosted keys have no prefix either, but are never on convex.cloud.
+  return (
+    deploymentFields === null &&
+    !adminKey.includes(":") &&
+    isConvexCloudUrl(url)
+  );
+}
+
+function isConvexCloudUrl(url: string) {
+  try {
+    // `foo.convex.cloud.` (trailing dot) is the same host to DNS and TLS.
+    return new URL(url).hostname.replace(/\.+$/, "").endsWith(".convex.cloud");
+  } catch {
+    return false;
+  }
+}
+
+/**
  * This is used by most commands to determine which deployment to act on, taking into account the deployment selection flags.
  */
 export async function loadSelectedDeploymentCredentials(
