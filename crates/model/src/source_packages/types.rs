@@ -300,7 +300,8 @@ impl PackageSize {
             anyhow::bail!(ErrorMetadata::bad_request(
                 "ModulesTooLarge",
                 format!(
-                    "Total module size exceeded the maximum ({} > maximum size {})",
+                    "Total module size exceeded the maximum ({} > maximum size {}). See \
+                     https://docs.convex.dev/functions/bundling#code-size-limits to debug.",
                     self.unzipped_size_bytes.format_size(BINARY),
                     MAX_UNZIPPED_PACKAGES_SIZE.format_size(BINARY)
                 ),
