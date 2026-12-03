@@ -2831,7 +2831,7 @@ impl<RT: Runtime> Application<RT> {
         .await?;
 
         tracing::info!("Upload of {storage_key:?} successful");
-        tracing::info!("Source package size: {}", package_size);
+        tracing::info!("Source package size ({environment}): {package_size}");
         log_source_package_size_bytes_total(package_size);
 
         Ok(SourcePackage {
