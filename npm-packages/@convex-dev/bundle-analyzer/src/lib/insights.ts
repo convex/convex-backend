@@ -1,6 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
-import { AnalyzedBuild, CollectedBundle, ownerLabel } from "./model.js";
+import {
+  AnalyzedBuild,
+  CollectedBundle,
+  distinctExternalPackages,
+  ownerLabel,
+} from "./model.js";
 import {
   bold,
   colored,
@@ -20,7 +25,7 @@ import {
   inputGraph,
   reachable,
 } from "./graph.js";
-import { directorySize } from "./collect.js";
+import { InstalledSize, installedSizeWithDependencies } from "./collect.js";
 import { EXTERNAL_PACKAGES_DOCS } from "./command.js";
 import { isFunctionRuntime } from "./modules.js";
 import { targetUse } from "./usage.js";
@@ -110,7 +115,8 @@ export type InsightKind =
   | "alternate-package-implementations"
   | "use-node-file-in-convex-runtime"
   | "package-in-both-runtimes"
-  | "external-package-candidate"
+  | "all-packages-external"
+  | "large-external-package"
   | "dev-dependency-bundled"
   | "test-file-bundled"
   | "package-in-many-components";
@@ -149,6 +155,11 @@ export type Insight = {
   items: InsightItem[];
   /** Rows printed under the detail, largest first. */
   rows?: InsightRow[];
+  /**
+   * Locally installed size of the external packages the insight is about,
+   * with their dependencies, as the server installs them.
+   */
+  installedBytes?: number;
 };
 
 /** A row printed under an insight's detail: a size, then what it's for. */
@@ -163,7 +174,12 @@ export type InsightRow = Sizes & {
 const DUPLICATE_MIN_EXTRA_BYTES = 10_000;
 const SHARED_PACKAGE_MIN_BYTES = 50_000;
 const BOTH_RUNTIMES_MIN_BYTES = 500_000;
-const EXTERNAL_PACKAGE_MIN_BYTES = 500_000;
+/**
+ * Installed packages carry type declarations, source maps and alternate
+ * builds that bundling drops, so this is well above the bundled-size
+ * thresholds.
+ */
+const LARGE_EXTERNAL_PACKAGE_MIN_BYTES = 5_000_000;
 const SHARED_PACKAGE_MIN_COMPONENTS = 3;
 const DEV_DEPENDENCY_MIN_BYTES = 10_000;
 /** How many items a detail names before "and N more". */
@@ -175,12 +191,13 @@ const MAX_LISTED_ROWS = 10;
  * Suggestions for shrinking the bundle, largest `savedBytes` first. Every
  * size counts code and source maps, matching the package rankings.
  * `devDependencies` are the names in the project's package.json. With
- * `project`, external package suggestions give each package's installed size.
+ * `project`, its `nodeExternalPackages` are checked for large external
+ * packages.
  */
 export function findInsights(
   builds: AnalyzedBuild[],
   devDependencies: ReadonlySet<string> = new Set(),
-  project?: Pick<CollectedBundle, "projectRoot" | "externalizablePackages">,
+  project?: ProjectInfo,
 ): Insight[] {
   const graphs = new BuildGraphs();
   const found = [
@@ -188,7 +205,7 @@ export function findInsights(
     ...alternateImplementationInsights(builds, graphs),
     ...nodeFileInsights(builds, graphs),
     ...bothRuntimesInsights(builds, graphs),
-    ...externalPackageInsights(builds, project, graphs),
+    ...externalConfigInsights(builds, project),
     ...devCodeInsights(builds, devDependencies, graphs),
     ...sharedPackageInsights(builds),
   ];
@@ -197,9 +214,15 @@ export function findInsights(
     (a, b) =>
       b.savedBytes - a.savedBytes ||
       order[a.level] - order[b.level] ||
+      (b.installedBytes ?? 0) - (a.installedBytes ?? 0) ||
       a.title.localeCompare(b.title),
   );
 }
+
+type ProjectInfo = Pick<
+  CollectedBundle,
+  "projectRoot" | "nodeExternalPackages"
+>;
 
 /** "a", "a and b", "a, b and c". */
 function joinAnd(items: string[]): string {
@@ -650,160 +673,86 @@ function bothRuntimesInsights(
 }
 
 /**
- * Large direct dependencies only Node bundles include. Marking one external
- * installs it on the server instead of bundling it, which shrinks uploaded
- * code but not the deployment's size, so `savedBytes` is 0.
- *
- * Candidates are the package copies `externalizablePackages` records, since
- * the CLI externalizes only those, and an external package's own imports go
- * unbundled with it, so each copy is charged for the packages that only it
- * brings into the build. When the bundle doesn't record them, copies your
- * code imports count as direct dependencies.
+ * `node.externalPackages` entries that make Node builds install large
+ * packages. External packages are installed on the server with their
+ * dependencies and count toward the deployment size at their installed size.
+ * What bundling them would keep isn't measured, so `savedBytes` is 0.
  */
-function externalPackageInsights(
+function externalConfigInsights(
   builds: AnalyzedBuild[],
-  project:
-    | Pick<CollectedBundle, "projectRoot" | "externalizablePackages">
-    | undefined,
-  graphs: BuildGraphs,
+  project: ProjectInfo | undefined,
 ): Insight[] {
-  const projectRoot = project?.projectRoot;
-  let declared: Map<string, string> | null = null;
-  if (project?.externalizablePackages) {
-    declared = new Map();
-    for (const [name, dir] of project.externalizablePackages)
-      if (!declared.has(dir)) declared.set(dir, name);
-  }
-  const byDir = new Map<
-    string,
-    {
-      label: string;
-      name: string;
-      builds: Map<string, Sizes>;
-      dependencies: Map<string, Sizes>;
-    }
-  >();
-  for (const node of builds) {
-    if (node.kind !== "node") continue;
-    const convex = builds.find(
-      (b) =>
-        b.kind === "convex" &&
-        b.component.definitionPath === node.component.definitionPath,
-    );
-    const convexDirs = new Set(
-      (convex?.outputs ?? []).flatMap((o) =>
-        o.inputs.flatMap((i) =>
-          i.origin === "npm" && i.packageDir && i.bytesInOutput > 0
-            ? [i.packageDir]
-            : [],
-        ),
-      ),
-    );
-    const { graph, roots, bytes } = graphs.get(node);
-    const npmInput = (p: string) => {
-      const a = node.attribution.get(p);
-      return a?.origin === "npm" && a.packageDir
-        ? { ...a, packageDir: a.packageDir }
-        : null;
-    };
-    const inputsOf = new Map<string, Set<string>>();
-    const labels = new Map<string, string>();
-    for (const p of graph.keys()) {
-      const a = npmInput(p);
-      if (!a) continue;
-      inputsOf.set(
-        a.packageDir,
-        (inputsOf.get(a.packageDir) ?? new Set()).add(p),
-      );
-      labels.set(a.packageDir, ownerLabel(a));
-    }
-    let candidates = declared;
-    if (!candidates) {
-      candidates = new Map();
-      for (const [from, imports] of graph) {
-        const a = node.attribution.get(from);
-        if (a?.origin === "npm" || a?.origin === "convex") continue;
-        for (const to of imports) {
-          const b = npmInput(to);
-          if (b?.packageName) candidates.set(b.packageDir, b.packageName);
-        }
-      }
-    }
-    const before = reachable(graph, roots);
-    for (const [dir, name] of candidates) {
-      const removed = inputsOf.get(dir);
-      if (!removed || convexDirs.has(dir)) continue;
-      const own = sumSizes([...removed].map((p) => bytes.get(p) ?? sizes()));
-      if (own.codeBytes === 0) continue;
-      const after = reachable(graph, roots, removed);
-      const dependencies = new Map<string, Sizes>();
-      for (const p of before) {
-        if (after.has(p) || removed.has(p)) continue;
-        const a = npmInput(p);
-        if (!a) continue;
-        const dep = ownerLabel(a);
-        dependencies.set(
-          dep,
-          sumSizes([dependencies.get(dep) ?? sizes(), bytes.get(p) ?? sizes()]),
-        );
-      }
-      const entry = byDir.get(dir) ?? {
-        label: labels.get(dir)!,
-        name,
-        builds: new Map(),
-        dependencies: new Map(),
-      };
-      entry.builds.set(node.id, sumSizes([own, ...dependencies.values()]));
-      for (const [dep, depBytes] of dependencies)
-        entry.dependencies.set(
-          dep,
-          sumSizes([entry.dependencies.get(dep) ?? sizes(), depBytes]),
-        );
-      byDir.set(dir, entry);
-    }
-  }
-  return [...byDir.entries()]
-    .filter(
-      ([, entry]) =>
-        sumSizes(entry.builds.values()).bytes >= EXTERNAL_PACKAGE_MIN_BYTES,
-    )
-    .map(([dir, { label, name, builds: byBuild, dependencies }]) => {
-      const bytes = sumSizes(byBuild.values());
-      const buildIds = [...byBuild.keys()];
-      const installed =
-        projectRoot === undefined
-          ? 0
-          : directorySize(path.resolve(projectRoot, dir));
-      const bundledDependencies = [...dependencies]
-        .map(([subject, value]) => ({ subject, ...value }))
-        .sort((a, b) => b.bytes - a.bytes);
-      return {
-        kind: "external-package-candidate" as const,
-        level: "info" as const,
-        title: `${label} adds ${formatSizes(bytes)} to ${joinAnd(buildIds)}, and only "use node" code uses it`,
+  const configured = project?.nodeExternalPackages;
+  if (!project || !configured) return [];
+  const external = distinctExternalPackages(builds);
+  const cache = new Map<string, InstalledSize>();
+  const installed = (names: string[]) =>
+    installedSizeWithDependencies(names, project.projectRoot, cache);
+  const buildsInstalling = (names: ReadonlySet<string>) =>
+    builds
+      .filter(
+        (b) =>
+          b.kind === "node" &&
+          b.externalPackages.some((p) => names.has(p.name)),
+      )
+      .map((b) => b.id);
+  const docs = `For more information, see: ${EXTERNAL_PACKAGES_DOCS}`;
+  const cost =
+    "External packages are installed on the server. Each counts toward your deployment size at its full installed size, dependencies included.";
+
+  if (configured.includes("*")) {
+    const names = new Set(external.map((p) => p.name));
+    const total = installed([...names]).bytes;
+    return [
+      {
+        kind: "all-packages-external",
+        level: "warn",
+        title:
+          names.size === 0
+            ? '"externalPackages": ["*"] in convex.json makes every package "use node" code imports external'
+            : `"externalPackages": ["*"] in convex.json makes ${plural(names.size, "package")} external${total > 0 ? `, ${formatBytes(total)} with dependencies` : ""}`,
         detail: [
-          `Adding ${name} to \`node.externalPackages\` in convex.json installs it on the server instead of bundling it.`,
-          ...(bundledDependencies.length > 0
-            ? [
-                `Its size includes dependencies that only it brings in: ${listItems(bundledDependencies)}.`,
-              ]
-            : []),
-          `That may reduce the size of the code you upload, but may increase your overall bundle size, since the whole installed package counts rather than the code bundling keeps.`,
-          ...(installed > 0
-            ? [
-                `Installed, it takes ${formatBytes(installed)} in your node_modules, not counting its dependencies.`,
-              ]
-            : []),
-          `For more information, see: ${EXTERNAL_PACKAGES_DOCS}`,
+          `"*" makes every package "use node" code imports external.`,
+          cost,
+          "List only the packages that must be external.",
+          docs,
         ].join(" "),
         ...savings(sizes()),
-        buildIds,
-        subject: label,
-        items: [...byBuild]
-          .map(([id, value]) => ({ subject: id, ...value }))
-          .sort((a, b) => b.bytes - a.bytes),
-      };
+        buildIds: buildsInstalling(names),
+        subject: null,
+        items: [],
+        ...(total > 0 ? { installedBytes: total } : {}),
+      },
+    ];
+  }
+
+  const result: Insight[] = [];
+  for (const name of new Set(configured)) {
+    const versions = external.filter((p) => p.name === name);
+    // Packages no "use node" code imports aren't installed.
+    if (versions.length === 0) continue;
+    const { bytes, native } = installed([name]);
+    // Bundling can't include native binaries, so these stay external.
+    if (native || bytes < LARGE_EXTERNAL_PACKAGE_MIN_BYTES) continue;
+    const label =
+      versions.length === 1 ? `${name}@${versions[0].version}` : name;
+    result.push({
+      kind: "large-external-package",
+      level: "info",
+      title: `External package ${label} takes ${formatBytes(bytes)} with dependencies`,
+      detail: [
+        cost,
+        "If the package can be bundled, consider removing it from `node.externalPackages`.",
+        docs,
+      ].join(" "),
+      ...savings(sizes()),
+      buildIds: buildsInstalling(new Set([name])),
+      subject: label,
+      items: [],
+      installedBytes: bytes,
     });
+  }
+  return result;
 }
 
 /** Attributed npm package sizes in a build, by name and version. */

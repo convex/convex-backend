@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- `insights` warns when convex.json sets `"externalPackages": ["*"]`, with the
+  installed size of the packages it makes external and their dependencies
+  (`all-packages-external`).
+- `insights` suggests trying to bundle packages listed in
+  `node.externalPackages` that take more than 5 MB installed with their
+  dependencies and don't ship native binaries (`large-external-package`). Both
+  give that size in `installedBytes`.
+- `insights` no longer suggests adding packages to `node.externalPackages`
+  (`external-package-candidate`). An external package counts toward the
+  deployment size at its installed size with its dependencies, which is almost
+  always more than the code bundling keeps.
+
 ## 0.1.1
 
 - The package is no longer marked as alpha.

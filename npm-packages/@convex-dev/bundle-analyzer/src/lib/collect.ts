@@ -18,14 +18,8 @@ export function collectBundle(input: BundleResult): CollectedBundle {
     convexVersion: analyzerConvexVersion,
     includeSourcesContent: input.includeSourcesContent,
     builds: measureBuilds(input.projectRoot, input.builds),
-    ...(input.externalizablePackages && {
-      externalizablePackages: new Map(
-        Object.entries(input.externalizablePackages).map(([name, dir]) => [
-          name,
-          // esbuild follows symlinks, so attributed package dirs are real paths.
-          toPosix(path.relative(input.projectRoot, fs.realpathSync(dir))),
-        ]),
-      ),
+    ...(input.nodeExternalPackages && {
+      nodeExternalPackages: input.nodeExternalPackages,
     }),
   };
 }
@@ -227,6 +221,154 @@ export function directorySize(dir: string): number {
     }
   }
   return total;
+}
+
+export type InstalledSize = {
+  bytes: number;
+  /**
+   * Some package installed with them ships compiled code: a `.node` addon,
+   * a shared library, an executable, or a `binding.gyp` to build one.
+   * Bundling can't include those.
+   */
+  native: boolean;
+};
+
+/**
+ * Installed size of the packages `node_modules/<name>` resolves to from
+ * `fromDir`, and of every package their `dependencies`,
+ * `optionalDependencies` and `peerDependencies` resolve to, each installed
+ * directory counted once. Like `npm install`, it skips peers
+ * `peerDependenciesMeta` marks optional. Each package's own nested `node_modules` counts
+ * through the dependencies resolved into it. The server installs packages
+ * for Linux, so packages with per-platform binaries can differ in size.
+ * `cache` keeps each directory's measurements across calls.
+ */
+export function installedSizeWithDependencies(
+  names: Iterable<string>,
+  fromDir: string,
+  cache = new Map<string, InstalledSize>(),
+): InstalledSize {
+  const seen = new Set<string>();
+  const queue = [...names].map((name) => ({ name, from: fromDir }));
+  const total: InstalledSize = { bytes: 0, native: false };
+  while (queue.length > 0) {
+    const { name, from } = queue.pop()!;
+    const dir = resolvePackageDir(name, from);
+    if (dir === null || seen.has(dir)) continue;
+    seen.add(dir);
+    let pkg;
+    try {
+      pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+    } catch {
+      pkg = {};
+    }
+    let own = cache.get(dir);
+    if (own === undefined) {
+      own = packageOwnSize(dir);
+      if (pkg.gypfile) own.native = true;
+      cache.set(dir, own);
+    }
+    total.bytes += own.bytes;
+    total.native ||= own.native;
+    for (const key of [
+      "dependencies",
+      "optionalDependencies",
+      "peerDependencies",
+    ]) {
+      for (const dep of Object.keys(pkg[key] ?? {})) {
+        if (
+          key === "peerDependencies" &&
+          pkg.peerDependenciesMeta?.[dep]?.optional
+        )
+          continue;
+        queue.push({ name: dep, from: dir });
+      }
+    }
+  }
+  return total;
+}
+
+function resolvePackageDir(name: string, fromDir: string): string | null {
+  let dir = path.resolve(fromDir);
+  while (true) {
+    const candidate = path.join(dir, "node_modules", name);
+    if (fs.existsSync(candidate)) {
+      try {
+        return fs.realpathSync(candidate);
+      } catch {
+        return null;
+      }
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+/** A package directory's files, without its nested `node_modules`. */
+function packageOwnSize(dir: string): InstalledSize {
+  const size: InstalledSize = { bytes: 0, native: false };
+  const stack = [dir];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    let entries;
+    try {
+      entries = fs.readdirSync(current, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        if (!(current === dir && entry.name === "node_modules"))
+          stack.push(full);
+      } else if (entry.isFile()) {
+        const stat = fs.statSync(full);
+        size.bytes += stat.size;
+        if (!size.native && isCompiledCode(full, stat.mode)) size.native = true;
+      }
+    }
+  }
+  return size;
+}
+
+const COMPILED_EXTENSION = /\.(node|so(\.\d+)*|dylib|dll|exe)$/;
+
+/** ELF, Mach-O (32- and 64-bit, either byte order, universal) and PE. */
+const EXECUTABLE_MAGIC = [
+  [0x7f, 0x45, 0x4c, 0x46],
+  [0xfe, 0xed, 0xfa, 0xce],
+  [0xfe, 0xed, 0xfa, 0xcf],
+  [0xce, 0xfa, 0xed, 0xfe],
+  [0xcf, 0xfa, 0xed, 0xfe],
+  [0xca, 0xfe, 0xba, 0xbe],
+  [0x4d, 0x5a],
+];
+
+/**
+ * Unix executables like esbuild's platform binaries have no telltale
+ * extension, so files with an executable bit are identified by their
+ * headers. Windows reports no executable bits, so `.exe` goes by extension.
+ */
+function isCompiledCode(file: string, mode: number): boolean {
+  const name = path.basename(file);
+  if (name === "binding.gyp" || COMPILED_EXTENSION.test(name)) return true;
+  if ((mode & 0o111) === 0) return false;
+  const header = Buffer.alloc(4);
+  let read = 0;
+  try {
+    const fd = fs.openSync(file, "r");
+    try {
+      read = fs.readSync(fd, header, 0, 4, 0);
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
+  return EXECUTABLE_MAGIC.some(
+    (magic) => read >= magic.length && magic.every((b, i) => header[i] === b),
+  );
 }
 
 function isWithin(child: string, parent: string): boolean {
