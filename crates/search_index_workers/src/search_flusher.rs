@@ -552,11 +552,6 @@ impl<RT: Runtime, T: SearchIndex + 'static> SearchFlusher<RT, T> {
             )
             .await?;
 
-        let new_segment = if let Some(new_segment) = new_segment {
-            Some(self.upload_new_segment(new_segment).await?)
-        } else {
-            None
-        };
         let new_segment_id = new_segment.as_ref().map(|segment| segment.id().to_string());
         let new_segment_stats = new_segment
             .as_ref()
@@ -730,8 +725,21 @@ impl<RT: Runtime, T: SearchIndex + 'static> SearchFlusher<RT, T> {
         )
         .await?;
 
-        let updated_previous_segments =
-            T::upload_previous_segments(params.storage, mutable_previous_segments).await?;
+        // The two uploads write disjoint objects under fresh keys, and neither is
+        // referenced until both results are committed to the `_index` document.
+        let upload_new_segment = async {
+            let Some(new_segment) = new_segment else {
+                return Ok(None);
+            };
+            T::upload_new_segment(&params.runtime, params.storage.clone(), new_segment)
+                .in_span(Span::enter_with_local_parent("upload_new_segment"))
+                .await
+                .map(Some)
+        };
+        let (new_segment, updated_previous_segments) = futures::try_join!(
+            upload_new_segment,
+            T::upload_previous_segments(params.storage.clone(), mutable_previous_segments),
+        )?;
 
         // `build_disk_index` has now fully drained the document stream, so the
         // incremental table scan has recorded where to resume in `new_cursor`.
@@ -748,23 +756,6 @@ impl<RT: Runtime, T: SearchIndex + 'static> SearchFlusher<RT, T> {
             updated_previous_segments,
             backfill_result,
         })
-    }
-
-    async fn upload_new_segment(&self, new_segment: T::NewSegment) -> anyhow::Result<T::Segment> {
-        let (tx, rx) = oneshot::channel();
-        let rt = self.runtime.clone();
-        let storage = self.storage.clone();
-        let span = Span::enter_with_local_parent("upload_new_segment");
-        let handle = self
-            .runtime
-            .spawn_thread("upload_new_segment", move || async move {
-                let result = T::upload_new_segment(&rt, storage, new_segment)
-                    .in_span(span)
-                    .await;
-                let _ = tx.send(result);
-            });
-        handle.join().await?;
-        rx.await?
     }
 }
 
@@ -917,7 +908,7 @@ pub struct IndexBuildResult<T: SearchIndex> {
 #[derive(Debug)]
 pub struct MultiSegmentBuildResult<T: SearchIndex> {
     // This is None only when no new segment was built because all changes were deletes
-    new_segment: Option<T::NewSegment>,
+    new_segment: Option<T::Segment>,
     updated_previous_segments: Vec<T::Segment>,
     // This is set only if the build iteration created a segment for a backfilling index
     backfill_result: Option<MultiSegmentBackfillResult>,
