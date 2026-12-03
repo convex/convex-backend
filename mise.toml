@@ -51,15 +51,14 @@ lockfile = true
 [bootstrap.packages]
 "apt:build-essential" = "latest"
 "apt:pkg-config" = "latest"
-"apt:libclang-dev" = "latest"
+# bindgen loads libclang at runtime and needs clang's builtin headers; clang depends on both.
+"apt:clang" = "latest"
 "apt:libssl-dev" = "latest"
 "apt:libsodium-dev" = "latest"
 # librocksdb-dev (not librocksdb8.9): the -dev package exists on every Ubuntu (8.x on
 # 24.04, 6.x on 22.04) with the headers + unversioned .so linking needs. 22.04's 6.x is
 # ABI-incompatible, so ROCKSDB_COMPILE forces the bundled build there.
 "apt:librocksdb-dev" = "latest"
-# setup_env.py requires a GNU gold or LLVM lld linker during bootstrap.
-"apt:lld" = "latest"
 "apt:libsnappy-dev" = "latest"
 # os = "macos": mise pours bottles itself, so unfiltered brew entries install on Linux too.
 "brew:pkgconf" = { version = "latest", os = "macos" }
