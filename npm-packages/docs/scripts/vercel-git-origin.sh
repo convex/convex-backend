@@ -14,8 +14,7 @@
 # as actions/checkout does, so it never appears in the remote's URL or in git's
 # error messages.
 #
-# Netlify's clone already has an authenticated `origin`, so this does nothing
-# outside Vercel. Running it again is harmless.
+# It does nothing outside Vercel, and running it again is harmless.
 
 if [ -z "$VERCEL" ]; then
   exit 0

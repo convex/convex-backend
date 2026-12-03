@@ -37,8 +37,7 @@ const config: Config = {
     v4: true,
     faster: {
       // No page shows last-update info, so nothing needs the eager read of the
-      // whole repo's git history, which stalls in blobless clones (Netlify's
-      // cold-cache builds) while rename detection lazily fetches blobs.
+      // whole repo's git history, which stalls in blobless clones while rename detection lazily fetches blobs.
       gitEagerVcs: false,
     },
   },

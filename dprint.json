@@ -5,7 +5,6 @@
     "dist/",
     ".turbo/",
     ".next/",
-    ".netlify/",
     ".docusaurus/",
     ".mypy_cache/",
     ".pytest_cache/",

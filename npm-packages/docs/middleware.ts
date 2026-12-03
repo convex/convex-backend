@@ -1,9 +1,6 @@
-// ⚠️ KEEP IN SYNC WITH `netlify/edge-functions/serve-markdown.ts` ⚠️
-//
 // Vercel Routing Middleware that serves the Markdown version of a page, which
 // the llms-txt plugin generates next to its HTML, to clients that ask for
-// `text/markdown`, such as coding agents. The Netlify deployment does the same
-// in `netlify/edge-functions/serve-markdown.ts`.
+// `text/markdown`, such as coding agents.
 
 export const config = {
   // Asset directories and the `.md` files themselves never have a Markdown
@@ -63,8 +60,7 @@ export default async function middleware(
   });
 }
 
-// Whether the Accept header lists `text/markdown` with a nonzero quality,
-// which is what the Netlify version checks with `Negotiator#mediaTypes()`.
+// Whether the Accept header lists `text/markdown` with a nonzero quality.
 // Wildcards like `*/*` don't count: browsers send those.
 function acceptsMarkdown(accept: string | null): boolean {
   if (accept === null) {

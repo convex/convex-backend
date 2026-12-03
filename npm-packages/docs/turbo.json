@@ -25,8 +25,8 @@
       // Picks the convex commit the reference pages document.
       "env": ["CONVEX_DOCS_REFERENCE_SOURCE"]
     },
-    // `build` with CONVEX_DOCS_REFERENCE_SOURCE=release, which Netlify's
-    // production deploys set in netlify.toml: the reference pages document the
+    // `build` with CONVEX_DOCS_REFERENCE_SOURCE=release, which Vercel's
+    // production deploys set: the reference pages document the
     // release of the `convex` version instead of the branch (see
     // scripts/reference-source.js). It rewrites the outputs of `build`, which
     // `test` reads, so it runs after both.

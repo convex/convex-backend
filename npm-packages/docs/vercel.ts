@@ -1,19 +1,14 @@
-// ⚠️ KEEP IN SYNC WITH `_redirects` AND `netlify.toml` ⚠️
-//
-// The docs are served from Netlify, configured by `netlify.toml` and
-// `_redirects`. This file configures a Vercel deployment of the same site while
-// we evaluate moving to Vercel. Until one of them is removed, every change to
-// the redirects or headers must be made in both places.
+// Vercel configuration of docs.convex.dev.
 import type { VercelConfig } from "@vercel/config/v1";
 
-// Netlify matches a `_redirects` source with and without a trailing slash,
-// while Vercel matches a source exactly.
+// Vercel matches a source exactly, and the docs' links and old URLs come both
+// with and without a trailing slash.
 function withOptionalTrailingSlash(source: string): string {
   return `${source}{/}?`;
 }
 
-// [source, destination] pairs in `_redirects` order, served as 301s like
-// Netlify's default. Vercel applies the first redirect that matches.
+// [source, destination] pairs, served as 301s. Vercel applies the first
+// redirect that matches.
 const PERMANENT_REDIRECTS: [string, string][] = [
   ["/ai", "/ai/overview"],
   [
@@ -221,8 +216,8 @@ const config: VercelConfig = {
   framework: "docusaurus-2",
   // Skips the build when no docs input changed.
   ignoreCommand: "bash scripts/should-build.sh",
-  // Runs from this directory. Uses the repo's pinned pnpm (`scripts/package.json`)
-  // like the Netlify build, not the version Vercel infers from the lockfile.
+  // Runs from this directory. Uses the repo's pinned pnpm (`scripts/package.json`),
+  // not the version Vercel infers from the lockfile.
   // PNPM_CONFIG_TRUST_LOCKFILE skips pnpm's slow re-check of every lockfile entry
   // against registry metadata; CI's `pnpm install --frozen-lockfile` checks the
   // same lockfile before merge.
@@ -231,7 +226,7 @@ const config: VercelConfig = {
   // Release builds fetch the release from `origin`, which Vercel's clone lacks.
   buildCommand: "bash scripts/vercel-git-origin.sh && npm run build",
   outputDirectory: "build",
-  // Serves `foo.html` at `/foo`, like Netlify's pretty URLs.
+  // Serves `foo.html` at `/foo`.
   cleanUrls: true,
   redirects: [
     // The security policy lives on the marketing site; 302 so the canonical
@@ -256,7 +251,6 @@ const config: VercelConfig = {
       destination: "/tutorial/overview",
       statusCode: 301,
     },
-    // Netlify skips a redirect when a page exists at the requested path, but
     // Vercel redirects before serving files, so this excludes the pages under
     // `docs/understanding/`. A new page there must be added to the lookahead.
     {

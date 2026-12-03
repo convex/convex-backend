@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Netlify ignore command and Vercel ignored build step: exit 0 to skip build,
-# exit 1 to proceed.
-# https://docs.netlify.com/build/configure-builds/ignore-builds/
+# Vercel ignored build step: exit 0 to skip the build, exit 1 to proceed.
 # https://vercel.com/docs/project-configuration/git-settings#ignored-build-step
 #
 # Watched paths are derived from docs build inputs in docusaurus.config.ts:
@@ -36,25 +34,22 @@ WATCHED_PATHS=(
   crates/convex/examples/quickstart/
 )
 
-# The watched paths are relative to the repo root, where Netlify runs this.
-# Vercel runs it from the project's root directory, npm-packages/docs.
+# Vercel runs this from the project's root directory, npm-packages/docs, and the
+# watched paths are relative to the repo root.
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-# Maps Vercel's variables onto the Netlify ones used below. Vercel deploys
-# every non-production branch as a preview, so `main` is singled out as the
-# long-lived branch deploy it is on Netlify.
-if [ -n "$VERCEL" ]; then
-  # Without a token, the fetches below fail and the build proceeds, where the
-  # build command fails on the same check.
-  bash npm-packages/docs/scripts/vercel-git-origin.sh
-  COMMIT_REF="$VERCEL_GIT_COMMIT_SHA"
-  if [ "$VERCEL_ENV" = "production" ] || [ "$VERCEL_GIT_COMMIT_REF" = "main" ]; then
-    CONTEXT="branch-deploy"
-    # The commit of this branch's last successful deployment.
-    CACHED_COMMIT_REF="$VERCEL_GIT_PREVIOUS_SHA"
-  else
-    CONTEXT="deploy-preview"
-  fi
+# Without a token, the fetches below fail and the build proceeds, where the
+# build command fails on the same check.
+bash npm-packages/docs/scripts/vercel-git-origin.sh
+
+COMMIT_REF="${VERCEL_GIT_COMMIT_SHA:-HEAD}"
+# Vercel deploys every non-production branch as a preview. Production
+# (`release`) and `main` are long-lived, so they're compared against their own
+# last deployment instead.
+if [ "$VERCEL_ENV" = "production" ] || [ "$VERCEL_GIT_COMMIT_REF" = "main" ]; then
+  CONTEXT="branch-deploy"
+else
+  CONTEXT="deploy-preview"
 fi
 
 echo ""
@@ -68,7 +63,7 @@ echo "Commit:  ${COMMIT_REF:-<empty>}"
 if [ "$CONTEXT" = "deploy-preview" ]; then
   # Deploy preview (PR): compare the PR's changes against its fork point from
   # main. This answers "does this PR touch docs?" without being affected by
-  # stale CACHED_COMMIT_REF values or unrelated changes on main.
+  # unrelated changes on main.
   echo "Mode:    deploy-preview (merge-base with origin/main)"
   # Fetch main's full history so merge-base can reach the PR's fork point. Avoid
   # --depth=1: it grafts main's tip shallow, leaving merge-base nothing to find.
@@ -77,21 +72,20 @@ if [ "$CONTEXT" = "deploy-preview" ]; then
   git fetch origin main --unshallow 2>/dev/null || git fetch origin main 2>/dev/null
   base=$(git merge-base HEAD origin/main 2>/dev/null)
 else
-  # Branch deploy (main, docs-prod): compare against the last successfully
-  # deployed commit. CACHED_COMMIT_REF is set by Netlify to the SHA of the
-  # most recent build that completed; this catches all changes since that
-  # deploy, not just the latest single commit.
+  # Branch deploy (main, release): compare against VERCEL_GIT_PREVIOUS_SHA,
+  # the commit of this branch's last successful deployment, which catches all
+  # changes since that deploy, not just the latest single commit.
   #
-  # If CACHED_COMMIT_REF is missing or equals COMMIT_REF (no prior cache),
-  # we can't diff meaningfully, so force the build.
-  echo "Mode:    branch-deploy (CACHED_COMMIT_REF)"
-  if [ -z "$CACHED_COMMIT_REF" ] || [ "$CACHED_COMMIT_REF" = "$COMMIT_REF" ]; then
+  # If it's missing or equals COMMIT_REF (no prior deployment), there's
+  # nothing meaningful to diff against, so force the build.
+  echo "Mode:    branch-deploy (VERCEL_GIT_PREVIOUS_SHA)"
+  if [ -z "$VERCEL_GIT_PREVIOUS_SHA" ] || [ "$VERCEL_GIT_PREVIOUS_SHA" = "$COMMIT_REF" ]; then
     echo ""
-    echo "No usable cached commit (CACHED_COMMIT_REF=${CACHED_COMMIT_REF:-<empty>}), proceeding with build"
+    echo "No usable previous deployment (VERCEL_GIT_PREVIOUS_SHA=${VERCEL_GIT_PREVIOUS_SHA:-<empty>}), proceeding with build"
     echo "========================================"
     exit 1
   fi
-  base="$CACHED_COMMIT_REF"
+  base="$VERCEL_GIT_PREVIOUS_SHA"
 fi
 
 # Resolve both refs to full SHAs for unambiguous logging.

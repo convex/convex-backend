@@ -7,7 +7,7 @@
 //   page saying that docs.convex.dev documents the latest release.
 // - "release": the release of the version in `npm-packages/convex/package.json`,
 //   so that unreleased changes don't reach docs.convex.dev before the package
-//   does. Netlify's production deploys set it. The release is its
+//   does. Vercel's production deploys set it. The release is its
 //   `npm/X.Y.Z` tag, fetched from `origin` if it's missing locally. A release
 //   commit lands before its tag is pushed, so while releasing, the tag is
 //   missing, and the release is the commit that last changed the version.
