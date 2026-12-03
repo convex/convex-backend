@@ -14,6 +14,11 @@ export function moduleIdentifier(modulePath: string) {
   let safeModulePath = importPath(modulePath)
     .replace(/\//g, "_")
     .replace(/-/g, "_");
+  // Identifiers can't start with a digit. Prefix `$`, which module paths
+  // can't contain, so `2fa` doesn't clash with `_2fa`.
+  if (/^[0-9]/.test(safeModulePath)) {
+    safeModulePath = `$${safeModulePath}`;
+  }
   // Escape existing variable names in this file
   if (["fullApi", "api", "internal", "components"].includes(safeModulePath)) {
     safeModulePath = `${safeModulePath}_`;
