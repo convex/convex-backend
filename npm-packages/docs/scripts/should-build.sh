@@ -60,6 +60,53 @@ echo ""
 echo "Context: ${CONTEXT:-<empty>}"
 echo "Commit:  ${COMMIT_REF:-<empty>}"
 
+# Production also builds once the release of the documented `convex` version
+# is tagged, whether or not a watched path changed: the reference pages
+# document the tagged commit (see scripts/reference-source.js), and pushing an
+# `npm/X.Y.Z` tag redeploys production. Each production build publishes the
+# commit it documents at REFERENCE_SOURCE_URL; when it can't be read, the build
+# proceeds.
+if [ "$VERCEL_ENV" = "production" ]; then
+  REFERENCE_SOURCE_URL="https://docs.convex.dev/api/_internal/reference-source.txt"
+
+  proceed() {
+    echo ""
+    echo "Result: $1, proceeding with build"
+    echo "========================================"
+    exit 1
+  }
+
+  if ! live_commit=$(curl --fail --silent --show-error --max-time 10 "$REFERENCE_SOURCE_URL" | tr -d '[:space:]') ||
+    ! [[ "$live_commit" =~ ^[0-9a-f]{40}$ ]]; then
+    proceed "could not read the commit production documents from $REFERENCE_SOURCE_URL"
+  fi
+  echo "Live:    $live_commit"
+
+  if ! version=$(node -p 'require("./npm-packages/convex/package.json").version') || [ -z "$version" ]; then
+    proceed "could not read the convex version"
+  fi
+  tag="npm/$version"
+
+  # --exit-code exits with 2 when no ref matches. An annotated tag is listed
+  # with its peeled commit as `<tag>^{}`, which sorts after the tag itself; a
+  # lightweight tag is listed only as the commit.
+  tag_refs=$(git ls-remote --exit-code origin "refs/tags/$tag" "refs/tags/$tag^{}")
+  status=$?
+  if [ "$status" -eq 2 ]; then
+    echo "Release: $tag is not tagged yet"
+  elif [ "$status" -ne 0 ]; then
+    # The ignore step can only skip or proceed. The build looks up the same tag
+    # (scripts/reference-source.js) and fails the deployment on this error.
+    proceed "could not look up $tag on origin (the build fails on the same lookup)"
+  else
+    tag_commit=$(printf '%s\n' "$tag_refs" | sort -k2 | tail -1 | cut -f1)
+    echo "Release: $tag at $tag_commit"
+    if [ "$live_commit" != "$tag_commit" ]; then
+      proceed "production documents another commit than $tag"
+    fi
+  fi
+fi
+
 if [ "$CONTEXT" = "deploy-preview" ]; then
   # Deploy preview (PR): compare the PR's changes against its fork point from
   # main. This answers "does this PR touch docs?" without being affected by

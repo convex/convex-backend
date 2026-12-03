@@ -261,6 +261,11 @@ const config: VercelConfig = {
     },
   ],
   headers: [
+    // Build metadata for scripts/should-build.sh, not a page.
+    {
+      source: "/api/_internal/(.*)",
+      headers: [{ key: "X-Robots-Tag", value: "noindex" }],
+    },
     // `middleware.ts` serves Markdown instead of HTML at these paths when the
     // request asks for it.
     {
