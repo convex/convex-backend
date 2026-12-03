@@ -174,20 +174,8 @@ pushes!
 ### Specifying external packages
 
 Create a [`convex.json`](/config/convex-json.mdx) file in the same directory as
-your `package.json` if it does not exist already. Set the
-`node.externalPackages` field to `["*"]` to mark all dependencies used within
-your Node actions as external:
-
-```json title="convex.json"
-{
-  "$schema": "./node_modules/convex/schemas/convex.schema.json",
-  "node": {
-    "externalPackages": ["*"]
-  }
-}
-```
-
-Alternatively, you can explicitly specify which packages to mark as external:
+your `package.json` if it does not exist already. List the packages to mark as
+external in the `node.externalPackages` field:
 
 ```json title="convex.json"
 {
@@ -200,6 +188,12 @@ Alternatively, you can explicitly specify which packages to mark as external:
 
 The package identifiers should match the string used in `import`/`require` in
 your [Node.js action](/functions/actions.mdx#choosing-the-runtime-use-node).
+
+You can also set `node.externalPackages` to `["*"]` to mark every package your
+Node actions import as external. However, since external packages are not
+tree-shaken, each of those packages will count towards the code size limit at
+its full installed size (including its dependencies). To reduce the size of your
+bundle, only mark a package as external when it cannot be bundled.
 
 ### Troubleshooting external packages
 
