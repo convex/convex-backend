@@ -1209,6 +1209,10 @@ impl<RT: Runtime> Application<RT> {
         self.database.latest_snapshot()
     }
 
+    pub async fn wait_for_table_summary_bootstrap(&self) -> anyhow::Result<()> {
+        self.workers.table_summary_worker.wait_for_bootstrap().await
+    }
+
     /// The latest table shapes published by the `TableSummaryWorker`, or
     /// `None` if the worker has not published yet. These may lag the latest
     /// snapshot -- see [`TableShapes`].

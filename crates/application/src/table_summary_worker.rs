@@ -35,7 +35,10 @@ use futures::{
 };
 use parking_lot::Mutex;
 use rand::Rng;
-use tokio::sync::oneshot;
+use tokio::sync::{
+    oneshot,
+    watch,
+};
 
 use crate::metrics::{
     log_table_summary_checkpoint,
@@ -57,6 +60,7 @@ struct Inner {
 #[derive(Clone)]
 pub struct TableSummaryClient {
     inner: Arc<Mutex<Option<Inner>>>,
+    bootstrapped: watch::Receiver<bool>,
 }
 
 struct LastWriteInfo {
@@ -77,9 +81,10 @@ impl<RT: Runtime> TableSummaryWorker<RT> {
             persistence,
         };
         let (cancel_sender, cancel_receiver) = oneshot::channel();
+        let (bootstrap_sender, bootstrapped) = watch::channel(false);
         let handle = runtime.spawn(
             "table_summary_worker",
-            table_summary_worker.go(cancel_receiver, lease_lost_shutdown),
+            table_summary_worker.go(cancel_receiver, lease_lost_shutdown, bootstrap_sender),
         );
         let inner = Inner {
             handle,
@@ -87,6 +92,7 @@ impl<RT: Runtime> TableSummaryWorker<RT> {
         };
         TableSummaryClient {
             inner: Arc::new(Mutex::new(Some(inner))),
+            bootstrapped,
         }
     }
 
@@ -149,7 +155,12 @@ impl<RT: Runtime> TableSummaryWorker<RT> {
             .unwrap_or_default()
     }
 
-    async fn go(self, cancel_receiver: oneshot::Receiver<()>, lease_lost_shutdown: ShutdownSignal) {
+    async fn go(
+        self,
+        cancel_receiver: oneshot::Receiver<()>,
+        lease_lost_shutdown: ShutdownSignal,
+        bootstrap_sender: watch::Sender<bool>,
+    ) {
         tracing::info!("Starting background table summary worker");
         let mut timer = Some(table_summary_bootstrap_timer());
         let cancel_fut = cancel_receiver.fuse();
@@ -174,13 +185,9 @@ impl<RT: Runtime> TableSummaryWorker<RT> {
                     &mut jittered_max_age,
                 )
                 .await;
-            if timer.is_some() && has_bootstrapped {
-                match timer.take() {
-                    Some(inner) => {
-                        let _ = inner.finish();
-                    },
-                    None => {},
-                }
+            if has_bootstrapped && let Some(timer) = timer.take() {
+                bootstrap_sender.send_replace(true);
+                let _ = timer.finish();
             }
             if let Err(mut err) = result {
                 report_error(&mut err).await;
@@ -204,6 +211,14 @@ impl<RT: Runtime> TableSummaryWorker<RT> {
 }
 
 impl TableSummaryClient {
+    pub(crate) async fn wait_for_bootstrap(&self) -> anyhow::Result<()> {
+        self.bootstrapped
+            .clone()
+            .wait_for(|bootstrapped| *bootstrapped)
+            .await?;
+        Ok(())
+    }
+
     pub async fn shutdown(&self) -> anyhow::Result<()> {
         let inner = { self.inner.lock().take() };
         if let Some(inner) = inner {
