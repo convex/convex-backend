@@ -316,11 +316,11 @@ impl MutableFragmentedSegmentMetadata {
         // Temp dir is fine because we're loading these into memory immediately.
         let tmp_dir = TempDir::new()?;
         let id_tracker_path = tmp_dir.path().join("id_tracker");
-        download_single_file_zip(&original.id_tracker_key, &id_tracker_path, storage.clone())
-            .await?;
         let deleted_bitset_path = tmp_dir.path().join("deleted_bitset");
-        download_single_file_zip(&original.deleted_bitset_key, &deleted_bitset_path, storage)
-            .await?;
+        futures::try_join!(
+            download_single_file_zip(&original.id_tracker_key, &id_tracker_path, storage.clone()),
+            download_single_file_zip(&original.deleted_bitset_key, &deleted_bitset_path, storage),
+        )?;
 
         let deleted = DeletedBitset::load_from_path(deleted_bitset_path)?;
 

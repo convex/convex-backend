@@ -192,25 +192,22 @@ impl UpdatableTextSegment {
         let tmp_dir = TempDir::new()?;
 
         let id_tracker_path = tmp_dir.path().join(ID_TRACKER_PATH);
-        download_single_file_zip(&original.id_tracker_key, &id_tracker_path, storage.clone())
-            .await?;
-        let id_tracker = StaticIdTracker::load_from_path(id_tracker_path)?;
-
         let alive_bitset_path = tmp_dir.path().join(ALIVE_BITSET_PATH);
-        download_single_file_zip(
-            &original.alive_bitset_key,
-            &alive_bitset_path,
-            storage.clone(),
-        )
-        .await?;
         let deleted_terms_path = tmp_dir.path().join(DELETED_TERMS_PATH);
-        download_single_file_zip(
-            &original.deleted_terms_table_key,
-            &deleted_terms_path,
-            storage,
-        )
-        .await?;
-
+        futures::try_join!(
+            download_single_file_zip(&original.id_tracker_key, &id_tracker_path, storage.clone()),
+            download_single_file_zip(
+                &original.alive_bitset_key,
+                &alive_bitset_path,
+                storage.clone(),
+            ),
+            download_single_file_zip(
+                &original.deleted_terms_table_key,
+                &deleted_terms_path,
+                storage,
+            ),
+        )?;
+        let id_tracker = StaticIdTracker::load_from_path(id_tracker_path)?;
         let deletion_tracker =
             MemoryDeletionTracker::load(&alive_bitset_path, &deleted_terms_path)?;
 
