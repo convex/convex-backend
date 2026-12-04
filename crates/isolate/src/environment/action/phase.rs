@@ -5,7 +5,10 @@ use std::{
     },
     mem,
     str::FromStr,
-    sync::Arc,
+    sync::{
+        Arc,
+        OnceLock,
+    },
     time::Duration,
 };
 
@@ -18,7 +21,6 @@ use common::{
         Resource,
     },
     document::ParsedDocument,
-    http::RequestDestination,
     runtime::{
         Runtime,
         UnixTimestamp,
@@ -62,6 +64,7 @@ use sync_types::{
 };
 use udf::environment::{
     parse_system_env_var_overrides,
+    CONVEX_ORIGIN,
     CONVEX_SITE,
 };
 use value::identifier::Identifier;
@@ -119,7 +122,7 @@ enum ActionPreloaded<RT: Runtime> {
         module_loader: Arc<dyn ModuleCache<RT>>,
         default_system_env_vars: BTreeMap<EnvVarName, EnvVarValue>,
         resources: Arc<Mutex<BTreeMap<Reference, Resource>>>,
-        convex_origin_override: Arc<Mutex<Option<ConvexOrigin>>>,
+        convex_origin: Arc<OnceLock<ConvexOrigin>>,
     },
     Preloading,
     Ready {
@@ -144,7 +147,7 @@ impl<RT: Runtime> ActionPhase<RT> {
         module_loader: Arc<dyn ModuleCache<RT>>,
         default_system_env_vars: BTreeMap<EnvVarName, EnvVarValue>,
         resources: Arc<Mutex<BTreeMap<Reference, Resource>>>,
-        convex_origin_override: Arc<Mutex<Option<ConvexOrigin>>>,
+        convex_origin: Arc<OnceLock<ConvexOrigin>>,
     ) -> Self {
         Self {
             component,
@@ -155,7 +158,7 @@ impl<RT: Runtime> ActionPhase<RT> {
                 module_loader,
                 default_system_env_vars,
                 resources,
-                convex_origin_override,
+                convex_origin,
             },
         }
     }
@@ -177,7 +180,7 @@ impl<RT: Runtime> ActionPhase<RT> {
             module_loader,
             default_system_env_vars,
             resources,
-            convex_origin_override,
+            convex_origin,
         } = preloaded
         else {
             anyhow::bail!("ActionPhase initialized twice");
@@ -237,14 +240,16 @@ impl<RT: Runtime> ActionPhase<RT> {
                     .get_canonical_urls()
                     .await?;
 
-                if let Some(cloud_url) = canonical_urls.get(&RequestDestination::ConvexCloud) {
-                    *convex_origin_override.lock() = Some(ConvexOrigin::from(&cloud_url.url));
-                }
                 // System env vars are visible to every function; user-defined env
                 // vars are visible only to root functions.
                 let system_env_var_overrides = parse_system_env_var_overrides(canonical_urls)?;
                 let mut env_vars = default_system_env_vars;
                 env_vars.extend(system_env_var_overrides);
+                if let Some(url) = env_vars.get(&*CONVEX_ORIGIN) {
+                    convex_origin
+                        .set(ConvexOrigin::from(url.as_ref()))
+                        .map_err(|_| anyhow::anyhow!("convex_origin already set"))?;
+                }
                 if self.component.is_root() {
                     let user_env_vars = EnvironmentVariablesModel::new(&mut tx).get_all().await?;
                     env_vars.extend(user_env_vars);

@@ -14,6 +14,7 @@ use common::{
     try_anyhow,
     types::{
         AttributedCaller,
+        ConvexOrigin,
         AI_GATEWAY_URL,
     },
 };
@@ -57,6 +58,13 @@ use crate::{
 impl<RT: Runtime> TaskExecutor<RT> {
     pub fn component_id(&self) -> ComponentId {
         self.component_id
+    }
+
+    fn convex_origin(&self) -> anyhow::Result<ConvexOrigin> {
+        self.convex_origin.get().cloned().context(
+            "convex_origin not set. This is unexpected: ActionPhase::initialize should set it \
+             before user code runs",
+        )
     }
 
     #[fastrace::trace(properties = {"name": "{name}"})]
@@ -467,7 +475,7 @@ impl<RT: Runtime> TaskExecutor<RT> {
         let issued_ts = self.rt.unix_timestamp();
         let component = self.component_id();
         let postUrl = self.file_storage.generate_upload_url_with_origin(
-            self.convex_origin_override.lock().clone(),
+            self.convex_origin()?,
             &self.key_broker,
             issued_ts,
             component,

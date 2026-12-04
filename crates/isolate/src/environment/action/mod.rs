@@ -353,7 +353,7 @@ impl<RT: Runtime> ActionEnvironment<RT> {
         let syscall_trace = Arc::new(Mutex::new(SyscallTrace::new()));
         let (task_retval_sender, task_responses) = mpsc::unbounded_channel();
         let resources = Arc::new(Mutex::new(BTreeMap::new()));
-        let convex_origin_override = Arc::new(Mutex::new(None));
+        let convex_origin = Arc::new(OnceLock::new());
         let http_action_route = Arc::new(OnceLock::new());
         let task_executor = TaskExecutor {
             rt: rt.clone(),
@@ -372,7 +372,7 @@ impl<RT: Runtime> ActionEnvironment<RT> {
             component_id: component,
             udf_path,
             component_path,
-            convex_origin_override: convex_origin_override.clone(),
+            convex_origin: convex_origin.clone(),
             http_action_route: http_action_route.clone(),
             deployment,
             service_token: Arc::new(ServiceTokenCache::default()),
@@ -399,7 +399,7 @@ impl<RT: Runtime> ActionEnvironment<RT> {
                     module_loader,
                     default_system_env_vars,
                     resources,
-                    convex_origin_override,
+                    convex_origin,
                 ),
                 syscall_trace,
                 http_action_route,

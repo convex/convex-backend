@@ -117,14 +117,12 @@ impl<RT: Runtime> TransactionalFileStorage<RT> {
 
     pub fn generate_upload_url_with_origin(
         &self,
-        origin_override: Option<ConvexOrigin>,
+        origin: ConvexOrigin,
         key_broker: &FunctionRunnerKeyBroker,
         issued_ts: UnixTimestamp,
         component: ComponentId,
     ) -> anyhow::Result<String> {
         let token = key_broker.issue_store_file_authorization(&self.rt, issued_ts, component)?;
-        let origin = origin_override.unwrap_or_else(|| self.convex_origin.clone());
-
         Ok(format!("{origin}/api/storage/upload?token={token}"))
     }
 
@@ -135,12 +133,15 @@ impl<RT: Runtime> TransactionalFileStorage<RT> {
         issued_ts: UnixTimestamp,
         component: ComponentId,
     ) -> anyhow::Result<String> {
-        let origin_override = CanonicalUrlsModel::new(tx)
+        let origin = CanonicalUrlsModel::new(tx)
             .get_canonical_urls()
             .await?
             .get(&RequestDestination::ConvexCloud)
-            .map(|canonical_url| ConvexOrigin::from(&canonical_url.url));
-        self.generate_upload_url_with_origin(origin_override, key_broker, issued_ts, component)
+            .map_or_else(
+                || self.convex_origin.clone(),
+                |canonical_url| ConvexOrigin::from(&canonical_url.url),
+            );
+        self.generate_upload_url_with_origin(origin, key_broker, issued_ts, component)
     }
 
     pub async fn get_url(

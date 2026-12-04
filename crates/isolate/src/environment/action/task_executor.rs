@@ -93,7 +93,9 @@ pub struct TaskExecutor<RT: Runtime> {
     pub component_id: ComponentId,
     pub udf_path: CanonicalizedUdfPath,
     pub component_path: ComponentPath,
-    pub convex_origin_override: Arc<Mutex<Option<ConvexOrigin>>>,
+    /// The `CONVEX_CLOUD_URL` system env var, with any canonical URL applied.
+    /// `ActionPhase::initialize` sets it before user code runs.
+    pub convex_origin: Arc<OnceLock<ConvexOrigin>>,
     pub http_action_route: Arc<OnceLock<HttpActionRoute>>,
     pub deployment: DeploymentMetadata,
     pub(crate) service_token: Arc<ServiceTokenCache>,
