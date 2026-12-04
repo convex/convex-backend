@@ -30,6 +30,12 @@ if (!doc2.includes(needle2)) {
 // vercel.ts. URLPattern reads the same path syntax as Vercel's `source`.
 // https://github.com/convex/convex-backend/issues/680
 async function checkNoRedirectHidesAPage() {
+  // URLPattern is a global from Node 24 on, and the docs still support Node 22.
+  if (typeof URLPattern === "undefined") {
+    console.log("Skipping the redirect check: it needs Node 24 or later.");
+    return;
+  }
+
   const { default: vercelConfig } = await import("./vercel.ts");
   const redirects = vercelConfig.redirects.map((redirect) => ({
     destination: redirect.destination,
