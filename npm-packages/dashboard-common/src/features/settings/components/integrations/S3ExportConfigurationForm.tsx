@@ -522,7 +522,7 @@ export function S3ExportConfigurationForm({
           destinationFixed
             ? destinationFixedDescription
             : createBucket
-              ? "The next step creates this bucket for you, private and encrypted. Bucket names have to be unique across all of AWS."
+              ? "The next step creates this bucket for you, private and encrypted. Bucket names have to be unique across all of AWS. If an earlier export of this deployment created it, choose Use an existing bucket."
               : "A bucket that already exists in your AWS account."
         }
       />
