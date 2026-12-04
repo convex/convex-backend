@@ -534,7 +534,7 @@ async function* codegenExports(
   const exports = analysis.definition.exports.branch;
   const entries = Array.from(exports).sort(([a], [b]) => compareStrings(a, b));
   for (const [name, componentExport] of entries) {
-    yield `${name}:`;
+    yield `"${name}":`;
     yield* codegenExport(ctx, analysis, componentExport, undefined);
     yield ",";
   }
@@ -561,7 +561,7 @@ async function* codegenExport(
       compareStrings(a, b),
     );
     for (const [name, childExport] of entries) {
-      yield `${name}:`;
+      yield `"${name}":`;
       yield* codegenExport(ctx, analysis, childExport, componentPath);
       yield ",";
     }
