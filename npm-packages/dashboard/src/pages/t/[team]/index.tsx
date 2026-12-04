@@ -1,14 +1,15 @@
-import {
-  ExternalLinkIcon,
-  GridIcon,
-  ListBulletIcon,
-  PlusIcon,
-} from "@radix-ui/react-icons";
+import { ExternalLinkIcon, PlusIcon } from "@radix-ui/react-icons";
 import { Button } from "@ui/Button";
 import { TextInput } from "@ui/TextInput";
+import { Tooltip } from "@ui/Tooltip";
 import { useGlobalLocalStorage } from "@common/lib/useGlobalLocalStorage";
 import { ProjectCard } from "components/projects/ProjectCard";
 import { ProjectTagFilter } from "components/projects/ProjectTagFilter";
+import {
+  ProjectDisplayMenu,
+  ProjectStatus,
+} from "components/projects/ProjectDisplayMenu";
+import { DeletedProjectGrid } from "components/projects/RecentlyDeletedProjects";
 import {
   DeploymentList,
   DeploymentToolbar,
@@ -93,6 +94,10 @@ export function TeamIndexPage() {
 
 export default withAuthenticatedPage(TeamIndexPage);
 
+// The deleted projects endpoint supports neither search nor tag filters.
+const NOT_AVAILABLE_FOR_DELETED =
+  "Not available for recently deleted projects.";
+
 const VIEW_OPTIONS = [
   { label: "Projects", value: "projects" },
   { label: "Deployments", value: "deployments" },
@@ -126,7 +131,10 @@ function TeamContent({
     [projectQuery],
   );
 
-  const { tagEditUi } = useLaunchDarkly();
+  const [status, setStatus] = useState<ProjectStatus>("live");
+  const { tagEditUi, projectRecovery } = useLaunchDarkly();
+  const canViewDeleted = projectRecovery && team.managedBy !== "vercel";
+  const showDeleted = canViewDeleted && status === "deleted";
   const canListTags = useHasCustomRolePermission(
     team.id,
     "team:projectTags:view",
@@ -158,51 +166,50 @@ function TeamContent({
         </div>
         {!isDeploymentsView && (
           <div className="mt-1 flex items-center gap-2">
-            <div className="min-w-52 shrink-0">
-              <TextInput
-                placeholder="Search projects"
-                value={projectQuery}
-                onChange={(e) => setProjectQuery(e.target.value)}
-                type="search"
-                id="Search projects"
-                isSearchLoading={debouncedProjectQuery !== projectQuery}
-              />
-            </div>
+            <Tooltip
+              asChild
+              tip={showDeleted ? NOT_AVAILABLE_FOR_DELETED : undefined}
+            >
+              <div className="min-w-52 shrink-0">
+                <TextInput
+                  placeholder="Search projects"
+                  value={projectQuery}
+                  onChange={(e) => setProjectQuery(e.target.value)}
+                  type="search"
+                  id="Search projects"
+                  isSearchLoading={debouncedProjectQuery !== projectQuery}
+                  disabled={showDeleted}
+                />
+              </div>
+            </Tooltip>
             {tagEditUi && (
               <ProjectTagFilter
                 teamId={team.id}
                 canListTags={canListTags}
                 selectedTag={selectedTags[0]}
                 onChangeTag={(tag) => setSelectedTags(tag ? [tag] : [])}
+                disabledReason={
+                  showDeleted ? NOT_AVAILABLE_FOR_DELETED : undefined
+                }
               />
             )}
-            <div className="hidden gap-1 rounded-md border bg-background-secondary p-1 lg:flex">
-              <Button
-                icon={<GridIcon />}
-                variant="neutral"
-                inline
-                size="xs"
-                className={cn(!showAsList && "bg-background-tertiary")}
-                onClick={() => setShowAsList(false)}
-                aria-label="Show as grid"
-                aria-pressed={!showAsList}
-              />
-              <Button
-                icon={<ListBulletIcon />}
-                variant="neutral"
-                inline
-                size="xs"
-                className={cn(showAsList && "bg-background-tertiary")}
-                onClick={() => setShowAsList(true)}
-                aria-label="Show as list"
-                aria-pressed={showAsList}
-              />
-            </div>
+            <ProjectDisplayMenu
+              showAsList={showAsList}
+              onShowAsListChange={setShowAsList}
+              status={showDeleted ? "deleted" : "live"}
+              onStatusChange={canViewDeleted ? setStatus : undefined}
+            />
           </div>
         )}
       </div>
       {isDeploymentsView ? (
         <DeploymentsView team={team} projectFilter={projectFilter} />
+      ) : showDeleted ? (
+        <DeletedProjectGrid
+          key={team.id}
+          teamId={team.id}
+          showAsList={showAsList}
+        />
       ) : (
         <ProjectGrid
           team={team}

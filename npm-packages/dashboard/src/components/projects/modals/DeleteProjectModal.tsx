@@ -224,7 +224,7 @@ function DeleteProjectModalContent({
       <span className="font-semibold">
         {team.managedBy === "vercel"
           ? "Deleted projects cannot be recovered."
-          : "Deleted projects can be recovered for 7 days, after which they are permanently purged."}
+          : "Deleted projects can be recovered for 7 days, after which they're no longer recoverable."}
       </span>
       {additionalBody}
     </div>

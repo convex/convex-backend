@@ -8,10 +8,10 @@ import {
   ComboboxOptions as HeadlessComboboxOptions,
   Label,
 } from "@headlessui/react";
-import { ChevronDownIcon, MagnifyingGlassIcon } from "@radix-ui/react-icons";
+import { MagnifyingGlassIcon } from "@radix-ui/react-icons";
 import { cn } from "@ui/cn";
 import fuzzy from "fuzzy";
-import { Button, ButtonProps } from "@ui/Button";
+import { ButtonProps } from "@ui/Button";
 import { createPortal } from "react-dom";
 import {
   useFloating,
@@ -22,6 +22,7 @@ import {
 } from "@floating-ui/react";
 import { usePortalContainer } from "./PortalContainer";
 import { Tooltip } from "./Tooltip";
+import { DropdownButton } from "./DropdownButton";
 import { Spinner } from "./Spinner";
 import { useIsNarrowScreen } from "./useIsNarrowScreen";
 
@@ -211,20 +212,12 @@ export function Combobox<T>({
                   asChild
                 >
                   <HeadlessComboboxButton
-                    as={Button}
-                    variant="unstyled"
+                    as={DropdownButton}
+                    open={open}
+                    size={size}
+                    icon={icon}
                     data-testid={`combobox-button-${label}`}
-                    className={cn(
-                      "group flex w-full items-center gap-1",
-                      "relative truncate rounded-md text-left text-content-primary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-background-secondary",
-                      "border bg-background-secondary text-sm focus-visible:z-10 focus-visible:border-border-selected focus-visible:outline-hidden",
-                      "hover:bg-background-tertiary",
-                      "cursor-pointer",
-                      open && "z-10 border-border-selected",
-                      size === "sm" && "px-1.5 py-1 text-xs",
-                      size === "md" && "p-1.5",
-                      innerButtonClasses,
-                    )}
+                    className={innerButtonClasses}
                     {
                       // <HeadlessComboboxButton as={Button} tip="…" /> causes a state update loop since Headless UI 2.0
                       // (presumably because Headless UI and the tooltip both want to update the ref).
@@ -234,40 +227,30 @@ export function Combobox<T>({
                         "tip",
                         "tipSide",
                         "tipDisableHoverableContent",
+                        "size",
                       )
                     }
                   >
-                    {icon}
-                    <div className="truncate">
-                      {selectedOptionData ? (
-                        Option ? (
-                          <Option
-                            inButton
-                            label={selectedOptionData.label}
-                            value={selectedOptionData.value}
-                            disabled={selectedOptionData.disabled}
-                          />
-                        ) : (
-                          selectedOptionData.label
-                        )
-                      ) : selectedOption !== null &&
-                        selectedOption !== undefined ? (
-                        <span className="text-content-tertiary">
-                          {unknownLabel(selectedOption)}
-                        </span>
+                    {selectedOptionData ? (
+                      Option ? (
+                        <Option
+                          inButton
+                          label={selectedOptionData.label}
+                          value={selectedOptionData.value}
+                          disabled={selectedOptionData.disabled}
+                        />
                       ) : (
-                        <span className="text-content-tertiary">
-                          {placeholder}
-                        </span>
-                      )}
-                    </div>
-                    {size === "md" && (
-                      <ChevronDownIcon
-                        className={cn(
-                          "ml-auto size-4 text-content-primary transition-all",
-                          open && "rotate-180",
-                        )}
-                      />
+                        selectedOptionData.label
+                      )
+                    ) : selectedOption !== null &&
+                      selectedOption !== undefined ? (
+                      <span className="text-content-tertiary">
+                        {unknownLabel(selectedOption)}
+                      </span>
+                    ) : (
+                      <span className="text-content-tertiary">
+                        {placeholder}
+                      </span>
                     )}
                   </HeadlessComboboxButton>
                 </Tooltip>

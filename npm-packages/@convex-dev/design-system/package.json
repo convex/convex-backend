@@ -95,6 +95,10 @@
       "import": "./dist/Combobox.jsx",
       "types": "./dist/Combobox.d.ts"
     },
+    "./DropdownButton": {
+      "import": "./dist/DropdownButton.jsx",
+      "types": "./dist/DropdownButton.d.ts"
+    },
     "./Donut": {
       "import": "./dist/Donut.jsx",
       "types": "./dist/Donut.d.ts"

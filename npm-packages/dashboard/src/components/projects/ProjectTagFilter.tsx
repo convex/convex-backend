@@ -1,3 +1,4 @@
+import { TagIcon } from "@heroicons/react/24/outline";
 import { Combobox } from "@ui/Combobox";
 import { toast } from "@common/lib/utils";
 import { useTeamProjectTags } from "api/projects";
@@ -22,23 +23,26 @@ export function ProjectTagFilter({
   canListTags,
   selectedTag,
   onChangeTag,
+  disabledReason,
 }: {
   teamId: number;
   canListTags: boolean | undefined;
   selectedTag: string | undefined;
   onChangeTag: (tag: string | undefined) => void;
+  disabledReason?: string;
 }) {
   // Lists the first page of the team's tags; any other tag can be typed in.
   const tags = useTeamProjectTags(canListTags ? teamId : undefined);
   const disabledTip =
-    canListTags === false
+    disabledReason ??
+    (canListTags === false
       ? permissionDeniedTip(
           "You do not have permission to view this team's project tags.",
           "team:projectTags:view",
         )
       : tags?.length === 0
         ? "None of this team's projects have tags yet."
-        : undefined;
+        : undefined);
 
   // A tag typed in, or taken from the URL, may not be on the listed page.
   const listed =
@@ -72,6 +76,7 @@ export function ProjectTagFilter({
       disabled={disabledTip !== undefined}
       buttonProps={{ tip: disabledTip }}
       buttonClasses="w-fit"
+      icon={<TagIcon className="size-4" />}
       innerButtonClasses={
         selectedTag !== undefined
           ? "bg-yellow-100/50 dark:bg-yellow-600/20 hover:bg-yellow-100 dark:hover:bg-yellow-600/50"

@@ -1281,12 +1281,12 @@ export const screenshots = [
     "light": {
       "filename": "pages_project_project_settings_delete_project_light.webp",
       "width": 1280,
-      "height": 760
+      "height": 768
     },
     "dark": {
       "filename": "pages_project_project_settings_delete_project_dark.webp",
       "width": 1280,
-      "height": 764
+      "height": 772
     }
   }
 ] as const;
