@@ -39,8 +39,8 @@ Each deployment can have one S3 export.
    tab in your deployment's settings in the Dashboard.
 2. Click **+** on the **AWS S3** card.
 3. Choose **Create a new bucket** or **Use an existing bucket**. New buckets are
-   named `convex-export-<deployment-name>` by default, and the region defaults
-   to your deployment's region.
+   named `convex-export-<deployment-name>-<timestamp>` by default, and the
+   region defaults to your deployment's region.
 4. Optionally, enter a **Prefix** to put the export in a folder within the
    bucket.
 5. Click **Continue**. This creates the export and its External ID, but nothing
@@ -162,7 +162,7 @@ bucket.
 ```hcl
 # Bucket for the export. Keep it if you remove Convex: it holds your data.
 resource "aws_s3_bucket" "convex_export" {
-  bucket = "convex-export-musical-otter-456"
+  bucket = "convex-export-musical-otter-456-20261204-200225"
 }
 
 resource "aws_s3_bucket_public_access_block" "convex_export" {
@@ -217,18 +217,18 @@ resource "aws_iam_role_policy" "convex_export" {
       {
         Effect   = "Allow"
         Action   = "s3:GetBucketLocation"
-        Resource = "arn:aws:s3:::convex-export-musical-otter-456"
+        Resource = "arn:aws:s3:::convex-export-musical-otter-456-20261204-200225"
       },
       {
         Effect    = "Allow"
         Action    = "s3:ListBucket"
-        Resource  = "arn:aws:s3:::convex-export-musical-otter-456"
+        Resource  = "arn:aws:s3:::convex-export-musical-otter-456-20261204-200225"
         Condition = { StringLike = { "s3:prefix" = ["musical-otter-456/data-lake/*", "musical-otter-456/data-lake"] } }
       },
       {
         Effect   = "Allow"
         Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"]
-        Resource = "arn:aws:s3:::convex-export-musical-otter-456/musical-otter-456/data-lake/*"
+        Resource = "arn:aws:s3:::convex-export-musical-otter-456-20261204-200225/musical-otter-456/data-lake/*"
       },
       {
         Effect = "Allow"

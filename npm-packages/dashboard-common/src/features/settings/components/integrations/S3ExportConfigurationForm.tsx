@@ -359,6 +359,19 @@ export function S3ExportConfigurationForm({
     [externalId, isNewIntegration],
   );
 
+  // Bucket names are global across AWS. A stack keeps its bucket when it's
+  // deleted, so each new export gets a fresh name that an earlier stack's
+  // bucket can't block.
+  const [suggestedBucket] = useState(() => {
+    const utcTimestamp = new Date()
+      .toISOString()
+      .replace(/[-:]/g, "")
+      .replace("T", "-")
+      .slice(0, 15);
+    // Bucket names are at most 63 characters: 14 for the prefix, 33 for the
+    // deployment name, and 16 for the timestamp.
+    return `convex-export-${deploymentName.slice(0, 33)}-${utcTimestamp}`;
+  });
   const formState = useFormik<{
     bucket: string;
     region: string;
@@ -367,11 +380,7 @@ export function S3ExportConfigurationForm({
     selection: SyncSelection;
   }>({
     initialValues: {
-      bucket:
-        existingConfig?.bucket ??
-        // Bucket names are global, so the suggestion carries the deployment
-        // name, which is unique.
-        `convex-export-${deploymentName}`,
+      bucket: existingConfig?.bucket ?? suggestedBucket,
       region: existingConfig?.region ?? deploymentRegion,
       prefix: existingConfig?.prefix ?? "",
       // Saved role ARNs differ only in the account, so show just that.
@@ -522,7 +531,7 @@ export function S3ExportConfigurationForm({
           destinationFixed
             ? destinationFixedDescription
             : createBucket
-              ? "The next step creates this bucket for you, private and encrypted. Bucket names have to be unique across all of AWS. If an earlier export of this deployment created it, choose Use an existing bucket."
+              ? "The next step creates this bucket for you, private and encrypted. Bucket names have to be unique across all of AWS."
               : "A bucket that already exists in your AWS account."
         }
       />
@@ -598,7 +607,7 @@ export function S3ExportConfigurationForm({
                         setCreateBucket(value as boolean);
                         void formState.setFieldValue(
                           "bucket",
-                          value ? `convex-export-${deploymentName}` : "",
+                          value ? suggestedBucket : "",
                         );
                       }}
                     />
