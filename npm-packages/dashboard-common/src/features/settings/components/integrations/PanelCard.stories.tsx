@@ -544,6 +544,7 @@ export const S3ExportFailed: Story = {
     );
     const dialog = within(await screen.findByTestId("modal"));
     await dialog.findByText("AccessDenied on glue:GetDatabase");
+    await dialog.findByRole("button", { name: "Try again" });
     if (dialog.queryByText("Up to date")) {
       throw new Error("labelled a failed export as up to date");
     }

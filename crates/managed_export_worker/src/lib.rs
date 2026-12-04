@@ -26,7 +26,10 @@ use common::{
     value::DeveloperDocumentId,
     RequestId,
 };
-use database::Database;
+use database::{
+    Database,
+    Token,
+};
 use errors::ErrorMetadataAnyhowExt;
 use exports::interface::ExportProvider;
 use fastrace::future::FutureExt as _;
@@ -87,6 +90,12 @@ const SNAPSHOT_PAGE_TRACE_RATIO: f64 = 0.05;
 /// egress per event.
 const STATS_INTERVAL: Duration = Duration::from_secs(60);
 
+#[derive(Debug, PartialEq, Eq)]
+enum RetryWait {
+    Elapsed,
+    Edited,
+}
+
 pub struct S3ExportWorker<RT: Runtime> {
     runtime: RT,
     database: Database<RT>,
@@ -137,10 +146,46 @@ impl<RT: Runtime> S3ExportWorker<RT> {
                     log_s3_export_worker_failed(&error);
                     report_error(&mut error.context("S3ExportWorker failed")).await;
                     let delay = backoff.fail(&mut self.runtime.rng());
-                    self.runtime.wait(delay).await;
+                    match self.wait_to_retry(delay).await {
+                        Ok(RetryWait::Edited) => backoff.reset(),
+                        Ok(RetryWait::Elapsed) => {},
+                        Err(mut error) => {
+                            report_error(&mut error).await;
+                            self.runtime.wait(delay).await;
+                        },
+                    }
                 },
             }
         }
+    }
+
+    async fn wait_to_retry(&self, delay: Duration) -> anyhow::Result<RetryWait> {
+        let Some(token) = self.export_document_token().await? else {
+            self.runtime.wait(delay).await;
+            return Ok(RetryWait::Elapsed);
+        };
+        tokio::select! {
+            result = self.database.subscribe_and_wait_for_invalidation(token) => {
+                result?;
+                Ok(RetryWait::Edited)
+            },
+            _ = self.runtime.wait(delay) => Ok(RetryWait::Elapsed),
+        }
+    }
+
+    async fn export_document_token(&self) -> anyhow::Result<Option<Token>> {
+        let mut tx = self.database.begin(Identity::system()).await?;
+        let Some(export) = IntegrationsModel::new(&mut tx)
+            .get_by_provider(IntegrationType::S3Export)
+            .await?
+        else {
+            return Ok(None);
+        };
+        let mut tx = self.database.begin(Identity::system()).await?;
+        IntegrationsModel::new(&mut tx)
+            .must_get(export.developer_id())
+            .await?;
+        Ok(Some(tx.into_token()?))
     }
 
     async fn run_once(&mut self) -> anyhow::Result<()> {

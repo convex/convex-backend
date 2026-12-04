@@ -1355,7 +1355,8 @@ export interface components {
         UpdateS3ExportSinkArgs: {
             /** @description ARN of the IAM role Convex assumes to write. The role must be named
              *     `ConvexIntegrations-<roleExternalId>`, with path `/convex/`. Set it to
-             *     finish a pending export, or to switch to a role in another account. */
+             *     finish a pending export, or to switch to a role in another account.
+             *     Send it, even unchanged, to check the role again right away. */
             roleArn?: string | null;
             selection?: null | components["schemas"]["Selection"];
         };

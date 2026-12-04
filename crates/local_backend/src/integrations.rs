@@ -1387,6 +1387,7 @@ pub struct UpdateS3ExportIntegrationArgs {
     /// ARN of the IAM role Convex assumes to write. The role must be named
     /// `ConvexIntegrations-<roleExternalId>`, with path `/convex/`. Set it to
     /// finish a pending export, or to switch to a role in another account.
+    /// Send it, even unchanged, to check the role again right away.
     #[serde(default)]
     role_arn: Option<String>,
     /// The components and tables to export. Each table exports whole
@@ -1702,6 +1703,7 @@ pub async fn update_integration(
             if let Some(selection) = &update_args.selection {
                 validate_s3_selection(selection)?;
             }
+            let reset_status_to_pending = update_args.role_arn.is_some();
             let config = S3ExportConfig {
                 credentials: S3ExportCredentials {
                     role_arn: update_args
@@ -1715,18 +1717,13 @@ pub async fn update_integration(
                 ..existing_config.clone()
             };
             let config = ensure_same_s3_destination(&existing_config, config)?;
-            // The S3 export worker, not the log manager, sets this status: a
-            // failure stays Failed until a page lands. New credentials start
-            // over at Pending; other edits keep the status, so a tables-only
-            // edit cannot hide a failure.
-            let credentials_changed = config.credentials != existing_config.credentials;
             st.application
                 .patch_integration_config_and_status(
                     identity.clone(),
                     request_metadata.clone(),
                     &id,
                     IntegrationConfig::S3Export(config),
-                    credentials_changed.then_some(IntegrationStartState::Pending),
+                    reset_status_to_pending.then_some(IntegrationStartState::Pending),
                 )
                 .await?;
             return Ok(StatusCode::OK);

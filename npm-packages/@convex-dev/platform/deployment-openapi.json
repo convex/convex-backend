@@ -3680,7 +3680,7 @@
               "string",
               "null"
             ],
-            "description": "ARN of the IAM role Convex assumes to write. The role must be named\n`ConvexIntegrations-<roleExternalId>`, with path `/convex/`. Set it to\nfinish a pending export, or to switch to a role in another account."
+            "description": "ARN of the IAM role Convex assumes to write. The role must be named\n`ConvexIntegrations-<roleExternalId>`, with path `/convex/`. Set it to\nfinish a pending export, or to switch to a role in another account.\nSend it, even unchanged, to check the role again right away."
           },
           "selection": {
             "oneOf": [

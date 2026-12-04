@@ -38,6 +38,8 @@ import { CopyButton } from "@common/elements/CopyButton";
 import {
   exportRoot,
   glueDatabaseName,
+  S3ExportTryAgain,
+  canTryAgain,
   useDeploymentName,
 } from "./S3ExportStatus";
 
@@ -681,7 +683,14 @@ export function S3ExportConfigurationForm({
                   }
                 />
                 <div className="flex flex-col gap-1">
-                  {continueButton(1, "Next: sync settings")}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {continueButton(1, "Next: sync settings")}
+                    {integration.existing &&
+                      canTryAgain(integration.existing) &&
+                      !roleArnChanged && (
+                        <S3ExportTryAgain existing={integration.existing} />
+                      )}
+                  </div>
                   {pending && (
                     <p className="text-xs text-content-secondary">
                       Nothing is saved until you save on the next step.

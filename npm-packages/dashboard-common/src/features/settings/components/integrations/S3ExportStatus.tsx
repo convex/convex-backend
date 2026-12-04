@@ -2,6 +2,7 @@ import { componentTablesIncluded } from "./s3ExportSelection";
 import { useContext, useState } from "react";
 import { ChevronRightIcon, ExternalLinkIcon } from "@radix-ui/react-icons";
 import { Button } from "@ui/Button";
+import { Callout } from "@ui/Callout";
 import { Link } from "@ui/Link";
 import { Modal } from "@ui/Modal";
 import { Spinner } from "@ui/Spinner";
@@ -10,6 +11,8 @@ import { ConnectedDeploymentContext } from "@common/lib/deploymentContext";
 import { AnalyticsIntegration } from "@common/lib/integrationHelpers";
 import { SyncProgress, SyncStatus, summarize } from "./FivetranSyncProgress";
 import { HealthIndicator, HealthLabel } from "./HealthIndicator";
+import { useUpdateLogStream } from "@common/lib/integrationsApi";
+import { toast } from "@common/lib/utils";
 
 type S3Export = NonNullable<
   Extract<AnalyticsIntegration, { kind: "s3Export" }>["existing"]
@@ -108,15 +111,20 @@ function S3ExportDetails({ existing }: { existing: S3Export }) {
           <Spinner className="ml-0" />
           <p className="font-medium">Starting first sync</p>
         </div>
+      ) : existing.status.type === "failed" ? (
+        <Callout variant="error" className="mt-0 max-w-none">
+          <div className="flex w-full flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 flex-col gap-1">
+              <p className="font-medium">Export failed</p>
+              <p className="text-xs wrap-break-word">
+                {existing.status.reason}
+              </p>
+            </div>
+            {canTryAgain(existing) && <S3ExportTryAgain existing={existing} />}
+          </div>
+        </Callout>
       ) : (
-        <div className="flex flex-col gap-1">
-          <HealthIndicator status={existing.status} />
-          {existing.status.type === "failed" && (
-            <p className="text-content-errorSecondary">
-              {existing.status.reason}
-            </p>
-          )}
-        </div>
+        <HealthIndicator status={existing.status} />
       )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
         <dt className="text-content-secondary">Component tables</dt>
@@ -155,6 +163,43 @@ function S3ExportDetails({ existing }: { existing: S3Export }) {
         </dd>
       </dl>
     </div>
+  );
+}
+
+export function canTryAgain(existing: S3Export) {
+  return existing.status.type === "failed" && existing.config.roleArn !== "";
+}
+
+export function S3ExportTryAgain({ existing }: { existing: S3Export }) {
+  const updateLogStream = useUpdateLogStream();
+  const [retrying, setRetrying] = useState(false);
+  const { roleArn } = existing.config;
+  return (
+    <Button
+      variant="neutral"
+      size="sm"
+      className="shrink-0"
+      loading={retrying}
+      onClick={async () => {
+        setRetrying(true);
+        try {
+          await updateLogStream(existing._id, {
+            logStreamType: "s3Export",
+            roleArn,
+          });
+          toast("success", "Trying again. This takes a few seconds.");
+        } catch (e) {
+          toast(
+            "error",
+            e instanceof Error ? e.message : "Could not try again.",
+          );
+        } finally {
+          setRetrying(false);
+        }
+      }}
+    >
+      Try again
+    </Button>
   );
 }
 
