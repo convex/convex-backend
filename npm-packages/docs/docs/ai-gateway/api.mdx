@@ -64,7 +64,8 @@ provider prices, not total request cost; see
 Convex rejects other `provider` fields and `data_collection` values other than
 `"deny"` with HTTP 400. The upstream service validates the remaining values.
 Omitting `provider` or sending `{}` uses the default policy. Image, video, and
-audio routes reject `provider` entirely.
+speech routes reject `provider` entirely. The transcription route accepts only
+[`provider.options`](#post-v1audiotranscriptions).
 
 `zdr: true` restricts inference routing to endpoints with a zero-data-retention
 policy. See [Models](/ai-gateway/models.mdx#zero-data-retention-routing) for
@@ -227,6 +228,24 @@ provider. Optional fields are `language`, `temperature`, `response_format`, and
 `timestamp_granularities`. The gateway rejects multipart uploads with
 `unsupported_media_type`. It also rejects `stream: true` and the routing
 controls it rejects on `/v1/chat/completions`. The body limit is 16 MiB.
+
+Model-specific settings go under `provider.options.<provider>`. The gateway
+forwards that object and rejects every other `provider` field on this route. The
+upstream service validates the settings. For example, ElevenLabs Scribe accepts
+`no_verbatim` to drop filler words and false starts, and `tag_audio_events` to
+control annotations such as `(laughter)`:
+
+```json
+{
+  "model": "elevenlabs/scribe-v2",
+  "input_audio": { "data": "<base64 audio>", "format": "wav" },
+  "provider": {
+    "options": {
+      "elevenlabs": { "no_verbatim": true, "tag_audio_events": false }
+    }
+  }
+}
+```
 
 The response contains `text` and `usage` with `seconds`, token counts when the
 model reports them, and `cost`. Set `response_format: "verbose_json"` to request
