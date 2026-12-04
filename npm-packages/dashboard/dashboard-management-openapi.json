@@ -3586,6 +3586,7 @@
           "deleteProjectEnvironmentVariable",
           "createDeployment",
           "deleteDeployment",
+          "recoverDeployment",
           "inviteMember",
           "cancelMemberInvitation",
           "removeMember",

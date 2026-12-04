@@ -35,6 +35,7 @@ const AUDIT_LOG_ACTIONS = [
   "defaultEnvironmentVariable:delete",
   "deployment:create",
   "deployment:delete",
+  "deployment:recover",
   "deployment:update",
   "deployment:transfer",
   "deployment:receive",

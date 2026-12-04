@@ -333,6 +333,33 @@ function EntryAction({
         </span>
       );
     }
+    case "deployment:recover": {
+      const deploymentType = metadata.current?.deploymentType;
+      if (!deploymentType || !metadata.current?.projectId) {
+        captureMessage(`Found malformed metadata for ${action}`, "error");
+        return <UnhandledAction action={action} />;
+      }
+      return (
+        <span>
+          recovered a <span className="font-semibold">{deploymentType}</span>{" "}
+          deployment
+          {metadata.current?.reference && (
+            <>
+              {" "}
+              <span className="font-semibold">
+                {metadata.current.reference}
+              </span>
+            </>
+          )}{" "}
+          for{" "}
+          <ProjectLink
+            projectId={metadata.current.projectId}
+            metadata={metadata}
+            team={team}
+          />
+        </span>
+      );
+    }
     case "deployment:update": {
       return (
         <span>
