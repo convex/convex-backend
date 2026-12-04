@@ -105,11 +105,17 @@ Click **Next: sync settings**.
 
 ### 3. Choose tables and save
 
-By default, Convex exports every table, including tables that belong to
-[components](/components/overview.mdx) like aggregates and workpools. Uncheck
-**Include component tables** to export only your app's own tables, or open
-**Choose specific tables** to pick individual tables. You can also choose
-whether tables you add later are exported automatically.
+Under **Tables to export**, pick one:
+
+- **All tables** exports every table, including tables you add later. That
+  includes the tables of [components](/components/overview.mdx) like aggregates
+  and workpools.
+- **App tables only** exports your app's own tables, including tables you add
+  later.
+- **Choose tables** exports the tables you pick. Your app and each component
+  have an **Include new tables** checkbox. It decides whether Convex exports
+  tables you add there later. **Include new components** does the same for
+  components you install later.
 
 <Screenshot
   story="docs/pages/project/deployment/settings/Integrations#Configure S3 Export Sync Settings"

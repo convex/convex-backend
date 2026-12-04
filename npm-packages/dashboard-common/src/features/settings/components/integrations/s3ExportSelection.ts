@@ -1,34 +1,72 @@
 import { z } from "zod";
 import { SyncSelection } from "system-udfs/convex/_system/frontend/common";
 
-export function componentTablesIncluded(
-  selection: SyncSelection,
-): boolean | "indeterminate" {
-  const included = selection._other !== "excluded";
-  const overrides = Object.entries(selection).filter(
-    ([component]) => component !== "" && component !== "_other",
+export type TableChoice = "all" | "app" | "custom";
+
+type ComponentSelection = SyncSelection[string];
+
+const APP = "";
+
+function excludesNoTable(value: ComponentSelection) {
+  return (
+    typeof value === "object" &&
+    Object.values(value).every((table) => table !== "excluded")
   );
-  const matchesDefault = overrides.every(([, value]) =>
-    included
-      ? typeof value === "object" &&
-        value._other === "included" &&
-        Object.keys(value).length === 1
-      : value === "excluded",
-  );
-  return matchesDefault ? included : "indeterminate";
 }
 
-export function selectionWithComponents(
-  selection: SyncSelection,
-  included: boolean,
-): SyncSelection {
+function followsDefault(selection: SyncSelection, value: ComponentSelection) {
+  return selection._other === "excluded"
+    ? value === "excluded" ||
+        (typeof value === "object" &&
+          Object.values(value).every((table) => table === "excluded"))
+    : excludesNoTable(value);
+}
+
+export function tableChoice(selection: SyncSelection): TableChoice {
+  const app = selection[APP];
+  const allAppTables =
+    app === undefined ? selection._other !== "excluded" : excludesNoTable(app);
+  const followsChoice = Object.entries(selection).every(
+    ([component, value]) =>
+      component === APP ||
+      component === "_other" ||
+      followsDefault(selection, value),
+  );
+  if (!allAppTables || !followsChoice) return "custom";
+  return selection._other === "excluded" ? "app" : "all";
+}
+
+function includingEveryTable(value: ComponentSelection | undefined) {
   return {
-    _other: included ? "included" : "excluded",
-    // The empty component path is the app's own tables. Preserve their filters.
-    "": selection[""] ?? {
-      _other: selection._other === "excluded" ? "excluded" : "included",
-    },
+    ...Object.fromEntries(
+      Object.entries(typeof value === "object" ? value : {}).filter(
+        ([, table]) => typeof table === "object",
+      ),
+    ),
+    _other: "included" as const,
   };
+}
+
+export function selectionForChoice(
+  selection: SyncSelection,
+  choice: Exclude<TableChoice, "custom">,
+): SyncSelection {
+  const next: SyncSelection = {
+    _other: choice === "all" ? "included" : "excluded",
+    [APP]: includingEveryTable(selection[APP]),
+  };
+  if (choice === "all") {
+    for (const [component, value] of Object.entries(selection)) {
+      if (
+        component !== APP &&
+        typeof value === "object" &&
+        Object.values(value).some((table) => typeof table === "object")
+      ) {
+        next[component] = includingEveryTable(value);
+      }
+    }
+  }
+  return next;
 }
 
 export type TableNames = Record<string, string[]>;
@@ -78,33 +116,74 @@ export function selectTables(
   return next;
 }
 
-export function includeNewTables(
+export function newTablesIncluded(
+  selection: SyncSelection,
+  component: string,
+): boolean {
+  const value = selection[component];
+  return typeof value === "object"
+    ? value._other !== "excluded"
+    : (value ?? selection._other) !== "excluded";
+}
+
+function withCurrentTablesPinned(
+  selection: SyncSelection,
+  component: string,
+  tables: string[],
+): Exclude<ComponentSelection, string> {
+  const previous = selection[component];
+  const pinned: Exclude<ComponentSelection, string> = {
+    ...(typeof previous === "object" ? previous : {}),
+    _other: newTablesIncluded(selection, component) ? "included" : "excluded",
+  };
+  for (const table of tables) {
+    if (typeof previous !== "object" || !Object.hasOwn(previous, table)) {
+      pinned[table] = tableIncluded(selection, component, table)
+        ? { _other: "included" }
+        : "excluded";
+    }
+  }
+  return pinned;
+}
+
+export function setNewTablesIncluded(
+  selection: SyncSelection,
+  component: string,
+  tables: string[],
+  included: boolean,
+): SyncSelection {
+  return {
+    ...selection,
+    [component]: {
+      ...withCurrentTablesPinned(selection, component, tables),
+      _other: included ? "included" : "excluded",
+    },
+  };
+}
+
+function withCurrentComponentsPinned(
+  selection: SyncSelection,
+  tables: TableNames,
+): SyncSelection {
+  const pinned: SyncSelection = { ...selection };
+  for (const component of Object.keys(tables)) {
+    if (!Object.hasOwn(selection, component)) {
+      pinned[component] =
+        selection._other === "excluded" ? "excluded" : { _other: "included" };
+    }
+  }
+  return pinned;
+}
+
+export function setLaterComponentsIncluded(
   selection: SyncSelection,
   tables: TableNames,
   included: boolean,
 ): SyncSelection {
-  const next: SyncSelection = {
-    ...selection,
+  return {
+    ...withCurrentComponentsPinned(selection, tables),
     _other: included ? "included" : "excluded",
   };
-  for (const component of new Set([
-    ...Object.keys(tables),
-    ...Object.keys(selection).filter((key) => key !== "_other"),
-  ])) {
-    const previous = selection[component];
-    next[component] = {
-      ...(typeof previous === "object" ? previous : {}),
-      _other: included ? "included" : "excluded",
-    };
-    for (const table of tables[component] ?? []) {
-      if (typeof previous !== "object" || !Object.hasOwn(previous, table)) {
-        next[component][table] = tableIncluded(selection, component, table)
-          ? { _other: "included" }
-          : "excluded";
-      }
-    }
-  }
-  return next;
 }
 
 export type TableSize = { documents: number; bytes: number };

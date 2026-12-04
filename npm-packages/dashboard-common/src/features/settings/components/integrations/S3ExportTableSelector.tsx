@@ -19,10 +19,12 @@ import { deploymentFetch } from "@common/lib/fetching";
 import { formatBytes, formatNumberCompact } from "@common/lib/format";
 import {
   ExportTables,
-  includeNewTables,
+  newTablesIncluded,
   parseExportTables,
   selectedTableSize,
   selectTables,
+  setLaterComponentsIncluded,
+  setNewTablesIncluded,
   TableSize,
   tableIncluded,
   tableNames,
@@ -116,20 +118,7 @@ export function TableChoices({
     0,
   );
   const selectedSize = selectedTableSize(selection, tables);
-  const defaults = [
-    selection._other !== "excluded",
-    ...entries.map(([component]) => {
-      const value = selection[component];
-      return typeof value === "object"
-        ? value._other !== "excluded"
-        : value !== "excluded" && selection._other !== "excluded";
-    }),
-  ];
-  const newTables = defaults.every(Boolean)
-    ? true
-    : defaults.some(Boolean)
-      ? "indeterminate"
-      : false;
+  const allNames = tableNames(tables);
   return (
     <div className="flex flex-col gap-3">
       <TextInput
@@ -180,21 +169,41 @@ export function TableChoices({
               defaultOpen={!!search || component === ""}
               className="border-b last:border-b-0"
             >
-              <DisclosureButton className="flex w-full items-center gap-2 bg-background-tertiary px-3 py-2 text-left text-sm">
-                {({ open }) => (
-                  <>
-                    {open ? (
-                      <ChevronDownIcon className="shrink-0" />
-                    ) : (
-                      <ChevronRightIcon className="shrink-0" />
-                    )}
-                    {component || "App"}{" "}
-                    <span className="text-content-secondary">
-                      ({count}/{names.length})
-                    </span>
-                  </>
-                )}
-              </DisclosureButton>
+              <div className="flex items-center gap-2 bg-background-tertiary pr-3">
+                <DisclosureButton className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-3 text-left text-sm">
+                  {({ open }) => (
+                    <>
+                      {open ? (
+                        <ChevronDownIcon className="shrink-0" />
+                      ) : (
+                        <ChevronRightIcon className="shrink-0" />
+                      )}
+                      <span className="truncate">{component || "App"}</span>
+                      <span className="text-content-secondary">
+                        ({count}/{names.length})
+                      </span>
+                    </>
+                  )}
+                </DisclosureButton>
+                <label className="flex shrink-0 items-center gap-1.5 text-xs text-content-secondary">
+                  <Checkbox
+                    aria-label={`Include new tables in ${component || "App"}`}
+                    checked={newTablesIncluded(selection, component)}
+                    disabled={disabled}
+                    onChange={() =>
+                      onChange(
+                        setNewTablesIncluded(
+                          selection,
+                          component,
+                          allNames[component] ?? [],
+                          !newTablesIncluded(selection, component),
+                        ),
+                      )
+                    }
+                  />
+                  Include new tables
+                </label>
+              </div>
               <DisclosurePanel className="flex flex-col gap-2 p-3">
                 <label className="flex items-center gap-2 text-xs font-medium">
                   <Checkbox
@@ -257,24 +266,23 @@ export function TableChoices({
       </div>
       <label className="flex items-center gap-2 text-sm">
         <Checkbox
-          aria-label="Automatically include new tables"
-          checked={newTables}
+          aria-label="Include new components"
+          checked={selection._other !== "excluded"}
           disabled={disabled}
           onChange={() =>
             onChange(
-              includeNewTables(
+              setLaterComponentsIncluded(
                 selection,
-                tableNames(tables),
-                newTables !== true,
+                allNames,
+                selection._other === "excluded",
               ),
             )
           }
         />
-        Automatically include new tables
+        Include new components
       </label>
-      <p className="text-xs text-content-secondary">
-        Applies to new tables across your app and components. Existing table
-        choices stay the same.
+      <p className="-mt-2 pl-6 text-xs text-content-secondary">
+        Applies only to components you install later.
       </p>
     </div>
   );

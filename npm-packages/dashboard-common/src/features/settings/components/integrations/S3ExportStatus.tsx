@@ -1,4 +1,4 @@
-import { componentTablesIncluded } from "./s3ExportSelection";
+import { tableChoice } from "./s3ExportSelection";
 import { useContext, useState } from "react";
 import { ChevronRightIcon, ExternalLinkIcon } from "@radix-ui/react-icons";
 import { Button } from "@ui/Button";
@@ -95,7 +95,7 @@ function S3ExportDetails({ existing }: { existing: S3Export }) {
   )}/data-lake/`;
   const database = glueDatabaseName(deploymentName);
   const status = syncStatus(existing);
-  const components = componentTablesIncluded(existing.config.selection);
+  const tables = tableChoice(existing.config.selection);
   return (
     <div className="flex flex-col gap-4 py-3 text-xs">
       {status ? (
@@ -127,13 +127,15 @@ function S3ExportDetails({ existing }: { existing: S3Export }) {
         <HealthIndicator status={existing.status} />
       )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-        <dt className="text-content-secondary">Component tables</dt>
+        <dt className="text-content-secondary">Tables</dt>
         <dd>
-          {components === "indeterminate"
-            ? "Custom selection"
-            : components
-              ? "Included"
-              : "Excluded"}
+          {
+            {
+              all: "All tables",
+              app: "App tables only",
+              custom: "Chosen tables",
+            }[tables]
+          }
         </dd>
         <dt className="text-content-secondary">S3 location</dt>
         <dd className="min-w-0 break-all">

@@ -305,7 +305,7 @@ export const ConfigureS3ExportSyncSettings: Story = {
     await userEvent.click(
       dialog.getByRole("button", { name: "Next: sync settings" }),
     );
-    await dialog.findByText("Include component tables");
+    await dialog.findByText("Tables to export");
   },
 };
 
