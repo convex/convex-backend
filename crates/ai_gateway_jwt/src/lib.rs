@@ -42,10 +42,11 @@ mod jwt;
 
 pub use crate::jwt::{
     unverified_expiration,
+    Es256JwtSigner,
     Jwt,
     JwtError,
-    JwtSigner,
     JwtVerifier,
+    Rs256JwtSigner,
     MAX_JWT_SIZE,
 };
 
@@ -302,11 +303,11 @@ fn has_team_and_project_pair(claims: &AiGatewayJwtClaims) -> bool {
 
 /// Signs the gateway's contract with a Convex-held key.
 #[derive(Clone, PartialEq)]
-pub struct AiGatewayJwtSigner(pub(crate) JwtSigner);
+pub struct AiGatewayJwtSigner(pub(crate) Rs256JwtSigner);
 
 impl AiGatewayJwtSigner {
     pub fn new(private_jwk: JWK<Empty>) -> anyhow::Result<Self> {
-        Ok(Self(JwtSigner::new(private_jwk)?))
+        Ok(Self(Rs256JwtSigner::new(private_jwk)?))
     }
 
     /// Signs a token for a deployment already authenticated by Conductor.
@@ -369,11 +370,11 @@ impl AiGatewayJwtSigner {
 }
 
 #[derive(Clone, PartialEq)]
-pub struct LocalAiGatewayJwtSigner(pub(crate) JwtSigner);
+pub struct LocalAiGatewayJwtSigner(pub(crate) Rs256JwtSigner);
 
 impl LocalAiGatewayJwtSigner {
     pub fn new(private_jwk: JWK<Empty>) -> anyhow::Result<Self> {
-        Ok(Self(JwtSigner::new(private_jwk)?))
+        Ok(Self(Rs256JwtSigner::new(private_jwk)?))
     }
 
     /// Signs identity and attribution after Big Brain has authenticated the

@@ -1,4 +1,5 @@
-//! RS256 signing and verification. Callers supply claim-validation policy.
+//! RS256 and ES256 signing, and RS256 verification. Callers supply
+//! claim-validation policy.
 
 use std::{
     collections::HashSet,
@@ -11,6 +12,14 @@ use anyhow::{
     ensure,
     Context,
 };
+use aws_lc_rs::{
+    rand::SystemRandom,
+    signature::{
+        EcdsaKeyPair,
+        KeyPair,
+        ECDSA_P256_SHA256_FIXED_SIGNING,
+    },
+};
 use biscuit::{
     jwa::{
         Algorithm,
@@ -18,7 +27,10 @@ use biscuit::{
     },
     jwk::{
         AlgorithmParameters,
+        EllipticCurve,
+        EllipticCurveKeyParameters,
         JWKSet,
+        KeyOperations,
         PublicKeyUse,
         JWK,
     },
@@ -106,14 +118,14 @@ pub fn unverified_expiration(token: &str) -> Result<SystemTime, JwtError> {
     Ok(expiration.into())
 }
 
-/// Owns private key material, which must be kept out of logs.
+/// Signs RS256. Owns private key material, which must be kept out of logs.
 #[derive(Clone)]
-pub struct JwtSigner {
+pub struct Rs256JwtSigner {
     key_id: String,
     signing_key: Arc<SigningKey<Sha256>>,
 }
 
-impl PartialEq for JwtSigner {
+impl PartialEq for Rs256JwtSigner {
     fn eq(&self, other: &Self) -> bool {
         // Matching modulus and exponent identify the same RSA key, so the public
         // half detects a rotated key. `SigningKey` has no comparison of its own.
@@ -125,13 +137,13 @@ impl PartialEq for JwtSigner {
     }
 }
 
-impl JwtSigner {
+impl Rs256JwtSigner {
     /// Loads one RSA signing key from a private JWK.
     ///
-    /// The JWK must declare `alg=RS256`, a signature purpose, a bounded `kid`,
-    /// and at least a 2048-bit modulus.
+    /// The JWK must declare `alg=RS256`, a purpose that permits signing, a
+    /// bounded `kid`, and at least a 2048-bit modulus.
     pub fn new(private_jwk: JWK<Empty>) -> anyhow::Result<Self> {
-        let key_id = rs256_signature_key_id(&private_jwk)
+        let key_id = signature_key_id(&private_jwk, SignatureAlgorithm::RS256, KeyOperations::Sign)
             .context("invalid JWT signing key")?
             .to_owned();
         let AlgorithmParameters::RSA(parameters) = private_jwk.algorithm else {
@@ -169,24 +181,106 @@ impl JwtSigner {
         &self,
         claims: &ClaimsSet<C>,
     ) -> Result<Jwt, JwtError> {
-        let header = Header::from_registered_header(RegisteredHeader {
-            algorithm: SignatureAlgorithm::RS256,
-            key_id: Some(self.key_id.clone()),
-            ..Default::default()
-        });
-        let mut compact = Compact::with_capacity(3);
-        compact.push(&header).map_err(|_| JwtError::SigningFailed)?;
-        compact.push(claims).map_err(|_| JwtError::SigningFailed)?;
-        let signing_input = compact.encode();
-        let signature = self
-            .signing_key
-            .try_sign(signing_input.as_bytes())
-            .map_err(|_| JwtError::SigningFailed)?;
-        compact
-            .push(&signature.to_vec())
-            .map_err(|_| JwtError::SigningFailed)?;
-        Ok(Jwt(compact.encode()))
+        sign_compact(&self.key_id, SignatureAlgorithm::RS256, claims, |input| {
+            Ok(self
+                .signing_key
+                .try_sign(input)
+                .map_err(|_| JwtError::SigningFailed)?
+                .to_vec())
+        })
     }
+}
+
+/// Signs ES256. Owns private key material, which must be kept out of logs.
+#[derive(Clone)]
+pub struct Es256JwtSigner {
+    key_id: String,
+    key_pair: Arc<EcdsaKeyPair>,
+}
+
+impl PartialEq for Es256JwtSigner {
+    fn eq(&self, other: &Self) -> bool {
+        // `EcdsaKeyPair` has no comparison of its own; matching public keys
+        // identify the same key.
+        self.key_id == other.key_id
+            && self.key_pair.public_key().as_ref() == other.key_pair.public_key().as_ref()
+    }
+}
+
+impl Es256JwtSigner {
+    /// Loads one P-256 signing key from a private JWK.
+    ///
+    /// The JWK must declare `alg=ES256`, a purpose that permits signing, and a
+    /// bounded `kid`.
+    pub fn new(private_jwk: JWK<Empty>) -> anyhow::Result<Self> {
+        let key_id = signature_key_id(&private_jwk, SignatureAlgorithm::ES256, KeyOperations::Sign)
+            .context("invalid JWT signing key")?
+            .to_owned();
+        let AlgorithmParameters::EllipticCurve(EllipticCurveKeyParameters {
+            curve: EllipticCurve::P256,
+            x,
+            y,
+            d: Some(d),
+            ..
+        }) = private_jwk.algorithm
+        else {
+            bail!("invalid JWT signing key");
+        };
+        // Uncompressed SEC1 point: 0x04 || x || y. Loading it alongside `d` checks
+        // that the JWK's public and private halves belong to the same key.
+        let public_key = [&[0x04], x.as_slice(), y.as_slice()].concat();
+        let key_pair = EcdsaKeyPair::from_private_key_and_public_key(
+            &ECDSA_P256_SHA256_FIXED_SIGNING,
+            &d,
+            &public_key,
+        )
+        .map_err(|_| anyhow::anyhow!("invalid JWT signing key"))?;
+        Ok(Self {
+            key_id,
+            key_pair: Arc::new(key_pair),
+        })
+    }
+
+    /// Signs a claim set the caller has already assembled.
+    ///
+    /// `DeserializeOwned` is required because Biscuit's compact representation
+    /// is bidirectional, even though signing only writes.
+    pub fn sign<C: Serialize + DeserializeOwned>(
+        &self,
+        claims: &ClaimsSet<C>,
+    ) -> Result<Jwt, JwtError> {
+        sign_compact(&self.key_id, SignatureAlgorithm::ES256, claims, |input| {
+            // `FIXED` signatures are the 64-byte `r || s` encoding JWS requires
+            // (RFC 7518 §3.4), not ASN.1 DER.
+            Ok(self
+                .key_pair
+                .sign(&SystemRandom::new(), input)
+                .map_err(|_| JwtError::SigningFailed)?
+                .as_ref()
+                .to_vec())
+        })
+    }
+}
+
+fn sign_compact<C: Serialize + DeserializeOwned>(
+    key_id: &str,
+    algorithm: SignatureAlgorithm,
+    claims: &ClaimsSet<C>,
+    sign: impl FnOnce(&[u8]) -> Result<Vec<u8>, JwtError>,
+) -> Result<Jwt, JwtError> {
+    let header = Header::from_registered_header(RegisteredHeader {
+        algorithm,
+        key_id: Some(key_id.to_owned()),
+        ..Default::default()
+    });
+    let mut compact = Compact::with_capacity(3);
+    compact.push(&header).map_err(|_| JwtError::SigningFailed)?;
+    compact.push(claims).map_err(|_| JwtError::SigningFailed)?;
+    let signature = sign(compact.encode().as_bytes())?;
+    compact
+        .push(&signature)
+        .map_err(|_| JwtError::SigningFailed)?;
+    Ok(Jwt(compact.encode()))
 }
 
 /// Verifies untrusted tokens using public keys only.
@@ -251,12 +345,25 @@ impl JwtVerifier {
     }
 }
 
-fn rs256_signature_key_id(jwk: &JWK<Empty>) -> Option<&str> {
-    let has_required_purpose = jwk.common.public_key_use == Some(PublicKeyUse::Signature)
-        && jwk.common.key_operations.is_none();
-    if jwk.common.algorithm != Some(Algorithm::Signature(SignatureAlgorithm::RS256))
-        || !has_required_purpose
-    {
+fn signature_key_id(
+    jwk: &JWK<Empty>,
+    algorithm: SignatureAlgorithm,
+    operation: KeyOperations,
+) -> Option<&str> {
+    // RFC 7517 §4.2-4.3 lets a JWK state its purpose with `use`, `key_ops`, or
+    // both; each that's present must permit `operation`.
+    let permits_operation = match (&jwk.common.public_key_use, &jwk.common.key_operations) {
+        (None, None) => false,
+        (key_use, key_ops) => {
+            key_use
+                .as_ref()
+                .is_none_or(|key_use| *key_use == PublicKeyUse::Signature)
+                && key_ops
+                    .as_ref()
+                    .is_none_or(|key_ops| key_ops.contains(&operation))
+        },
+    };
+    if jwk.common.algorithm != Some(Algorithm::Signature(algorithm)) || !permits_operation {
         return None;
     }
     jwk.common
@@ -266,7 +373,8 @@ fn rs256_signature_key_id(jwk: &JWK<Empty>) -> Option<&str> {
 }
 
 fn validate_public_verification_key(key: &JWK<Empty>) -> anyhow::Result<&str> {
-    let key_id = rs256_signature_key_id(key).context("invalid JWT verification key")?;
+    let key_id = signature_key_id(key, SignatureAlgorithm::RS256, KeyOperations::Verify)
+        .context("invalid JWT verification key")?;
     let AlgorithmParameters::RSA(parameters) = &key.algorithm else {
         bail!("invalid JWT verification key");
     };

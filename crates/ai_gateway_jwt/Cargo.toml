@@ -9,6 +9,7 @@ doctest = false
 
 [dependencies]
 anyhow = { workspace = true }
+aws-lc-rs = { workspace = true }
 biscuit = { workspace = true }
 chrono = { workspace = true }
 common = { workspace = true }
