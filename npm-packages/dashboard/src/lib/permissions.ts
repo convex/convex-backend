@@ -329,6 +329,7 @@ const ACTION_RESOURCE_KIND: Record<RoleStatementAction, ResourceKind> = {
   "project:receive": "project",
   "project:update": "project",
   "project:delete": "project",
+  "project:recover": "project",
   "project:view": "project",
   "project:updateMemberRole": "project",
   // Default (project-scoped) Environment Variables
@@ -348,6 +349,7 @@ const ACTION_RESOURCE_KIND: Record<RoleStatementAction, ResourceKind> = {
   "deployment:updateIsDefault": "deployment",
   "deployment:updateType": "deployment",
   "deployment:delete": "deployment",
+  "deployment:recover": "deployment",
   "deployment:view": "deployment",
   "deployment:integrations:view": "deployment",
   "deployment:integrations:write": "deployment",

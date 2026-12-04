@@ -192,6 +192,7 @@ pub enum RolePolicyAction {
     },
     UpdateProject(ProjectId),
     DeleteProject(ProjectId),
+    RecoverProject(ProjectId),
     ViewProjects(ProjectId),
     UpdateMemberProjectRole(ProjectId),
     CreateProjectEnvironmentVariable(ProjectId),
@@ -221,6 +222,7 @@ pub enum RolePolicyAction {
     UpdateDeploymentIsDefault(DeploymentId),
     UpdateDeploymentType(DeploymentId),
     DeleteDeployment(DeploymentId),
+    RecoverDeployment(DeploymentId),
     ViewDeployments(DeploymentId),
     WriteDeploymentEnvironmentVariables(DeploymentId),
     UseAiGateway {
@@ -487,6 +489,7 @@ impl RolePolicyAction {
             P::TransferProject(id)
             | P::UpdateProject(id)
             | P::DeleteProject(id)
+            | P::RecoverProject(id)
             | P::ViewProjects(id)
             | P::UpdateMemberProjectRole(id) => Path::Project(*id),
             // Project default environment variables.
@@ -504,6 +507,7 @@ impl RolePolicyAction {
             | P::UpdateDeploymentIsDefault(id)
             | P::UpdateDeploymentType(id)
             | P::DeleteDeployment(id)
+            | P::RecoverDeployment(id)
             | P::ViewDeployments(id)
             | P::WriteDeploymentEnvironmentVariables(id)
             | P::ViewDeploymentIntegrations(id)
@@ -630,6 +634,7 @@ impl RolePolicyAction {
             P::ReceiveProject { .. } => S::ReceiveProject,
             P::UpdateProject(_) => S::UpdateProject,
             P::DeleteProject(_) => S::DeleteProject,
+            P::RecoverProject(_) => S::RecoverProject,
             P::ViewProjects(_) => S::ViewProjects,
             P::UpdateMemberProjectRole(_) => S::UpdateMemberProjectRole,
             P::CreateProjectEnvironmentVariable(_) => S::CreateProjectEnvironmentVariable,
@@ -649,6 +654,7 @@ impl RolePolicyAction {
             P::UpdateDeploymentIsDefault(_) => S::UpdateDeploymentIsDefault,
             P::UpdateDeploymentType(_) => S::UpdateDeploymentType,
             P::DeleteDeployment(_) => S::DeleteDeployment,
+            P::RecoverDeployment(_) => S::RecoverDeployment,
             P::ViewDeployments(_) => S::ViewDeployments,
             P::WriteDeploymentEnvironmentVariables(_) => S::WriteEnvironmentVariables,
             P::ViewDeploymentIntegrations(_) => S::ViewDeploymentIntegrations,
@@ -748,6 +754,9 @@ pub enum RoleStatementAction {
     #[serde(rename = "project:delete")]
     #[strum(serialize = "project:delete")]
     DeleteProject,
+    #[serde(rename = "project:recover")]
+    #[strum(serialize = "project:recover")]
+    RecoverProject,
     #[serde(rename = "project:view")]
     #[strum(serialize = "project:view")]
     ViewProjects,
@@ -799,6 +808,9 @@ pub enum RoleStatementAction {
     #[serde(rename = "deployment:delete")]
     #[strum(serialize = "deployment:delete")]
     DeleteDeployment,
+    #[serde(rename = "deployment:recover")]
+    #[strum(serialize = "deployment:recover")]
+    RecoverDeployment,
     #[serde(rename = "deployment:view")]
     #[strum(serialize = "deployment:view")]
     ViewDeployments,
@@ -1124,6 +1136,7 @@ impl RoleStatementAction {
             | A::ReceiveProject
             | A::UpdateProject
             | A::DeleteProject
+            | A::RecoverProject
             | A::ViewProjects
             | A::UpdateMemberProjectRole => ResourceKind::Project,
             // Default (project-scoped) Environment Variables
@@ -1143,6 +1156,7 @@ impl RoleStatementAction {
             | A::UpdateDeploymentIsDefault
             | A::UpdateDeploymentType
             | A::DeleteDeployment
+            | A::RecoverDeployment
             | A::ViewDeployments
             | A::ViewDeploymentIntegrations
             | A::WriteDeploymentIntegrations
