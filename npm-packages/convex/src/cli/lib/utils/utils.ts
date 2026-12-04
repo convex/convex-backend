@@ -153,9 +153,9 @@ export function permissionDeniedErrorMessage(
 
 export function parsePositiveInteger(value: string) {
   const parsedValue = parseInteger(value);
-  if (parsedValue <= 0) {
+  if (!Number.isSafeInteger(parsedValue) || parsedValue <= 0) {
     // eslint-disable-next-line no-restricted-syntax
-    throw new InvalidArgumentError("Not a positive number.");
+    throw new InvalidArgumentError("Not a positive integer.");
   }
   return parsedValue;
 }
