@@ -1,6 +1,5 @@
 import { useState } from "react";
 import Head from "next/head";
-import { useRouter } from "next/router";
 import { ConvexLogo } from "@common/elements/ConvexLogo";
 import { copyTextToClipboard } from "@common/lib/utils";
 import { Button } from "@ui/Button";
@@ -15,10 +14,18 @@ import { useProfile } from "api/profile";
 import { useTeams } from "api/teams";
 import { useCreateTeamModalOpen } from "hooks/useCreateTeamModal";
 
+export const CLAIM_TOKEN_COOKIE = "agent_claim_token";
+
+function readClaimToken() {
+  const value = document.cookie
+    .split("; ")
+    .find((c) => c.startsWith(`${CLAIM_TOKEN_COOKIE}=`))
+    ?.slice(CLAIM_TOKEN_COOKIE.length + 1);
+  return value ? decodeURIComponent(value) : "";
+}
+
 export function ClaimAgent() {
-  const router = useRouter();
-  const token =
-    typeof router.query.token === "string" ? router.query.token : "";
+  const [token] = useState(readClaimToken);
 
   const { selectedTeamSlug, teams } = useTeams();
   const [, setCreateTeamOpen] = useCreateTeamModalOpen();
@@ -47,6 +54,7 @@ export function ClaimAgent() {
         name: trimmedName,
       });
       setUserCode(response.userCode);
+      document.cookie = `${CLAIM_TOKEN_COOKIE}=; Path=/agents/claim; Max-Age=0`;
     } catch (e) {
       setSubmitError(
         (e as { message?: string }).message ?? "Failed to connect the agent.",
@@ -57,34 +65,7 @@ export function ClaimAgent() {
   };
 
   let content;
-  if (!token) {
-    content = (
-      <>
-        <h3>Connect an AI agent</h3>
-        <Callout variant="error">
-          This link is missing its claim token. Ask your agent to start
-          connecting to Convex again, and open the new link it gives you.
-        </Callout>
-      </>
-    );
-  } else if (!teams) {
-    content = <Loading className="h-48" fullHeight={false} />;
-  } else if (teams.length === 0) {
-    content = (
-      <>
-        <h3>Connect an AI agent</h3>
-        <p className="text-sm">
-          You need a team before you can authorize an agent.
-        </p>
-        <Button
-          onClick={() => setCreateTeamOpen(true)}
-          className="w-full justify-center"
-        >
-          Create a team
-        </Button>
-      </>
-    );
-  } else if (userCode !== null) {
+  if (userCode !== null) {
     content = (
       <>
         <h3>Almost done</h3>
@@ -132,6 +113,33 @@ export function ClaimAgent() {
             .
           </p>
         )}
+      </>
+    );
+  } else if (!token) {
+    content = (
+      <>
+        <h3>Connect an AI agent</h3>
+        <Callout variant="error">
+          This link is missing its claim token. Ask your agent to start
+          connecting to Convex again, and open the new link it gives you.
+        </Callout>
+      </>
+    );
+  } else if (!teams) {
+    content = <Loading className="h-48" fullHeight={false} />;
+  } else if (teams.length === 0) {
+    content = (
+      <>
+        <h3>Connect an AI agent</h3>
+        <p className="text-sm">
+          You need a team before you can authorize an agent.
+        </p>
+        <Button
+          onClick={() => setCreateTeamOpen(true)}
+          className="w-full justify-center"
+        >
+          Create a team
+        </Button>
       </>
     );
   } else {
