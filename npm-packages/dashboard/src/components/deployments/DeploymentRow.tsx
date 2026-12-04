@@ -73,10 +73,10 @@ export function DeploymentRow({
         {showProject && (
           <div className="w-56 shrink-0">
             <div className="truncate text-sm font-semibold text-content-primary">
-              {projectName}
+              <HighlightMatch text={projectName} query={searchQuery} />
             </div>
             <div className="truncate text-xs text-content-secondary">
-              {projectSlug}
+              <HighlightMatch text={projectSlug} query={searchQuery} />
             </div>
           </div>
         )}
