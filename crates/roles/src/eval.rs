@@ -1,6 +1,8 @@
+use big_brain_private_api_types::ProjectSlug;
 use common::types::{
     DeploymentType,
     MemberId,
+    ProjectId,
 };
 use errors::ErrorMetadata;
 use keybroker::{
@@ -263,6 +265,65 @@ pub(crate) fn evaluate_statements<'a>(
     } else {
         AccessDecision::Denied
     }
+}
+
+/// A project matches if it matches any id, slug, or tag.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ProjectAllowList {
+    pub ids: Vec<ProjectId>,
+    pub slugs: Vec<ProjectSlug>,
+    pub tags: Vec<String>,
+}
+
+/// A superset of the projects that allow statements grant `action` on,
+/// directly or through their deployments, for prefiltering candidates before a
+/// full permission check. It isn't an exact answer to what the statements
+/// allow: deny statements are ignored, so the result may include denied
+/// projects. `None` means the statements can't narrow by project: one allows
+/// `project:*`, or `action` targets neither projects nor deployments.
+pub fn project_allow_list<'a>(
+    statements: impl IntoIterator<Item = &'a RoleStatement>,
+    action: RoleStatementAction,
+) -> Option<ProjectAllowList> {
+    let segment_count = match action.resource_kind() {
+        ResourceKind::Project => 1,
+        ResourceKind::Deployment => 2,
+        ResourceKind::Team
+        | ResourceKind::Component
+        | ResourceKind::Member
+        | ResourceKind::Token
+        | ResourceKind::CustomRole
+        | ResourceKind::Billing
+        | ResourceKind::OauthApplication
+        | ResourceKind::Sso
+        | ResourceKind::DirectorySync
+        | ResourceKind::Integration
+        | ResourceKind::DefaultEnvironmentVariable => return None,
+    };
+    let mut allow_list = ProjectAllowList::default();
+    for statement in statements {
+        if statement.effect != RoleStatementEffect::Allow || !statement.covers_action(action) {
+            continue;
+        }
+        let segments = statement.resource.segments.as_slice();
+        let Some(ResourceSegment::Project(selectors)) = segments.first() else {
+            continue;
+        };
+        let grants_on_component =
+            action.is_component_scopable() && segments.len() == segment_count + 1;
+        if segments.len() != segment_count && !grants_on_component {
+            continue;
+        }
+        for selector in selectors {
+            match selector {
+                ProjectSelector::Any => return None,
+                ProjectSelector::Id(id) => allow_list.ids.push(*id),
+                ProjectSelector::Slug(slug) => allow_list.slugs.push(slug.clone()),
+                ProjectSelector::Tag(tag) => allow_list.tags.push(tag.clone()),
+            }
+        }
+    }
+    Some(allow_list)
 }
 
 /// Every [`DeploymentOp`] except `Unknown`, in the same order as the variant
