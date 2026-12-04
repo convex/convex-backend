@@ -28,7 +28,10 @@ const siteLocationOptions: Option<DatadogSiteLocation>[] = [
   { value: "US5", label: "US5" },
   { value: "EU", label: "EU1" },
   { value: "US1_FED", label: "US1-FED" },
+  { value: "US2_FED", label: "US2-FED" },
   { value: "AP1", label: "AP1" },
+  { value: "AP2", label: "AP2" },
+  { value: "UK1", label: "UK1" },
 ];
 
 const datadogValidationSchema = Yup.object().shape({
