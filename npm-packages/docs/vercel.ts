@@ -256,7 +256,7 @@ const config: VercelConfig = {
     // `overview.md`. A new page there must be added to the lookahead.
     {
       source:
-        "/understanding/:path((?!(?:overview|zen|workflow|best-practices)(?:\\.md)?(?:/|$)).+)",
+        "/understanding/:path((?!(?:overview|zen|workflow|best-practices)(?:/|\\.md$|$)).+)",
       destination: "/",
       statusCode: 301,
     },
