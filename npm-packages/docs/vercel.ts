@@ -252,10 +252,11 @@ const config: VercelConfig = {
       statusCode: 301,
     },
     // Vercel redirects before serving files, so this excludes the pages under
-    // `docs/understanding/`. A new page there must be added to the lookahead.
+    // `docs/understanding/` and their Markdown versions, like
+    // `overview.md`. A new page there must be added to the lookahead.
     {
       source:
-        "/understanding/:path((?!(?:overview|zen|workflow|best-practices)(?:/|$)).+)",
+        "/understanding/:path((?!(?:overview|zen|workflow|best-practices)(?:\\.md)?(?:/|$)).+)",
       destination: "/",
       statusCode: 301,
     },
