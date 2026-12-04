@@ -45,6 +45,8 @@ use model::{
     usage_limits::{
         types::{
             UsageLimitConfig,
+            UsageLimitMetric,
+            UsageLimitType,
             UsageLimitWindow,
         },
         UsageLimitsModel,
@@ -77,6 +79,12 @@ struct UsageReportingWatermark {
     highest_reported: u64,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+struct WatermarkKey {
+    id: DeveloperDocumentId,
+    metric: UsageLimitMetric,
+}
+
 /// Background worker that evaluates recorded usage against the configured
 /// limits: it sets the deployment's usage-limit stop state when a `Disable`
 /// limit is crossed or cleared, records a `UsageLimitExceeded` audit event
@@ -99,11 +107,7 @@ pub struct UsageLimitWorker<RT: Runtime> {
     /// too. Reporting only moves forward: we re-report on a later window, or on
     /// a higher crossed value within the same window. See
     /// [`Self::mark_reported`].
-    reported: HashMap<DeveloperDocumentId, UsageReportingWatermark>,
-    /// Whether `reported` has been rehydrated from the audit log this
-    /// process lifetime. Rehydration happens lazily, on the first evaluation
-    /// that finds an exceeded limit, and keeps the once-per-limit-per-window
-    /// deduplication durable across restarts.
+    reported: HashMap<WatermarkKey, UsageReportingWatermark>,
     primed: bool,
 }
 
@@ -181,9 +185,15 @@ impl<RT: Runtime> UsageLimitWorker<RT> {
     /// the highest value seen (usage only climbs, so the highest crossing
     /// subsumes the lower ones); an earlier window is stale and ignored. This
     /// upholds the invariant even if a caller ever marks out of order.
-    fn mark_reported(&mut self, id: DeveloperDocumentId, window_start: SystemTime, limit: u64) {
+    fn mark_reported(
+        &mut self,
+        id: DeveloperDocumentId,
+        metric: UsageLimitMetric,
+        window_start: SystemTime,
+        limit: u64,
+    ) {
         self.reported
-            .entry(id)
+            .entry(WatermarkKey { id, metric })
             .and_modify(|w| match window_start.cmp(&w.window_start) {
                 Ordering::Greater => {
                     w.window_start = window_start;
@@ -198,6 +208,25 @@ impl<RT: Runtime> UsageLimitWorker<RT> {
             });
     }
 
+    fn disable_limit_reported(&self, now: SystemTime) -> anyhow::Result<bool> {
+        for (id, config) in self.meter.configs() {
+            if !config.enabled || config.limit_type != UsageLimitType::Disable {
+                continue;
+            }
+            let key = WatermarkKey {
+                id: id.into(),
+                metric: config.metric,
+            };
+            let window_start = window_range(config.window, now)?.start;
+            if self.reported.get(&key).is_some_and(|w| {
+                w.window_start == window_start && w.highest_reported >= config.limit
+            }) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Drop reporting watermarks for limits absent from `configs`.
     /// A limit recreated later gets a fresh id, so its watermark starts clean.
     fn prune_reported(&mut self, configs: &[(ResolvedDocumentId, UsageLimitConfig)]) {
@@ -205,19 +234,25 @@ impl<RT: Runtime> UsageLimitWorker<RT> {
             .iter()
             .map(|(id, _)| DeveloperDocumentId::from(*id))
             .collect();
-        self.reported.retain(|id, _| live.contains(id));
+        self.reported.retain(|key, _| live.contains(&key.id));
     }
 
     async fn evaluate_once(&mut self) -> anyhow::Result<()> {
         let now = self.rt.system_time();
         let evaluation = self.meter.evaluate(now)?;
 
-        // Limits at or over threshold that haven't been reported in their
-        // current window yet. Prime the dedup map from the audit log on the
-        // first report this process lifetime so a restart doesn't re-emit.
-        let unreported = |reported: &HashMap<DeveloperDocumentId, UsageReportingWatermark>,
+        if !self.primed && self.meter.configs().iter().any(|(_, c)| c.enabled) {
+            self.prime_reported(now).await?;
+            self.primed = true;
+        }
+
+        let unreported = |reported: &HashMap<WatermarkKey, UsageReportingWatermark>,
                           e: &ExceededUsageLimit| {
-            match reported.get(&DeveloperDocumentId::from(e.id)) {
+            let key = WatermarkKey {
+                id: DeveloperDocumentId::from(e.id),
+                metric: e.config.metric,
+            };
+            match reported.get(&key) {
                 // Report only on a forward crossing: a later window, or the
                 // same window at a higher value. An earlier window is stale.
                 Some(w) => match e.window_start.cmp(&w.window_start) {
@@ -228,16 +263,17 @@ impl<RT: Runtime> UsageLimitWorker<RT> {
                 None => true,
             }
         };
-        let mut newly_exceeded: Vec<ExceededUsageLimit> = evaluation
+        let newly_exceeded: Vec<ExceededUsageLimit> = evaluation
             .exceeded
             .into_iter()
             .filter(|e| unreported(&self.reported, e))
             .collect();
-        if !newly_exceeded.is_empty() && !self.primed {
-            self.prime_reported(now).await?;
-            self.primed = true;
-            newly_exceeded.retain(|e| unreported(&self.reported, e));
-        }
+
+        let desired_stop_state = if self.disable_limit_reported(now)? {
+            UsageLimitStopState::Disabled
+        } else {
+            evaluation.desired_stop_state
+        };
 
         // Apply the desired stop state and record any audit events in one
         // transaction. `set_usage_limit_stop_state` returns the prior state
@@ -246,7 +282,7 @@ impl<RT: Runtime> UsageLimitWorker<RT> {
         // safe without extra in-memory tracking.
         let mut tx = self.database.begin(Identity::system()).await?;
         let previous = BackendStateModel::new(&mut tx)
-            .set_usage_limit_stop_state(evaluation.desired_stop_state)
+            .set_usage_limit_stop_state(desired_stop_state)
             .await?;
 
         let mut events: Vec<DeploymentAuditLogEvent> = newly_exceeded
@@ -260,7 +296,7 @@ impl<RT: Runtime> UsageLimitWorker<RT> {
         // alongside the per-limit exceeded events.
         if let Some(prev) = previous {
             let old_state = prev.usage_limit;
-            let new_state = evaluation.desired_stop_state;
+            let new_state = desired_stop_state;
             match new_state {
                 UsageLimitStopState::Disabled => {
                     tracing::warn!("Usage limit exceeded: deployment disabled")
@@ -293,6 +329,7 @@ impl<RT: Runtime> UsageLimitWorker<RT> {
         for exceeded in &newly_exceeded {
             self.mark_reported(
                 DeveloperDocumentId::from(exceeded.id),
+                exceeded.config.metric,
                 exceeded.window_start,
                 exceeded.config.limit,
             );
@@ -357,6 +394,7 @@ impl<RT: Runtime> UsageLimitWorker<RT> {
                     SystemTime::UNIX_EPOCH + Duration::from_millis(entry.create_time as u64);
                 self.mark_reported(
                     id,
+                    config.metric,
                     window_range(config.window, event_ts)?.start,
                     config.limit,
                 );

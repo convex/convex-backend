@@ -176,6 +176,10 @@ impl UsageMeter {
         self.inner.lock().configs = configs;
     }
 
+    pub fn configs(&self) -> Vec<(ResolvedDocumentId, UsageLimitConfig)> {
+        self.inner.lock().configs.clone()
+    }
+
     /// Record live usage deltas (raw units: calls, bytes, GB·s) that occurred
     /// at `ts` (the current time for live recording).
     ///
