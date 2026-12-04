@@ -118,6 +118,7 @@ export const Default: Story = {
         items: projects,
         pagination: { hasMore: false },
         isLoading: false,
+        isLoadingPage: false,
       });
       mocked(useProjectById).mockImplementation((projectId) => ({
         project: projects.find((p) => p.id === projectId),
@@ -270,6 +271,7 @@ export const FilteredByTag: Story = {
         ],
         pagination: { hasMore: false },
         isLoading: false,
+        isLoadingPage: false,
       });
       return storyFn();
     },
@@ -302,6 +304,7 @@ export const TagFilterWithoutTags: Story = {
         items: [{ ...projects[0], tags: [] }],
         pagination: { hasMore: false },
         isLoading: false,
+        isLoadingPage: false,
       });
       return storyFn();
     },

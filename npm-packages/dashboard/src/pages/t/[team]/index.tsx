@@ -4,6 +4,7 @@ import { TextInput } from "@ui/TextInput";
 import { Tooltip } from "@ui/Tooltip";
 import { useGlobalLocalStorage } from "@common/lib/useGlobalLocalStorage";
 import { ProjectCard } from "components/projects/ProjectCard";
+import { Loading } from "@ui/Loading";
 import { ProjectTagFilter } from "components/projects/ProjectTagFilter";
 import {
   ProjectDisplayMenu,
@@ -41,7 +42,6 @@ import { cn } from "@ui/cn";
 import { SegmentedControl } from "@ui/SegmentedControl";
 import { EmptySection } from "@common/elements/EmptySection";
 import { OpenInVercel } from "components/OpenInVercel";
-import { LoadingLogo } from "@ui/Loading";
 import { PaginationControls } from "elements/PaginationControls";
 import { useRouter } from "next/router";
 
@@ -324,7 +324,7 @@ function ProjectGrid({
   const projects = paginatedData?.items ?? [];
   const hasMore = paginatedData?.pagination.hasMore ?? false;
   const nextCursor = paginatedData?.pagination.nextCursor;
-  const isLoading = paginatedData === undefined;
+  const isLoading = paginatedData === undefined || paginatedData.isLoadingPage;
 
   useSnapBackOnEmptyPage(
     { canGoPrevious, onPreviousPage },
@@ -349,11 +349,6 @@ function ProjectGrid({
 
   return (
     <div className="flex flex-col items-center">
-      {projects.length === 0 && isLoading && (
-        <div className="my-24 flex flex-col items-center gap-2">
-          <LoadingLogo />
-        </div>
-      )}
       {projects.length === 0 && !isLoading && !hasMore && hasFilters && (
         <div className="my-24 flex animate-fadeInFromLoading flex-col items-center gap-2 text-content-secondary">
           There are no projects matching your filters.
@@ -386,7 +381,29 @@ function ProjectGrid({
           }
         />
       )}
-      {showAsList ? (
+      {isLoading ? (
+        showAsList ? (
+          <div className="w-full overflow-hidden rounded-xl bg-background-secondary ring-1 ring-border-transparent">
+            {Array.from({ length: pageSize }, (_, i) => (
+              <Loading
+                key={i}
+                fullHeight={false}
+                className={cn("h-14 rounded-none", i > 0 && "border-t")}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="grid w-full grow grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: pageSize }, (_, i) => (
+              <Loading
+                key={i}
+                fullHeight={false}
+                className="h-[111px] rounded-xl border bg-background-secondary"
+              />
+            ))}
+          </div>
+        )
+      ) : showAsList ? (
         projects.length > 0 && (
           <div className="w-full overflow-hidden rounded-xl bg-background-secondary ring-1 ring-border-transparent">
             {projects.slice(0, pageSize).map((p: ProjectDetails, i: number) => (
@@ -421,7 +438,7 @@ function ProjectGrid({
             showPageSize
             isCursorBasedPagination
             currentPage={currentPageNumber}
-            hasMore={hasMore}
+            hasMore={hasMore && !isLoading}
             pageSize={pageSize}
             onPageSizeChange={handlePageSizeChange}
             onPreviousPage={onPreviousPage}

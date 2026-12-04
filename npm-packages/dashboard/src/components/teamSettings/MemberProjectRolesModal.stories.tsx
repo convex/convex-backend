@@ -74,6 +74,7 @@ const meta = {
             nextCursor: hasMore ? String(end) : undefined,
           },
           isLoading: false,
+          isLoadingPage: false,
         } as ReturnType<typeof usePaginatedProjects>;
       },
     );
@@ -106,6 +107,7 @@ export const NoProjects: Story = {
       items: [],
       pagination: { hasMore: false },
       isLoading: false,
+      isLoadingPage: false,
     } as ReturnType<typeof usePaginatedProjects>);
   },
 };
