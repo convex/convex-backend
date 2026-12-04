@@ -272,9 +272,6 @@ impl<RT: Runtime> S3ExportWorker<RT> {
         };
         self.failed_syncs = None;
         log_s3_export_progress(&page.status, *self.database.now_ts_for_reads());
-        let checkpoint = S3ExportCheckpoint {
-            progress: export_progress(&page.status)?,
-        };
         // Porter commits the page in the destination before returning it, so
         // a returned page is a billed page. The progress checkpoint below is
         // for the dashboard and can lose an OCC race without unbilling anything.
@@ -288,6 +285,9 @@ impl<RT: Runtime> S3ExportWorker<RT> {
                 page.usage.clone(),
             )
             .await;
+        let checkpoint = S3ExportCheckpoint {
+            progress: export_progress(&page.status)?,
+        };
         // The page is already committed in the destination, so losing this
         // progress update to a concurrent configuration edit loses no data.
         let mut tx = self.database.begin(Identity::system()).await?;
