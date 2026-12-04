@@ -150,6 +150,7 @@ packages:
   - "tests/retention-tester"
   - tests/simulation
   - "tests/udf-tests"
+  - "tests/wasm-pgo-corpus"
   - "udf-runtime"
   - "udf-syscall-ffi"
   - version

@@ -6107,6 +6107,91 @@ importers:
         specifier: ^5.9.2
         version: 5.9.3
 
+  tests/wasm-pgo-corpus:
+    dependencies:
+      '@noble/hashes':
+        specifier: 1.4.0
+        version: 1.4.0
+      '@sinclair/typebox':
+        specifier: 0.34.41
+        version: 0.34.41
+      acorn:
+        specifier: ~8.8.1
+        version: 8.8.2
+      arktype:
+        specifier: ^2.1.20
+        version: 2.1.26
+      change-case:
+        specifier: 5.4.4
+        version: 5.4.4
+      convex:
+        specifier: workspace:*
+        version: link:../../convex
+      date-fns:
+        specifier: ^4.1.0
+        version: 4.1.0
+      decimal.js:
+        specifier: 10.6.0
+        version: 10.6.0
+      diff:
+        specifier: 8.0.4
+        version: 8.0.4
+      effect:
+        specifier: npm:effect@3.22.4
+        version: 3.22.4
+      fast-check:
+        specifier: 3.23.2
+        version: 3.23.2
+      immer:
+        specifier: 10.2.0
+        version: 10.2.0
+      immutable:
+        specifier: 5.1.9
+        version: 5.1.9
+      js-yaml:
+        specifier: 4.3.2
+        version: 4.3.2
+      lodash:
+        specifier: ~4.18.0
+        version: 4.18.1
+      lodash-es:
+        specifier: ~4.18.0
+        version: 4.18.1
+      marked:
+        specifier: 16.4.2
+        version: 16.4.2
+      mustache:
+        specifier: 4.2.0
+        version: 4.2.0
+      pako:
+        specifier: 1.0.11
+        version: 1.0.11
+      qs:
+        specifier: 6.17.1
+        version: 6.17.1
+      remeda:
+        specifier: 2.32.0
+        version: 2.32.0
+      semver:
+        specifier: ^7.6.0
+        version: 7.7.3
+      uuid:
+        specifier: ^14.0.0
+        version: 14.0.3
+      valibot:
+        specifier: ~1.4.2
+        version: 1.4.2(typescript@5.9.3)
+      yup:
+        specifier: ~0.32.11
+        version: 0.32.11
+      zod:
+        specifier: ^4.6.6
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: ^5.9.2
+        version: 5.9.3
+
   udf-runtime:
     dependencies:
       abortcontroller-polyfill:

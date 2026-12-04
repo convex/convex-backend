@@ -1,0 +1,41 @@
+{
+  "name": "wasm-pgo-corpus",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@noble/hashes": "1.4.0",
+    "@sinclair/typebox": "0.34.41",
+    "acorn": "~8.8.1",
+    "arktype": "^2.1.20",
+    "change-case": "5.4.4",
+    "convex": "workspace:*",
+    "date-fns": "^4.1.0",
+    "decimal.js": "10.6.0",
+    "diff": "8.0.4",
+    "effect": "npm:effect@3.22.4",
+    "fast-check": "3.23.2",
+    "immer": "10.2.0",
+    "immutable": "5.1.9",
+    "js-yaml": "4.3.2",
+    "lodash": "~4.18.0",
+    "lodash-es": "~4.18.0",
+    "marked": "16.4.2",
+    "mustache": "4.2.0",
+    "pako": "1.0.11",
+    "qs": "6.17.1",
+    "remeda": "2.32.0",
+    "semver": "^7.6.0",
+    "uuid": "^14.0.0",
+    "valibot": "~1.4.2",
+    "yup": "~0.32.11",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.2"
+  },
+  "scripts": {
+    "build": "",
+    "generate": "node scripts/generate.mjs"
+  }
+}
