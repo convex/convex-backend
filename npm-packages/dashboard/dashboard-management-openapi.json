@@ -1431,6 +1431,100 @@
         }
       }
     },
+    "/teams/{team_id}/agents/link_claim": {
+      "post": {
+        "summary": "Claims an agent for the team and links its WorkOS claim attempt to the\nsigned-in member. Linking the same attempt again replaces its team and name.",
+        "operationId": "link_agent_claim",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "",
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkAgentClaimArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkAgentClaimResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teams/{team_id}/agents": {
+      "get": {
+        "summary": "The team's claimed agents that have not been revoked.",
+        "operationId": "list_agents",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teams/{team_id}/agents/revoke": {
+      "post": {
+        "summary": "Revokes an agent's access, here and in WorkOS. The member who claimed the\nagent may revoke it, as may anyone who can remove team members.",
+        "operationId": "revoke_agent",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "",
+            "required": true
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeAgentArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/invites/{code}/accept": {
       "post": {
         "operationId": "accept_invitation",
@@ -3518,6 +3612,31 @@
         "type": "string",
         "deprecated": true
       },
+      "AgentResponse": {
+        "type": "object",
+        "required": [
+          "registrationId",
+          "name",
+          "memberId",
+          "createTime"
+        ],
+        "properties": {
+          "registrationId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "memberId": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member who claimed the agent and whose permissions bound it."
+          },
+          "createTime": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "AppAccessTokenResponse": {
         "type": "object",
         "required": [
@@ -5359,6 +5478,39 @@
           }
         }
       },
+      "LinkAgentClaimArgs": {
+        "type": "object",
+        "required": [
+          "claimAttemptToken",
+          "name"
+        ],
+        "properties": {
+          "claimAttemptToken": {
+            "type": "string",
+            "description": "The `token` query parameter WorkOS put on the claim page URL."
+          },
+          "name": {
+            "type": "string",
+            "description": "A name for the agent, shown when managing the team's agents."
+          }
+        }
+      },
+      "LinkAgentClaimResponse": {
+        "type": "object",
+        "required": [
+          "registrationId",
+          "userCode"
+        ],
+        "properties": {
+          "registrationId": {
+            "type": "string"
+          },
+          "userCode": {
+            "type": "string",
+            "description": "The code the member gives the agent to complete the claim."
+          }
+        }
+      },
       "ListDirectorySyncGroupsResponse": {
         "type": "object",
         "required": [
@@ -6669,6 +6821,17 @@
         "properties": {
           "id": {
             "$ref": "#/components/schemas/CloudBackupId"
+          }
+        }
+      },
+      "RevokeAgentArgs": {
+        "type": "object",
+        "required": [
+          "registrationId"
+        ],
+        "properties": {
+          "registrationId": {
+            "type": "string"
           }
         }
       },

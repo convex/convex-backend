@@ -854,6 +854,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{team_id}/agents/link_claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Claims an agent for the team and links its WorkOS claim attempt to the
+         *     signed-in member. Linking the same attempt again replaces its team and name. */
+        post: operations["link_agent_claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team_id}/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The team's claimed agents that have not been revoked. */
+        get: operations["list_agents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team_id}/agents/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revokes an agent's access, here and in WorkOS. The member who claimed the
+         *     agent may revoke it, as may anyone who can remove team members. */
+        post: operations["revoke_agent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invites/{code}/accept": {
         parameters: {
             query?: never;
@@ -1960,6 +2013,14 @@ export interface components {
         };
         /** @deprecated */
         AdminKey: string;
+        AgentResponse: {
+            registrationId: string;
+            name: string;
+            /** @description The member who claimed the agent and whose permissions bound it. */
+            memberId: components["schemas"]["MemberId"];
+            /** Format: int64 */
+            createTime: number;
+        };
         AppAccessTokenResponse: {
             /** @description Stable identifier for this access token. */
             id: components["schemas"]["AccessTokenId"];
@@ -2456,6 +2517,17 @@ export interface components {
              */
             lastUsedTime: number;
         };
+        LinkAgentClaimArgs: {
+            /** @description The `token` query parameter WorkOS put on the claim page URL. */
+            claimAttemptToken: string;
+            /** @description A name for the agent, shown when managing the team's agents. */
+            name: string;
+        };
+        LinkAgentClaimResponse: {
+            registrationId: string;
+            /** @description The code the member gives the agent to complete the claim. */
+            userCode: string;
+        };
         ListDirectorySyncGroupsResponse: {
             groups: components["schemas"]["DirectoryGroupResponse"][];
             pagination: components["schemas"]["PaginationMetadata"];
@@ -2844,6 +2916,9 @@ export interface components {
         RestoreFromCloudBackupArgs: {
             id: components["schemas"]["CloudBackupId"];
         };
+        RevokeAgentArgs: {
+            registrationId: string;
+        };
         /** @enum {string} */
         Role: "admin" | "developer" | "custom";
         /** @description A single permission rule within a custom role. */
@@ -3170,6 +3245,7 @@ export interface components {
 export type AccessTokenId = components['schemas']['AccessTokenId'];
 export type Address = components['schemas']['Address'];
 export type AdminKey = components['schemas']['AdminKey'];
+export type AgentResponse = components['schemas']['AgentResponse'];
 export type AppAccessTokenResponse = components['schemas']['AppAccessTokenResponse'];
 export type AppName = components['schemas']['AppName'];
 export type ApplyReferralCodeArgs = components['schemas']['ApplyReferralCodeArgs'];
@@ -3254,6 +3330,8 @@ export type JoinDirectorySyncedTeamRequest = components['schemas']['JoinDirector
 export type JoinDirectorySyncedTeamResponse = components['schemas']['JoinDirectorySyncedTeamResponse'];
 export type LegacyAdminKey = components['schemas']['LegacyAdminKey'];
 export type LegacyAdminKeyDeploymentUsage = components['schemas']['LegacyAdminKeyDeploymentUsage'];
+export type LinkAgentClaimArgs = components['schemas']['LinkAgentClaimArgs'];
+export type LinkAgentClaimResponse = components['schemas']['LinkAgentClaimResponse'];
 export type ListDirectorySyncGroupsResponse = components['schemas']['ListDirectorySyncGroupsResponse'];
 export type ListMyCustomRolesResponse = components['schemas']['ListMyCustomRolesResponse'];
 export type ListStagedDirectoryMembersResponse = components['schemas']['ListStagedDirectoryMembersResponse'];
@@ -3310,6 +3388,7 @@ export type RegisterOauthAppArgs = components['schemas']['RegisterOauthAppArgs']
 export type RemoveMemberArgs = components['schemas']['RemoveMemberArgs'];
 export type RequestCloudBackupArgs = components['schemas']['RequestCloudBackupArgs'];
 export type RestoreFromCloudBackupArgs = components['schemas']['RestoreFromCloudBackupArgs'];
+export type RevokeAgentArgs = components['schemas']['RevokeAgentArgs'];
 export type Role = components['schemas']['Role'];
 export type RoleStatement = components['schemas']['RoleStatement'];
 export type RoleStatementAction = components['schemas']['RoleStatementAction'];
@@ -4559,6 +4638,75 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AuthorizeCodeResponse"];
                 };
+            };
+        };
+    };
+    link_agent_claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkAgentClaimArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkAgentClaimResponse"];
+                };
+            };
+        };
+    };
+    list_agents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentResponse"][];
+                };
+            };
+        };
+    };
+    revoke_agent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeAgentArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
