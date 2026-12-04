@@ -51,6 +51,23 @@ export interface RequestInit {
 
 const _contentLength = Symbol("[[contentLength]]");
 
+const REDIRECT_MODES: readonly RequestRedirect[] = [
+  "follow",
+  "error",
+  "manual",
+];
+
+// WebIDL enum conversion: stringify, then reject anything outside the enum.
+const convertRedirect = (value: unknown): RequestRedirect => {
+  const s = String(value as any);
+  if (!(REDIRECT_MODES as readonly string[]).includes(s)) {
+    throw new TypeError(
+      `Failed to construct 'Request': The provided value '${s}' is not a valid enum value of type RequestRedirect.`,
+    );
+  }
+  return s as RequestRedirect;
+};
+
 const validateURL = (s: string | URL) => {
   const url = new URL(s);
   const protocol = url.protocol;
@@ -69,6 +86,7 @@ export class Request {
   private _bodyStream: ReadableStream | null = null;
   private _bodyUsed = false;
   private _signal: AbortSignal;
+  private readonly _redirect: RequestRedirect;
   [_contentLength]: number | null;
 
   constructor(input: string | URL | Request, options?: RequestInit) {
@@ -76,13 +94,21 @@ export class Request {
       throw new TypeError("Request URL is undefined");
     }
     // WebIDL converts the arguments before any constructor steps run: `input`
-    // (a USVString unless it's a Request), then `init.body`.
+    // (a USVString unless it's a Request), then the `init` members in
+    // lexicographic order, reading each exactly once, since `init` may have
+    // getters that observe the order or return a different value each time.
     const inputUrl = input instanceof Request ? null : `${input}`;
     const rawBody = options?.body;
     const initBody =
       rawBody === undefined || rawBody === null
         ? null
         : convertBodyInit(rawBody);
+    const initHeaders = options?.headers;
+    const initMethod = options?.method;
+    const rawRedirect = options?.redirect;
+    const initRedirect =
+      rawRedirect === undefined ? undefined : convertRedirect(rawRedirect);
+    const initSignal = options?.signal;
 
     this[_contentLength] = null;
     // By default, the signal never aborts.
@@ -93,6 +119,7 @@ export class Request {
       this._method = input.method;
       this._headers = new Headers(input.headers);
       this._signal = input.signal;
+      this._redirect = input._redirect;
       // TODO(presley): https://developer.mozilla.org/en-US/docs/Web/API/Request/Request
       // * If this object exists on another origin to the constructor call, the Request.referrer is stripped out.
       // * If this object has a Request.mode of navigate, the mode value is converted to same-origin.
@@ -101,20 +128,24 @@ export class Request {
       // Use default values.
       this._method = "GET";
       this._headers = new Headers([]);
+      this._redirect = "follow";
+    }
+    if (initRedirect !== undefined) {
+      this._redirect = initRedirect;
     }
 
-    if (typeof options?.method === "string") {
-      if (isValidMethod(options.method.toUpperCase())) {
-        this._method = options.method.toUpperCase();
+    if (typeof initMethod === "string") {
+      if (isValidMethod(initMethod.toUpperCase())) {
+        this._method = initMethod.toUpperCase();
       } else {
-        this._method = options.method;
+        this._method = initMethod;
       }
     }
-    if (options?.headers !== undefined) {
-      this._headers = new Headers(options?.headers);
+    if (initHeaders !== undefined) {
+      this._headers = new Headers(initHeaders);
     }
-    if (options?.signal !== undefined && options.signal !== null) {
-      this._signal = options.signal;
+    if (initSignal !== undefined && initSignal !== null) {
+      this._signal = initSignal;
     }
 
     if (initBody !== null) {
@@ -239,6 +270,7 @@ export class Request {
     const clonedRequest = new Request(this._url, {
       method: this._method,
       headers: clonedHeaderPairs,
+      redirect: this._redirect,
     });
     clonedRequest._bodyStream = bodyStreamB;
     this._bodyStream = bodyStreamA;
@@ -288,7 +320,7 @@ export class Request {
   }
 
   get redirect() {
-    return throwNotImplementedMethodError("get redirect", "Request");
+    return this._redirect;
   }
 
   get integrity() {

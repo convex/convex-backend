@@ -18,7 +18,9 @@ export const fetch = async function (
 ): Promise<Response> {
   let request = new Request(resource, options);
   let response = await fetchWithoutRedirect(request);
-  const redirectMode = options?.redirect ?? "follow";
+  // `resource` may be a `Request` carrying its own redirect mode, which
+  // `options.redirect` overrides.
+  const redirectMode = request.redirect;
   if (redirectMode === "manual") {
     // Redirect disabled.
     return response;
