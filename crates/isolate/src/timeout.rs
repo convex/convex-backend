@@ -93,7 +93,7 @@ struct TimeoutInner<RT: Runtime> {
     pause_elapsed: Duration,
     /// Time spent in finished setup phases, less their pauses. It moves the
     /// deadline out like `pause_elapsed` but is not system time.
-    setup_elapsed: Duration,
+    setup_elapsed: Option<Duration>,
     /// The setup phase in progress, if any.
     setup: Option<SetupPhase>,
     /// Wakes `go` when a setup phase starts or ends, either of which can bring
@@ -142,7 +142,8 @@ impl<RT: Runtime> TimeoutInner<RT> {
             },
             TimeoutState::Running => {
                 // Extend the deadline by the time spent paused or in setup.
-                let deadline = initial_deadline + self.pause_elapsed + self.setup_elapsed;
+                let deadline =
+                    initial_deadline + self.pause_elapsed + self.setup_elapsed.unwrap_or_default();
                 let now = self.rt.monotonic_now();
                 if now >= deadline {
                     metrics::log_user_timeout();
@@ -230,7 +231,7 @@ impl<RT: Runtime> Timeout<RT> {
             start,
             timeout,
             pause_elapsed: Duration::ZERO,
-            setup_elapsed: Duration::ZERO,
+            setup_elapsed: None,
             setup: None,
             deadline_changed: Arc::new(Notify::new()),
             max_time_paused,
@@ -429,18 +430,26 @@ impl<RT: Runtime> Timeout<RT> {
             return;
         };
         let elapsed = setup.elapsed(inner.rt.monotonic_now(), inner.pause_elapsed);
-        inner.setup_elapsed += elapsed;
+        *inner.setup_elapsed.get_or_insert(Duration::ZERO) += elapsed;
         inner.deadline_changed.notify_one();
+        drop(inner);
+        metrics::log_user_function_setup_time(elapsed);
     }
 
     pub fn into_function_execution_time(mut self, udf_type: UdfType) -> FunctionExecutionTime {
         self.end_setup();
         let inner = self.inner.lock();
-        let elapsed =
-            inner.rt.monotonic_now() - inner.start - inner.pause_elapsed - inner.setup_elapsed;
+        let elapsed = inner.rt.monotonic_now()
+            - inner.start
+            - inner.pause_elapsed
+            - inner.setup_elapsed.unwrap_or_default();
         let limit = inner.timeout.unwrap_or(Duration::ZERO);
         metrics::log_user_function_execution_time(udf_type, elapsed);
-        FunctionExecutionTime { elapsed, limit }
+        FunctionExecutionTime {
+            elapsed,
+            limit,
+            setup: inner.setup_elapsed,
+        }
     }
 }
 
@@ -485,10 +494,11 @@ pub fn start_request_with_interrupt<RT: Runtime, E: JsEnvironment<RT>>(
     (handle, context_id, timeout)
 }
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct FunctionExecutionTime {
     pub elapsed: Duration,
     pub limit: Duration,
+    pub setup: Option<Duration>,
 }
 
 pub struct PauseGuard<'a, RT: Runtime> {

@@ -777,6 +777,14 @@ pub fn log_user_function_execution_time(udf_type: UdfType, execution_time: Durat
     );
 }
 
+register_convex_histogram!(
+    USER_FUNCTION_SETUP_SECONDS,
+    "Time spent in a function setup phase excluding pauses"
+);
+pub(crate) fn log_user_function_setup_time(setup_time: Duration) {
+    log_distribution(&USER_FUNCTION_SETUP_SECONDS, setup_time.as_secs_f64());
+}
+
 register_convex_counter!(
     REUSABLE_CONTEXT_INIT_TOTAL,
     "Number of times we initialized a reusable context",

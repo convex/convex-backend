@@ -325,8 +325,17 @@ pub trait ActionInnerProvider<RT: Runtime>: SyscallProvider<RT> + HeapSize + 'st
 
     fn trace_system(&mut self, warning: SystemWarning) -> anyhow::Result<()>;
 
-    fn into_outcome(self, outcome: ActionOutcome) -> Self::Outcome;
-    fn into_http_outcome(self, outcome: HttpActionOutcome) -> Self::HttpOutcome;
+    fn into_outcome(
+        self,
+        outcome: ActionOutcome,
+        // XXX: this is duplicating `outcome.user_execution_time`
+        execution_time: FunctionExecutionTime,
+    ) -> Self::Outcome;
+    fn into_http_outcome(
+        self,
+        outcome: HttpActionOutcome,
+        execution_time: FunctionExecutionTime,
+    ) -> Self::HttpOutcome;
 }
 
 impl<RT: Runtime> ActionEnvironment<RT> {
@@ -1267,7 +1276,7 @@ pub fn finish_action<RT: Runtime, S: ActionInnerProvider<RT>>(
         udf_server_version,
         user_execution_time: Some(user_execution_time),
     };
-    Ok(provider.into_outcome(outcome))
+    Ok(provider.into_outcome(outcome, execution_time))
 }
 
 pub fn http_action_failed<RT: Runtime, S: ActionInnerProvider<RT>>(
@@ -1304,7 +1313,7 @@ pub fn finish_http_action<RT: Runtime, S: ActionInnerProvider<RT>>(
         http_module_path.npm_version().clone(),
         user_execution_time,
     );
-    Ok(provider.into_http_outcome(outcome))
+    Ok(provider.into_http_outcome(outcome, execution_time))
 }
 
 fn add_warnings_to_log_lines_action<RT: Runtime, S: ActionInnerProvider<RT>>(
@@ -1569,11 +1578,19 @@ impl<RT: Runtime> ActionInnerProvider<RT> for ActionSyscallProvider<RT> {
         Ok(())
     }
 
-    fn into_outcome(self, outcome: ActionOutcome) -> Self::Outcome {
+    fn into_outcome(
+        self,
+        outcome: ActionOutcome,
+        _execution_time: FunctionExecutionTime,
+    ) -> Self::Outcome {
         outcome
     }
 
-    fn into_http_outcome(self, outcome: HttpActionOutcome) -> Self::HttpOutcome {
+    fn into_http_outcome(
+        self,
+        outcome: HttpActionOutcome,
+        _execution_time: FunctionExecutionTime,
+    ) -> Self::HttpOutcome {
         outcome
     }
 }
