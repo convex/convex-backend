@@ -102,6 +102,7 @@ const MAX_BACKOFF: Duration = Duration::from_secs(15);
 pub(crate) const CRON_COMITTING: &str = "cron_committing";
 pub(crate) const CRON_JOB_EXECUTING: &str = "cron_job_executing";
 pub(crate) const CRON_JOB_EXECUTED: &str = "cron_job_executed";
+pub(crate) const CRON_JOB_QUERIED: &str = "cron_job_queried";
 pub(crate) const CRON_JOB_SUCCEEDED: &str = "cron_job_succeeded";
 
 // Truncate result and log lines for cron job logs since they are only
@@ -193,9 +194,14 @@ impl<RT: Runtime> CronJobExecutor<RT> {
             Either::Left(if next_job_ts < now {
                 metrics::log_cron_job_execution_lag(now - next_job_ts);
                 metrics::log_cron_job_backlog(now - next_job_ts);
-                // If we're behind, re-run this loop every 5 seconds to log the gauge above and
-                // track how far we're behind in our metrics.
-                self.context.rt.wait(Duration::from_secs(5))
+                if self.running_job_ids.len() < *SCHEDULED_JOB_EXECUTION_PARALLELISM {
+                    // The job came due after `query_and_start_jobs` read the clock.
+                    self.context.rt.wait(Duration::ZERO)
+                } else {
+                    // At the concurrency limit, re-run every 5 seconds to log the gauge above
+                    // and track how far we're behind in our metrics.
+                    self.context.rt.wait(Duration::from_secs(5))
+                }
             } else {
                 metrics::log_cron_job_execution_lag(Duration::from_secs(0));
                 metrics::log_cron_job_backlog(Duration::ZERO);
@@ -240,6 +246,7 @@ impl<RT: Runtime> CronJobExecutor<RT> {
             if self.running_job_ids.contains(&job_id) {
                 continue;
             }
+            self.context.rt.pause_client().wait(CRON_JOB_QUERIED).await;
             let next_ts = job.next_ts;
             // If we can't execute the job return the job's target timestamp. If we're
             // caught up, we can sleep until the timestamp. If we're behind and
