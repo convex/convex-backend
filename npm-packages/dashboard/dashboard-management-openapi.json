@@ -1433,7 +1433,7 @@
     },
     "/teams/{team_id}/agents/link_claim": {
       "post": {
-        "summary": "Claims an agent for the team and links its WorkOS claim attempt to the\nsigned-in member. Linking the same attempt again replaces its team and name.",
+        "summary": "Claims an agent for the team and links its WorkOS claim attempt to the\nsigned-in member. Linking the same attempt again replaces its team and name.\nAn agent that has a guest team brings its guest team project into the team.",
         "operationId": "link_agent_claim",
         "parameters": [
           {
@@ -5508,6 +5508,17 @@
           "userCode": {
             "type": "string",
             "description": "The code the member gives the agent to complete the claim."
+          },
+          "movedProject": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MovedProjectResponse",
+                "description": "The project the agent built in its guest team before the claim, now in\nthe chosen team."
+              }
+            ]
           }
         }
       },
@@ -5613,6 +5624,12 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "type": "string",
+            "enum": [
+              "agent"
+            ]
           }
         ]
       },
@@ -5829,6 +5846,21 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          }
+        }
+      },
+      "MovedProjectResponse": {
+        "type": "object",
+        "required": [
+          "name",
+          "slug"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/ProjectName"
+          },
+          "slug": {
+            "$ref": "#/components/schemas/ProjectSlug"
           }
         }
       },

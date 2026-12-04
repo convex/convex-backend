@@ -171,6 +171,8 @@ function joinInstructionsForTeamManagedBy(managedBy: string) {
   switch (managedBy) {
     case "vercel":
       return 'Your Vercel team members may join this Convex team by clicking "Open in Convex" when viewing the Convex integration in their Vercel dashboard.';
+    case "agent":
+      return "This team is an AI agent's guest team and has no members. Claiming the agent moves its project into your team.";
     default:
       captureMessage(`Unknown team managed by: ${managedBy}`, "error");
       return "";

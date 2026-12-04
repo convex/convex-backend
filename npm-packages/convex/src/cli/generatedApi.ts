@@ -397,7 +397,7 @@ export interface components {
         };
         ManagedBy: "vercel" | {
             oauthApp: string;
-        };
+        } | "agent";
         /** Format: int64 */
         MemberId: number;
         ProjectDetails: {

@@ -844,6 +844,12 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "type": "string",
+            "enum": [
+              "agent"
+            ]
           }
         ]
       },

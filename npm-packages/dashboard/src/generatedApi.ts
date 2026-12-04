@@ -864,7 +864,8 @@ export interface paths {
         get?: never;
         put?: never;
         /** Claims an agent for the team and links its WorkOS claim attempt to the
-         *     signed-in member. Linking the same attempt again replaces its team and name. */
+         *     signed-in member. Linking the same attempt again replaces its team and name.
+         *     An agent that has a guest team brings its guest team project into the team. */
         post: operations["link_agent_claim"];
         delete?: never;
         options?: never;
@@ -2527,6 +2528,7 @@ export interface components {
             registrationId: string;
             /** @description The code the member gives the agent to complete the claim. */
             userCode: string;
+            movedProject?: null | components["schemas"]["MovedProjectResponse"];
         };
         ListDirectorySyncGroupsResponse: {
             groups: components["schemas"]["DirectoryGroupResponse"][];
@@ -2552,7 +2554,7 @@ export interface components {
         };
         ManagedBy: "vercel" | {
             oauthApp: string;
-        };
+        } | "agent";
         MemberDataResponse: {
             teams: components["schemas"]["TeamResponse"][];
             projects: components["schemas"]["ProjectDetails"][];
@@ -2609,6 +2611,10 @@ export interface components {
         };
         MfaStatusResponse: {
             enabled: boolean;
+        };
+        MovedProjectResponse: {
+            name: components["schemas"]["ProjectName"];
+            slug: components["schemas"]["ProjectSlug"];
         };
         OauthAppResponse: {
             clientId: string;
@@ -3347,6 +3353,7 @@ export type MemberResponse = components['schemas']['MemberResponse'];
 export type MetricPriceAmount = components['schemas']['MetricPriceAmount'];
 export type MetricPriceRate = components['schemas']['MetricPriceRate'];
 export type MfaStatusResponse = components['schemas']['MfaStatusResponse'];
+export type MovedProjectResponse = components['schemas']['MovedProjectResponse'];
 export type OauthAppResponse = components['schemas']['OauthAppResponse'];
 export type OptIn = components['schemas']['OptIn'];
 export type OptInToAccept = components['schemas']['OptInToAccept'];
