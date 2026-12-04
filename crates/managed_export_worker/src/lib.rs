@@ -81,6 +81,9 @@ const MAX_BACKOFF: Duration = Duration::from_secs(60);
 const CONTINUOUS_POLL_INTERVAL: Duration = Duration::from_secs(5);
 /// About five minutes of retries, with the backoff capped at a minute.
 const MAX_CONSECUTIVE_FAILED_SYNCS: u32 = 10;
+/// About five minutes of retries, which covers a role whose CloudFormation
+/// stack or IAM propagation is still finishing.
+const MAX_USER_ERRORS: u32 = 10;
 /// Share of an initial sync's pages that are traced whatever
 /// `REQUEST_TRACE_SAMPLE_CONFIG` says, so each one shows where its pages
 /// spend their time.
@@ -107,6 +110,11 @@ pub struct S3ExportWorker<RT: Runtime> {
     /// Consecutive failed syncs, and the export they belong to, so a
     /// recreated export starts from zero.
     failed_syncs: Option<(DeveloperDocumentId, u32)>,
+    /// Syncs that failed with an error only the customer can fix since the
+    /// last page landed, and the export as those syncs read it. An internal
+    /// error leaves the count alone: it doesn't show the customer fixed
+    /// anything.
+    user_errors: Option<(ParsedDocument<IntegrationDocument>, u32)>,
     /// The export and status last sent to log streams, and when.
     last_stats: Option<(DeveloperDocumentId, S3ExportStatus, tokio::time::Instant)>,
 }
@@ -130,6 +138,7 @@ impl<RT: Runtime> S3ExportWorker<RT> {
             key_broker,
             log_sender,
             failed_syncs: None,
+            user_errors: None,
             last_stats: None,
         }
     }
@@ -140,22 +149,61 @@ impl<RT: Runtime> S3ExportWorker<RT> {
         }
         let mut backoff = Backoff::new(INITIAL_BACKOFF, MAX_BACKOFF);
         loop {
-            match self.run_once().await {
-                Ok(()) => backoff.reset(),
-                Err(error) => {
-                    log_s3_export_worker_failed(&error);
-                    report_error(&mut error.context("S3ExportWorker failed")).await;
-                    let delay = backoff.fail(&mut self.runtime.rng());
-                    match self.wait_to_retry(delay).await {
-                        Ok(RetryWait::Edited) => backoff.reset(),
-                        Ok(RetryWait::Elapsed) => {},
-                        Err(mut error) => {
-                            report_error(&mut error).await;
-                            self.runtime.wait(delay).await;
-                        },
-                    }
-                },
+            self.sync_or_wait(&mut backoff).await;
+        }
+    }
+
+    async fn sync_or_wait(&mut self, backoff: &mut Backoff) {
+        let Err(error) = self.run_once().await else {
+            backoff.reset();
+            return;
+        };
+        let user_error = error.is_bad_request();
+        log_s3_export_worker_failed(&error);
+        report_error(&mut error.context("S3ExportWorker failed")).await;
+        let delay = backoff.fail(&mut self.runtime.rng());
+        let wait = match &self.user_errors {
+            Some((stopped, errors)) if user_error && *errors >= MAX_USER_ERRORS => {
+                self.wait_for_fix(stopped).await.map(|()| RetryWait::Edited)
+            },
+            _ => self.wait_to_retry(delay).await,
+        };
+        match wait {
+            Ok(RetryWait::Edited) => backoff.reset(),
+            Ok(RetryWait::Elapsed) => {},
+            Err(mut error) => {
+                report_error(&mut error).await;
+                self.runtime.wait(delay).await;
+            },
+        }
+    }
+
+    /// Waits until the export that `stopped` read is deleted, gets a new
+    /// configuration, or leaves the Failed status, which the dashboard's
+    /// "Try again" resets to Pending.
+    async fn wait_for_fix(
+        &self,
+        stopped: &ParsedDocument<IntegrationDocument>,
+    ) -> anyhow::Result<()> {
+        loop {
+            let mut tx = self.database.begin(Identity::system()).await?;
+            let current = match IntegrationsModel::new(&mut tx)
+                .must_get(stopped.developer_id())
+                .await
+            {
+                Ok(current) => current,
+                Err(error) if error.is_not_found() => return Ok(()),
+                Err(error) => return Err(error),
+            };
+            if current.config != stopped.config
+                || !matches!(current.status, IntegrationState::Failed { .. })
+            {
+                return Ok(());
             }
+            let token = tx.into_token()?;
+            self.database
+                .subscribe_and_wait_for_invalidation(token)
+                .await?;
         }
     }
 
@@ -276,9 +324,17 @@ impl<RT: Runtime> S3ExportWorker<RT> {
             match page {
                 Ok(page) => page,
                 // A user error from the destination is the customer's to fix,
-                // so the export shows it. The worker keeps retrying, and the
-                // next page that lands marks the export active again.
+                // so the export shows it. After `MAX_USER_ERRORS` with the
+                // same configuration, the worker stops until someone edits
+                // the export.
                 Err(error) if error.is_bad_request() => {
+                    let errors = match &self.user_errors {
+                        Some((stopped, errors)) if is_same_export(Some(stopped), &export) => {
+                            errors + 1
+                        },
+                        _ => 1,
+                    };
+                    self.user_errors = Some((export.clone(), errors));
                     self.set_status(
                         &export,
                         IntegrationState::Failed {
@@ -316,6 +372,7 @@ impl<RT: Runtime> S3ExportWorker<RT> {
             }
         };
         self.failed_syncs = None;
+        self.user_errors = None;
         log_s3_export_progress(&page.status, *self.database.now_ts_for_reads());
         // Porter commits the page in the destination before returning it, so
         // a returned page is a billed page. The progress checkpoint below is
@@ -437,8 +494,9 @@ impl<RT: Runtime> S3ExportWorker<RT> {
         }]);
     }
 
-    /// Sets the export's status unless it already has it, or the export
-    /// changed since `export` was read.
+    /// Sets the export's status unless it already has it, or the export or its
+    /// status changed since `export` was read. A "Try again" that lands during
+    /// a failing sync keeps its Pending status, so `wait_for_fix` retries.
     async fn set_status(
         &self,
         export: &ParsedDocument<IntegrationDocument>,
@@ -451,7 +509,7 @@ impl<RT: Runtime> S3ExportWorker<RT> {
         let mut model = IntegrationsModel::new(&mut tx);
         let current = model.get_by_provider(IntegrationType::S3Export).await?;
         if !is_same_export(current.as_ref(), export)
-            || current.is_some_and(|current| current.status == status)
+            || current.is_some_and(|current| current.status != export.status)
         {
             return Ok(());
         }
