@@ -9,6 +9,7 @@ import {
   PersonIcon,
 } from "@radix-ui/react-icons";
 import {
+  CpuChipIcon,
   CreditCardIcon,
   DocumentTextIcon,
   KeyIcon,
@@ -25,6 +26,7 @@ export type TeamSettingsPage =
   | "audit-log"
   | "referrals"
   | "access-tokens"
+  | "agents"
   | "applications"
   | "integrations"
   | "custom-roles"
@@ -45,6 +47,7 @@ export const TEAM_SETTINGS_PAGE_ICONS: Record<
   "audit-log": CounterClockwiseClockIcon,
   referrals: PaperPlaneIcon,
   "access-tokens": KeyIcon,
+  agents: CpuChipIcon,
   applications: Link2Icon,
   integrations: Squares2X2Icon,
   "custom-roles": IdCardIcon,

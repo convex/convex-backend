@@ -48,7 +48,11 @@ const NO_TEAM_ROUTES = [
   "/join-vercel-team",
 ];
 
-const NO_HEADER_ROUTES = ["/oauth/authorize/project", "/oauth/authorize/team"];
+const NO_HEADER_ROUTES = [
+  "/oauth/authorize/project",
+  "/oauth/authorize/team",
+  "/agents/claim",
+];
 
 function DashboardHeaderWhenLoggedIn() {
   const { user } = useWorkOS();

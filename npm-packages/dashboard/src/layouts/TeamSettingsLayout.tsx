@@ -35,7 +35,7 @@ export function TeamSettingsLayout({
 
   const entitlements = useTeamEntitlements(selectedTeam?.id);
   const auditLogsEnabled = entitlements?.auditLogRetentionDays !== 0;
-  const { teamIntegrationsPage } = useLaunchDarkly();
+  const { teamIntegrationsPage, agentsPage } = useLaunchDarkly();
 
   const pages: TeamSettingsPage[] = [
     "general",
@@ -45,6 +45,7 @@ export function TeamSettingsLayout({
     "usage",
     "referrals",
     "access-tokens",
+    ...(agentsPage ? (["agents"] as const) : []),
     "applications",
     ...(teamIntegrationsPage ? (["integrations"] as const) : []),
   ];
