@@ -207,13 +207,22 @@ function bracketTheme(dark: boolean) {
   });
 }
 
+const highlightStyles = {
+  dark: highlightStyle(true),
+  light: highlightStyle(false),
+};
+
+export function codeHighlightStyle(dark: boolean) {
+  return dark ? highlightStyles.dark : highlightStyles.light;
+}
+
 export function editorTheme(
   dark: boolean,
   size: "sm" | "md" = "md",
 ): Extension {
   return [
     baseTheme(dark, size),
-    syntaxHighlighting(highlightStyle(dark)),
+    syntaxHighlighting(codeHighlightStyle(dark)),
     bracketColorizer,
     bracketTheme(dark),
   ];

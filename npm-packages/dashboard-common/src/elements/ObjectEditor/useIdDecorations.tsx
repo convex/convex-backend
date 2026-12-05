@@ -1,8 +1,7 @@
 import { BeforeMount } from "@monaco-editor/react";
 import { useQuery } from "convex/react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import udfs from "@common/udfs";
-import { useRouter } from "next/router";
 import { cn } from "@ui/cn";
 import { useCurrentTheme } from "@common/lib/useCurrentTheme";
 import { GenericDocument } from "convex/server";
@@ -22,14 +21,15 @@ import url from "url";
 
 const MAX_IDS_TO_DECORATE = 100;
 
-export function useIdDecorations(
-  monaco: Parameters<BeforeMount>[0] | undefined,
-  path: string,
-  showTableNames: boolean = true,
-): (ids: LiteralNode[]) => void {
-  const router = useRouter();
-  const currentTheme = useCurrentTheme();
-  const prefersDark = currentTheme === "dark";
+export type DocumentRef = {
+  doc: GenericDocument | null;
+  id: string;
+  loc: SourceLocation;
+};
+
+// Looks up the documents that the id literals passed to `setIds` refer to.
+// `documentRefs` is undefined while the lookup is loading.
+export function useDocumentRefs() {
   const [ids, setIds] = useState<LiteralNode[]>([]);
 
   const componentId = useNents().selectedNent?.id ?? null;
@@ -50,8 +50,40 @@ export function useIdDecorations(
       : "skip",
   );
 
+  const documentRefs = useMemo(() => {
+    if (!docs && uniqueIdsArg.length > 0) {
+      return undefined;
+    }
+    return idsToDecorate(ids, tableMapping).decorate.map(
+      (id): DocumentRef => ({
+        doc: docs?.find((doc) => doc && doc._id === id.value) ?? null,
+        id: id.value as string,
+        loc: id.loc as SourceLocation,
+      }),
+    );
+  }, [docs, ids, tableMapping, uniqueIdsArg.length]);
+
+  return {
+    setIds,
+    docs,
+    documentRefs,
+    tableMapping,
+    componentId,
+  };
+}
+
+export function useIdDecorations(
+  monaco: Parameters<BeforeMount>[0] | undefined,
+  path: string,
+  showTableNames: boolean = true,
+): (ids: LiteralNode[]) => void {
+  const currentTheme = useCurrentTheme();
+  const prefersDark = currentTheme === "dark";
+  const { setIds, docs, documentRefs, tableMapping, componentId } =
+    useDocumentRefs();
+
   useEffect(() => {
-    if (!docs || !monaco) {
+    if (!docs || !documentRefs || !monaco) {
       return;
     }
 
@@ -61,14 +93,6 @@ export function useIdDecorations(
     if (!model) {
       return;
     }
-
-    const documentRefs = idsToDecorate(ids, tableMapping).decorate.map(
-      (id) => ({
-        doc: docs.find((doc) => doc && doc._id === id.value) ?? null,
-        id: id.value as string,
-        loc: id.loc as SourceLocation,
-      }),
-    );
 
     let decorationIds: string[] | undefined;
     const doProcessDecorations = async () => {
@@ -93,11 +117,10 @@ export function useIdDecorations(
   }, [
     componentId,
     docs,
-    ids,
+    documentRefs,
     monaco,
     path,
     prefersDark,
-    router,
     showTableNames,
     tableMapping,
   ]);
@@ -207,11 +230,7 @@ async function processDecorations({
   monaco,
   model,
 }: {
-  documentRefs: Array<{
-    doc: GenericDocument | null;
-    loc: SourceLocation;
-    id: string;
-  }>;
+  documentRefs: DocumentRef[];
   tableMapping: Record<number, string>;
   prefersDark: boolean;
   componentId: string | null;
@@ -333,14 +352,7 @@ export function registerIdCommands({
         componentId: string | null;
       },
     ) => {
-      const href = documentHref({
-        deploymentsURI,
-        tableName: args.tableName,
-        id: args.id,
-        componentId: args.componentId,
-        captureMessage,
-      });
-      window.open(url.format(href), "_blank");
+      openDocument({ ...args, deploymentsURI, captureMessage });
     },
   );
 
@@ -352,10 +364,24 @@ export function registerIdCommands({
         docString: string;
       },
     ) => {
-      void copyTextToClipboard(args.docString);
-      toast("success", "Document copied to clipboard.");
+      copyDocument(args.docString);
     },
   );
+}
+
+export function openDocument(args: {
+  id: string;
+  tableName: string;
+  componentId: string | null;
+  deploymentsURI: string;
+  captureMessage: (message: string, severity: "error") => void;
+}) {
+  window.open(url.format(documentHref(args)), "_blank");
+}
+
+export function copyDocument(docString: string) {
+  void copyTextToClipboard(docString);
+  toast("success", "Document copied to clipboard.");
 }
 
 // When text is colorized, monaco applies classnames to elements it will render. However, monaco also strips class names when rendering the text in hover,

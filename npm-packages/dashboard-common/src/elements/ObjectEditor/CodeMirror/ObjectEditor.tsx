@@ -19,16 +19,19 @@ import {
   lineNumbers,
   tooltips,
 } from "@codemirror/view";
-import { useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@ui/cn";
 import { useCurrentTheme } from "@common/lib/useCurrentTheme";
+import { DeploymentInfoContext } from "@common/lib/deploymentContext";
 import {
   editorLineHeight,
   editorTheme,
 } from "@common/elements/CodeMirror/theme";
 import { useCodeMirror } from "@common/elements/CodeMirror/useCodeMirror";
 import type { ObjectEditorProps } from "../ObjectEditor";
-import { ConvexValidationError } from "../ast/types";
+import { ConvexValidationError, LiteralNode } from "../ast/types";
+import { idDecorations, setDocumentRefs } from "./idDecorations";
+import { useDocumentRefs } from "../useIdDecorations";
 import {
   handleCodeChange,
   initialCursorPosition,
@@ -74,6 +77,8 @@ export function ObjectEditor(props: ObjectEditorProps) {
   }rem`;
 
   const prefersDark = useCurrentTheme() === "dark";
+  const { setIds, documentRefs, tableMapping, componentId } = useDocumentRefs();
+  const { deploymentsURI, captureMessage } = useContext(DeploymentInfoContext);
 
   const extensions = useMemo(() => {
     const saveKeys: KeyBinding[] = [
@@ -93,6 +98,7 @@ export function ObjectEditor(props: ObjectEditorProps) {
           })
         : [],
       javascript(),
+      idDecorations,
       history(),
       drawSelection(),
       EditorState.allowMultipleSelections.of(true),
@@ -136,7 +142,13 @@ export function ObjectEditor(props: ObjectEditorProps) {
         latestProps.current.onChangeInnerText?.(code);
         setNumLines(code ? numLinesFromCode(code) : 1);
         setIsEmpty(!code);
-        validate(update.view, code, latestProps.current, edited.current);
+        validate(
+          update.view,
+          code,
+          latestProps.current,
+          edited.current,
+          setIds,
+        );
       }),
     ];
   }, [
@@ -148,26 +160,59 @@ export function ObjectEditor(props: ObjectEditorProps) {
     disableFolding,
     showLineNumbers,
     fixedOverflowWidgets,
+    setIds,
   ]);
 
-  const { parentRef } = useCodeMirror(initialText, extensions, (view) => {
-    validate(view, initialText, latestProps.current, false);
-    if (!autoFocus || disabled) {
+  const { parentRef, view } = useCodeMirror(
+    initialText,
+    extensions,
+    (createdView) => {
+      validate(createdView, initialText, latestProps.current, false, setIds);
+      if (!autoFocus || disabled) {
+        return;
+      }
+      createdView.focus();
+      const position = initialCursorPosition(initialText, defaultValue);
+      if (position) {
+        const line = createdView.state.doc.line(position.lineNumber);
+        // Positions use Monaco's 1-based columns, where Monaco clamps column 0
+        // (the empty line of an empty object) to the start of the line.
+        createdView.dispatch({
+          selection: EditorSelection.cursor(
+            Math.min(line.from + Math.max(position.column - 1, 0), line.to),
+          ),
+        });
+      }
+    },
+  );
+
+  useEffect(() => {
+    if (!view || !documentRefs) {
       return;
     }
-    view.focus();
-    const position = initialCursorPosition(initialText, defaultValue);
-    if (position) {
-      const line = view.state.doc.line(position.lineNumber);
-      // Positions use Monaco's 1-based columns, where Monaco clamps column 0
-      // (the empty line of an empty object) to the start of the line.
-      view.dispatch({
-        selection: EditorSelection.cursor(
-          Math.min(line.from + Math.max(position.column - 1, 0), line.to),
-        ),
-      });
-    }
-  });
+    view.dispatch({
+      effects: setDocumentRefs.of({
+        refs: documentRefs,
+        options: {
+          prefersDark,
+          showTableNames: props.showTableNames ?? false,
+          tableMapping: tableMapping ?? {},
+          componentId,
+          deploymentsURI,
+          captureMessage,
+        },
+      }),
+    });
+  }, [
+    view,
+    documentRefs,
+    prefersDark,
+    props.showTableNames,
+    tableMapping,
+    componentId,
+    deploymentsURI,
+    captureMessage,
+  ]);
 
   return (
     <div
@@ -230,6 +275,7 @@ function validate(
   code: string,
   props: ObjectEditorProps,
   edited: boolean,
+  getDocumentRefs: (ids: LiteralNode[]) => void,
 ) {
   const shouldSurfaceValidatorErrors =
     props.shouldSurfaceValidatorErrors ?? false;
@@ -259,7 +305,7 @@ function validate(
       return messages.length > 0;
     },
     props.onChange,
-    () => {},
+    getDocumentRefs,
   );
 }
 
