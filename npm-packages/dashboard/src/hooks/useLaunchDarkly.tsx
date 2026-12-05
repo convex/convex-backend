@@ -26,6 +26,7 @@ export const flagDefaults: {
   projectRecovery: boolean;
   selfServiceTaxId: boolean;
   agentsPage: boolean;
+  codemirrorEditors: boolean;
 } = {
   allowDefaultEnvRollout: false,
   commandPaletteDeleteProjects: false,
@@ -51,6 +52,7 @@ export const flagDefaults: {
   projectRecovery: false,
   selfServiceTaxId: false,
   agentsPage: false,
+  codemirrorEditors: false,
 };
 
 export const flagDefaultsKebabCase = Object.entries(flagDefaults).reduce(

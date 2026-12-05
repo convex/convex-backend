@@ -7,6 +7,9 @@ import Editor, {
 import { RefObject, useEffect, useRef, useState } from "react";
 import { editorOptions } from "@common/elements/ObjectEditor/ObjectEditor";
 import { useCurrentTheme } from "../lib/useCurrentTheme";
+import { useCodeMirrorEnabled } from "./CodeMirror/flag";
+import type { CodeLanguage } from "./CodeMirror/language";
+import * as CodeMirror from "./CodeMirror/ReadonlyCode";
 
 // The editor will have a height of 100% and will scroll.
 type ParentHeight = {
@@ -102,14 +105,22 @@ function setupAutoHeight(
 
 export type ReadonlyCodeProps = {
   code: string;
-  language?: string;
+  language?: CodeLanguage;
   highlightLines?: HighlightLines;
   path: string;
   height?: ParentHeight | ContentHeight;
   disableLineNumbers?: boolean;
 };
 
-export function ReadonlyCode({
+export function ReadonlyCode(props: ReadonlyCodeProps) {
+  return useCodeMirrorEnabled() ? (
+    <CodeMirror.ReadonlyCode {...props} />
+  ) : (
+    <MonacoReadonlyCode {...props} />
+  );
+}
+
+function MonacoReadonlyCode({
   code,
   language = "json",
   highlightLines,
@@ -189,19 +200,29 @@ export function ReadonlyCode({
   );
 }
 
-export function ReadonlyCodeDiff({
+export type ReadonlyCodeDiffProps = {
+  originalCode: string;
+  modifiedCode: string;
+  language?: CodeLanguage;
+  path: string;
+  height?: ParentHeight | ContentHeight;
+};
+
+export function ReadonlyCodeDiff(props: ReadonlyCodeDiffProps) {
+  return useCodeMirrorEnabled() ? (
+    <CodeMirror.ReadonlyCodeDiff {...props} />
+  ) : (
+    <MonacoReadonlyCodeDiff {...props} />
+  );
+}
+
+function MonacoReadonlyCodeDiff({
   originalCode,
   modifiedCode,
   language = "json",
   path,
   height = { type: "parent" },
-}: {
-  originalCode: string;
-  modifiedCode: string;
-  language?: string;
-  path: string;
-  height?: ParentHeight | ContentHeight;
-}) {
+}: ReadonlyCodeDiffProps) {
   const ref = useRef<HTMLDivElement>(null);
 
   // Since there is no simple way to pre-compute the initial height of a diff,

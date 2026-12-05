@@ -37,6 +37,8 @@ import { AuthProvider } from "providers/AuthProvider";
 import { useIsCurrentTeamSSOLocked } from "api/teams";
 import { useDashboardVersion } from "hooks/useDashboardVersion";
 import { SSOLoginRequired } from "components/login/SSOLoginRequired";
+import { useLaunchDarkly } from "hooks/useLaunchDarkly";
+import { CodeMirrorEnabledContext } from "@common/elements/CodeMirror/flag";
 
 declare global {
   interface Window {
@@ -101,9 +103,10 @@ function AppInner({ Component, pageProps }: Omit<AppProps, "router">) {
   const [initialData] = useInitialData();
 
   useDashboardVersion();
+  const { codemirrorEditors } = useLaunchDarkly();
 
   return (
-    <>
+    <CodeMirrorEnabledContext.Provider value={codemirrorEditors}>
       <RefreshSession />
       <SentryUserProvider>
         <ErrorBoundary fallback={Fallback}>
@@ -128,7 +131,7 @@ function AppInner({ Component, pageProps }: Omit<AppProps, "router">) {
           </SWRConfig>
         </ErrorBoundary>
       </SentryUserProvider>
-    </>
+    </CodeMirrorEnabledContext.Provider>
   );
 }
 

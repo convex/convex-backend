@@ -28,9 +28,9 @@ export const ParentHeight: Story = {
 
 export const ContentHeight: Story = {
   args: {
-    language: "python",
-    code: 'for i in range(10):\n\tprint("Hello world")',
-    path: "example.py",
+    language: "typescript",
+    code: 'for (let i = 0; i < 10; i++) {\n  console.log("Hello world");\n}',
+    path: "example.ts",
     height: { type: "content" },
   },
 };
