@@ -27,6 +27,7 @@ pub mod ec;
 pub mod ed25519;
 pub mod hkdf;
 pub mod hmac;
+pub mod ml_dsa;
 pub mod pbkdf2;
 pub mod rsa;
 pub mod x25519;
@@ -140,6 +141,12 @@ pub enum KeyFormat {
     Spki,
     #[serde(rename = "jwk")]
     Jwk,
+    // added in https://wicg.github.io/webcrypto-modern-algos/#subtlecrypto-interface-keyformat.
+    // We do not fully implement the modern-algos spec yet, only for ML-DSA.
+    #[serde(rename = "raw-public")]
+    RawPublic,
+    #[serde(rename = "raw-seed")]
+    RawSeed,
 }
 
 #[derive(Debug)]
@@ -153,6 +160,7 @@ pub enum ImportKeyAlgorithm {
     Hkdf,
     Ed25519,
     X25519,
+    MlDsa(ml_dsa::MlDsaAlgorithm),
 }
 
 pub enum KeyData {
@@ -165,6 +173,8 @@ pub enum ImportKeyInput {
     Pkcs8(Vec<u8>),
     Spki(Vec<u8>),
     Jwk(JsonWebKey),
+    RawPublic(Vec<u8>),
+    RawSeed(Vec<u8>),
 }
 
 pub fn import_key(
@@ -179,6 +189,8 @@ pub fn import_key(
         (KeyFormat::Pkcs8, KeyData::Raw(data)) => ImportKeyInput::Pkcs8(data),
         (KeyFormat::Spki, KeyData::Raw(data)) => ImportKeyInput::Spki(data),
         (KeyFormat::Jwk, KeyData::Jwk(jwk)) => ImportKeyInput::Jwk(jwk),
+        (KeyFormat::RawPublic, KeyData::Raw(data)) => ImportKeyInput::RawPublic(data),
+        (KeyFormat::RawSeed, KeyData::Raw(data)) => ImportKeyInput::RawSeed(data),
         (format, _) => {
             return Err(Error::type_error(format!(
                 "wrong keyData for format {format:?}"
@@ -208,6 +220,9 @@ pub fn import_key(
         ImportKeyAlgorithm::Hkdf => hkdf::import_key(input, extractable, key_usages)?,
         ImportKeyAlgorithm::Ed25519 => ed25519::import_key(input, extractable, key_usages)?,
         ImportKeyAlgorithm::X25519 => x25519::import_key(input, extractable, key_usages)?,
+        ImportKeyAlgorithm::MlDsa(algorithm) => {
+            ml_dsa::import_key(input, algorithm, extractable, key_usages)?
+        },
     };
     key.check_useless()?;
     Ok(key)
@@ -342,6 +357,7 @@ pub enum KeyGenParams {
     AesKw,
     Ed25519,
     X25519,
+    MlDsa(ml_dsa::MlDsaAlgorithm),
 }
 
 pub fn generate_key(
@@ -371,6 +387,9 @@ pub fn generate_key(
         },
         KeyGenParams::Ed25519 => ed25519::generate_keypair(rng, extractable, key_usages)?.into(),
         KeyGenParams::X25519 => x25519::generate_keypair(rng, extractable, key_usages)?.into(),
+        KeyGenParams::MlDsa(algorithm) => {
+            ml_dsa::generate_keypair(algorithm, rng, extractable, key_usages)?.into()
+        },
     };
     match &result {
         CryptoKeyOrPair::Symmetric(key) => key.check_useless()?,
@@ -394,7 +413,9 @@ pub fn export_key(format: KeyFormat, key: &CryptoKey) -> Result<KeyData> {
         | CryptoKeyKind::Ed25519Private { .. }
         | CryptoKeyKind::Ed25519Public { .. }
         | CryptoKeyKind::X25519Private { .. }
-        | CryptoKeyKind::X25519Public { .. } => None,
+        | CryptoKeyKind::X25519Public { .. }
+        | CryptoKeyKind::MlDsaPrivate { .. }
+        | CryptoKeyKind::MlDsaPublic { .. } => None,
     };
     if let Some(algorithm) = unexportable {
         return Err(Error::dom(
@@ -423,6 +444,8 @@ pub fn export_key(format: KeyFormat, key: &CryptoKey) -> Result<KeyData> {
         CryptoKeyKind::Ed25519Public { algorithm: _, key } => key.export_key(format)?,
         CryptoKeyKind::X25519Private { algorithm: _, key } => key.export_key(format)?,
         CryptoKeyKind::X25519Public { algorithm: _, key } => key.export_key(format)?,
+        CryptoKeyKind::MlDsaPrivate { algorithm, key } => key.export_key(algorithm, format)?,
+        CryptoKeyKind::MlDsaPublic { algorithm, key } => key.export_key(algorithm, format)?,
     };
     if let KeyData::Jwk(jwk) = &mut exported {
         jwk.key_ops = Some(key.usages.iter().map(|x| x.to_string()).collect());
@@ -513,6 +536,10 @@ pub enum SignVerifyAlgorithm {
     Ecdsa(ec::EcdsaParams),
     Hmac,
     Ed25519,
+    MlDsa {
+        algorithm: ml_dsa::MlDsaAlgorithm,
+        params: ml_dsa::ContextParams,
+    },
 }
 
 pub fn sign(
@@ -535,6 +562,13 @@ pub fn sign(
         (SignVerifyAlgorithm::Ed25519, CryptoKeyKind::Ed25519Private { algorithm: _, key }) => {
             key.sign(data)
         },
+        (
+            SignVerifyAlgorithm::MlDsa { algorithm, params },
+            CryptoKeyKind::MlDsaPrivate {
+                algorithm: key_algorithm,
+                key,
+            },
+        ) if algorithm == key_algorithm.name => key.sign(params, &rng()?, data)?,
         _ => {
             return Err(Error::dom(
                 "invalid algorithm for key",
@@ -565,6 +599,13 @@ pub fn verify(
         (SignVerifyAlgorithm::Ed25519, CryptoKeyKind::Ed25519Public { algorithm: _, key }) => {
             Ok(key.verify(data, signature))
         },
+        (
+            SignVerifyAlgorithm::MlDsa { algorithm, params },
+            CryptoKeyKind::MlDsaPublic {
+                algorithm: key_algorithm,
+                key,
+            },
+        ) if algorithm == key_algorithm.name => key.verify(params, data, signature),
         _ => Err(Error::dom(
             "invalid algorithm for key",
             DOMExceptionName::InvalidAccessError,

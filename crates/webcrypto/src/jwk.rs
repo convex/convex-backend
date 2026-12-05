@@ -53,6 +53,12 @@ pub struct JsonWebKey {
     pub oth: Option<Vec<RsaOtherPrimesInfo>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub k: Option<String>,
+    /// Public key for `kty: "AKP"` (Algorithm Key Pair) keys, such as ML-DSA.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub r#pub: Option<String>,
+    /// Private key for `kty: "AKP"` keys (for ML-DSA, the 32-byte seed).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub r#priv: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]

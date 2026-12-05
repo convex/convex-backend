@@ -13230,8 +13230,10 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
+ "aws-lc-sys",
  "base64 0.13.1",
  "const-oid 0.9.6",
+ "foreign-types",
  "indexmap 2.14.0",
  "itertools 0.15.0",
  "openssl 0.10.81 (git+https://github.com/convex/rust-openssl?rev=03caf5bc9775242f4b02daa978f86fafbd0e7659)",

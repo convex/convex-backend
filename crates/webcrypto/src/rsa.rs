@@ -408,10 +408,12 @@ pub fn import_key(
                 })
             }
         },
-        ImportKeyInput::Raw(_) => Err(Error::dom(
-            "unsupported import format",
-            DOMExceptionName::NotSupportedError,
-        )),
+        ImportKeyInput::Raw(_) | ImportKeyInput::RawPublic(_) | ImportKeyInput::RawSeed(_) => {
+            Err(Error::dom(
+                "unsupported import format",
+                DOMExceptionName::NotSupportedError,
+            ))
+        },
     }
 }
 
@@ -448,7 +450,7 @@ impl RsaPrivateKey {
                 "invalid export format for RSA private key",
                 DOMExceptionName::InvalidAccessError,
             )),
-            KeyFormat::Raw => Err(Error::dom(
+            KeyFormat::Raw | KeyFormat::RawPublic | KeyFormat::RawSeed => Err(Error::dom(
                 "invalid export format for RSA",
                 DOMExceptionName::NotSupportedError,
             )),
@@ -557,7 +559,7 @@ impl RsaPublicKey {
                 "invalid export format for RSA public key",
                 DOMExceptionName::InvalidAccessError,
             )),
-            KeyFormat::Raw => Err(Error::dom(
+            KeyFormat::Raw | KeyFormat::RawPublic | KeyFormat::RawSeed => Err(Error::dom(
                 "invalid export format for RSA",
                 DOMExceptionName::NotSupportedError,
             )),

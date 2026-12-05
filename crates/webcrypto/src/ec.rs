@@ -420,6 +420,10 @@ pub fn import_key(
                 usages,
             })
         },
+        ImportKeyInput::RawPublic(_) | ImportKeyInput::RawSeed(_) => Err(Error::dom(
+            "unsupported import format",
+            DOMExceptionName::NotSupportedError,
+        )),
     }
 }
 
@@ -473,6 +477,10 @@ impl EcPrivateKey {
             KeyFormat::Spki | KeyFormat::Raw => Err(Error::dom(
                 "invalid export format for EC private key",
                 DOMExceptionName::InvalidAccessError,
+            )),
+            KeyFormat::RawPublic | KeyFormat::RawSeed => Err(Error::dom(
+                "unsupported export format",
+                DOMExceptionName::NotSupportedError,
             )),
         }
     }
@@ -533,6 +541,10 @@ impl EcPublicKey {
             KeyFormat::Pkcs8 => Err(Error::dom(
                 "invalid export format for EC public key",
                 DOMExceptionName::InvalidAccessError,
+            )),
+            KeyFormat::RawPublic | KeyFormat::RawSeed => Err(Error::dom(
+                "unsupported export format",
+                DOMExceptionName::NotSupportedError,
             )),
         }
     }

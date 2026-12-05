@@ -219,6 +219,10 @@ pub fn import_key(
                 })
             }
         },
+        ImportKeyInput::RawPublic(_) | ImportKeyInput::RawSeed(_) => Err(Error::dom(
+            "unsupported import format",
+            DOMExceptionName::NotSupportedError,
+        )),
     }
 }
 
@@ -252,6 +256,10 @@ impl Ed25519PrivateKey {
             KeyFormat::Raw | KeyFormat::Spki => Err(Error::dom(
                 "invalid export format for Ed25519 private key",
                 DOMExceptionName::InvalidAccessError,
+            )),
+            KeyFormat::RawPublic | KeyFormat::RawSeed => Err(Error::dom(
+                "unsupported export format",
+                DOMExceptionName::NotSupportedError,
             )),
         }
     }
@@ -291,6 +299,10 @@ impl Ed25519PublicKey {
             KeyFormat::Pkcs8 => Err(Error::dom(
                 "invalid export format for Ed25519 public key",
                 DOMExceptionName::InvalidAccessError,
+            )),
+            KeyFormat::RawPublic | KeyFormat::RawSeed => Err(Error::dom(
+                "unsupported export format",
+                DOMExceptionName::NotSupportedError,
             )),
         }
     }

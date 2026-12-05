@@ -17,6 +17,7 @@ use webcrypto::{
     ec,
     hkdf,
     hmac,
+    ml_dsa,
     pbkdf2,
     rsa,
     CryptoHash,
@@ -111,6 +112,9 @@ impl FromV8 for JsImportKeyAlgorithm {
             "hkdf" => Ok(ImportKeyAlgorithm::Hkdf),
             "ed25519" => Ok(ImportKeyAlgorithm::Ed25519),
             "x25519" => Ok(ImportKeyAlgorithm::X25519),
+            name @ ("ml-dsa-44" | "ml-dsa-65" | "ml-dsa-87") => {
+                Ok(ImportKeyAlgorithm::MlDsa(name.parse()?))
+            },
             name => anyhow::bail!(DOMException::new(
                 format!("Unrecognized or invalid algorithm {name}"),
                 DOMExceptionName::NotSupportedError
@@ -314,6 +318,9 @@ impl FromV8 for JsKeyGenParams {
             "aes-kw" => Ok(KeyGenParams::AesKw),
             "ed25519" => Ok(KeyGenParams::Ed25519),
             "x25519" => Ok(KeyGenParams::X25519),
+            name @ ("ml-dsa-44" | "ml-dsa-65" | "ml-dsa-87") => {
+                Ok(KeyGenParams::MlDsa(name.parse()?))
+            },
             name => anyhow::bail!(DOMException::new(
                 format!("Unrecognized or invalid algorithm {name}"),
                 DOMExceptionName::NotSupportedError
@@ -454,6 +461,15 @@ impl FromV8 for JsSignVerifyAlgorithm {
             )?)),
             "hmac" => Ok(SignVerifyAlgorithm::Hmac),
             "ed25519" => Ok(SignVerifyAlgorithm::Ed25519),
+            name @ ("ml-dsa-44" | "ml-dsa-65" | "ml-dsa-87") => Ok(SignVerifyAlgorithm::MlDsa {
+                algorithm: name.parse()?,
+                params: if input.is_string() {
+                    // implies no `context`
+                    ml_dsa::ContextParams::default()
+                } else {
+                    ml_dsa::ContextParams::from_v8(scope, input)?
+                },
+            }),
             _ => anyhow::bail!(DOMException::new(
                 "invalid algorithm for key",
                 DOMExceptionName::InvalidAccessError

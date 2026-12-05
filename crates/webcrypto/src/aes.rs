@@ -191,7 +191,10 @@ pub fn import_key(
             jwk.check_ext(extractable)?;
             (data, algorithm)
         },
-        ImportKeyInput::Pkcs8(_) | ImportKeyInput::Spki(_) => {
+        ImportKeyInput::Pkcs8(_)
+        | ImportKeyInput::Spki(_)
+        | ImportKeyInput::RawPublic(_)
+        | ImportKeyInput::RawSeed(_) => {
             return Err(Error::dom(
                 "unsupported import format",
                 DOMExceptionName::NotSupportedError,
@@ -290,10 +293,12 @@ impl AesKey {
                 };
                 Ok(KeyData::Jwk(jwk))
             },
-            KeyFormat::Pkcs8 | KeyFormat::Spki => Err(Error::dom(
-                "unsupported export format",
-                DOMExceptionName::NotSupportedError,
-            )),
+            KeyFormat::Pkcs8 | KeyFormat::Spki | KeyFormat::RawPublic | KeyFormat::RawSeed => {
+                Err(Error::dom(
+                    "unsupported export format",
+                    DOMExceptionName::NotSupportedError,
+                ))
+            },
         }
     }
 
