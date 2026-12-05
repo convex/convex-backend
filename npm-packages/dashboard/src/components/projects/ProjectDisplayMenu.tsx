@@ -1,15 +1,13 @@
-import {
-  CounterClockwiseClockIcon,
-  DashboardIcon,
-  GridIcon,
-  ListBulletIcon,
-  MixerHorizontalIcon,
-} from "@radix-ui/react-icons";
-import { DropdownButton } from "@ui/DropdownButton";
-import { Popover } from "@ui/Popover";
+import { GridIcon, ListBulletIcon } from "@radix-ui/react-icons";
 import { SegmentedControl } from "@ui/SegmentedControl";
+import {
+  DeletionStatus,
+  DeletionStatusRow,
+  DisplayMenu,
+  DisplayRow,
+} from "elements/DisplayMenu";
 
-export type ProjectStatus = "live" | "deleted";
+export type ProjectStatus = DeletionStatus;
 
 export function ProjectDisplayMenu({
   showAsList,
@@ -24,22 +22,7 @@ export function ProjectDisplayMenu({
   onStatusChange?: (status: ProjectStatus) => void;
 }) {
   return (
-    <Popover
-      placement="bottom-start"
-      portal
-      asChild
-      button={({ open }) => (
-        <DropdownButton
-          open={open}
-          icon={<MixerHorizontalIcon className="size-4" />}
-          className="w-fit"
-        >
-          Display
-        </DropdownButton>
-      )}
-      className="flex flex-col gap-3 p-3"
-      padding={false}
-    >
+    <DisplayMenu>
       <DisplayRow label="Layout">
         <SegmentedControl
           size="sm"
@@ -66,47 +49,12 @@ export function ProjectDisplayMenu({
         />
       </DisplayRow>
       {onStatusChange && (
-        <DisplayRow label="Projects">
-          <SegmentedControl
-            size="sm"
-            options={[
-              {
-                value: "live",
-                label: (
-                  <span className="flex items-center gap-1.5">
-                    <DashboardIcon /> Live
-                  </span>
-                ),
-              },
-              {
-                value: "deleted",
-                label: (
-                  <span className="flex items-center gap-1.5">
-                    <CounterClockwiseClockIcon /> Recently deleted
-                  </span>
-                ),
-              },
-            ]}
-            value={status}
-            onChange={onStatusChange}
-          />
-        </DisplayRow>
+        <DeletionStatusRow
+          label="Projects"
+          status={status}
+          onStatusChange={onStatusChange}
+        />
       )}
-    </Popover>
-  );
-}
-
-function DisplayRow({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-6">
-      <span className="text-sm text-content-secondary">{label}</span>
-      {children}
-    </div>
+    </DisplayMenu>
   );
 }

@@ -24,6 +24,7 @@ import { Link } from "@ui/Link";
 import sortBy from "lodash/sortBy";
 import { DeploymentRow } from "./DeploymentRow";
 import { Loading } from "@ui/Loading";
+import { Tooltip } from "@ui/Tooltip";
 
 function PrefixedOption({
   prefix,
@@ -322,24 +323,34 @@ export type DeploymentsWithFilters = ReturnType<
 export function DeploymentToolbar({
   projectFilter,
   filters,
+  disabledReason,
+  children,
 }: {
   projectFilter?: number;
   filters: DeploymentsWithFilters;
+  // Disables every control but the project filter, with this as the tooltip.
+  disabledReason?: string;
+  children?: React.ReactNode;
 }) {
+  const disabled = disabledReason !== undefined;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="min-w-52 shrink-0">
-        <TextInput
-          placeholder="Search deployments"
-          value={filters.searchQuery}
-          onChange={(e) => filters.setSearchQuery(e.target.value)}
-          type="search"
-          id="Search deployments"
-          isSearchLoading={
-            filters.isLoading && filters.debouncedQuery === filters.searchQuery
-          }
-        />
-      </div>
+      <Tooltip asChild tip={disabledReason}>
+        <div className="min-w-52 shrink-0">
+          <TextInput
+            placeholder="Search deployments"
+            value={filters.searchQuery}
+            onChange={(e) => filters.setSearchQuery(e.target.value)}
+            type="search"
+            id="Search deployments"
+            isSearchLoading={
+              filters.isLoading &&
+              filters.debouncedQuery === filters.searchQuery
+            }
+            disabled={disabled}
+          />
+        </div>
+      </Tooltip>
       <Combobox
         label="Project"
         labelHidden
@@ -363,6 +374,8 @@ export function DeploymentToolbar({
       <Combobox
         label="Type"
         labelHidden
+        disabled={disabled}
+        buttonProps={{ tip: disabledReason }}
         Option={(props) => <PrefixedOption prefix="Type:" {...props} />}
         options={[...TYPE_FILTER_OPTIONS]}
         selectedOption={filters.typeFilter}
@@ -378,6 +391,8 @@ export function DeploymentToolbar({
       <Combobox
         label="Creator"
         labelHidden
+        disabled={disabled}
+        buttonProps={{ tip: disabledReason }}
         Option={(props) => <PrefixedOption prefix="Creator:" {...props} />}
         options={filters.memberOptions}
         selectedOption={filters.creatorFilter}
@@ -395,6 +410,8 @@ export function DeploymentToolbar({
       <Combobox
         label="Sort"
         labelHidden
+        disabled={disabled}
+        buttonProps={{ tip: disabledReason }}
         Option={(props) => (
           <PrefixedOption prefix="Sort:" defaultValue="" {...props} />
         )}
@@ -411,7 +428,8 @@ export function DeploymentToolbar({
             : ""
         }
       />
-      {filters.isLoading && (
+      {children}
+      {filters.isLoading && !disabled && (
         <div>
           <Spinner className="size-4 text-content-secondary" />
         </div>

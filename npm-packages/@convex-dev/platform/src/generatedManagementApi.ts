@@ -271,11 +271,60 @@ export interface paths {
         put?: never;
         /**
          * Delete deployment
-         * @description Delete a deployment. This will delete all data and files in the deployment,
-         *     so we recommend creating and downloading a backup before calling this
-         *     endpoint. This does not delete the project itself.
+         * @description Delete a deployment. This takes the deployment offline and soft-delete the
+         *     backing data. Deleted development and production deployments are
+         *     recoverable for 7 days.
          */
         post: operations["delete deployment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{team_id}/deployments/{deployment_name}/recover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recover deployment
+         * @description Bring back a deployment that's still available for recovery.
+         *
+         *     Notes:
+         *     - Development and production deployments are recoverable for 7 days after
+         *       deletion
+         *     - Custom domains are not recovered
+         *     - Deployments are recovered without an expiration time
+         *     - If another deployment has become the default in the meantime, the
+         *       recovered one comes back as a non-default deployment.
+         */
+        post: operations["recover deployment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{project_id}/list_deleted_deployments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List recently deleted deployments
+         * @description List the deployments in a project that were deleted in the last 7 days.
+         *     Deleted development and production deployments are recoverable for 7 days.
+         */
+        get: operations["list deleted deployments"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1139,6 +1188,12 @@ export interface components {
         CancelInvitationArgs: {
             email: string;
         };
+        /** @description Example instance names:
+         *
+         *     tall-sheep-123
+         *
+         *     test-tall-sheep-123  # Prefix of test for internal testing */
+        CloudDeploymentName: string;
         CreateCustomRoleArgs: {
             name: string;
             description?: string | null;
@@ -1230,6 +1285,28 @@ export interface components {
             /** @description The token to delete. This can be its secret value or its name. */
             id: string;
         };
+        DeletedDeployment: {
+            id: components["schemas"]["DeploymentId"];
+            name: components["schemas"]["CloudDeploymentName"];
+            deploymentType: components["schemas"]["DeploymentType"];
+            /** @description The deployment's reference when it was deleted. */
+            reference: components["schemas"]["DeploymentReference"];
+            /** @description Whether this was a default deployment when it was deleted. */
+            isDefault: boolean;
+            creator?: null | components["schemas"]["MemberId"];
+            /**
+             * Format: int64
+             * @description When the deployment was deleted, in milliseconds since epoch.
+             */
+            deletedAt: number;
+            /**
+             * Format: int64
+             * @description Platform API no longer supports recovery after this time (ms since
+             *     epoch).
+             */
+            recoverableUntil: number;
+            unrecoverableReason?: null | components["schemas"]["UnrecoverableReason"];
+        };
         DeletedProject: {
             id: components["schemas"]["ProjectId"];
             name: components["schemas"]["ProjectName"];
@@ -1311,6 +1388,10 @@ export interface components {
         };
         PaginatedDefaultEnvironmentVariablesResponse: {
             items: components["schemas"]["DefaultEnvironmentVariableResponse"][];
+            pagination: components["schemas"]["PaginationMetadata"];
+        };
+        PaginatedDeletedDeploymentsResponse: {
+            items: components["schemas"]["DeletedDeployment"][];
             pagination: components["schemas"]["PaginationMetadata"];
         };
         PaginatedDeletedProjectsResponse: {
@@ -1818,6 +1899,11 @@ export interface components {
             managedByUrl?: string | null;
         };
         TeamSlug: string;
+        /**
+         * @description The reason a deleted deployment can't be recovered.
+         * @enum {string}
+         */
+        UnrecoverableReason: "previewDeployment" | "vercelManagedTeam";
         UpdateCustomRoleArgs: {
             id: components["schemas"]["CustomRoleId"];
             name: string;
@@ -1849,6 +1935,7 @@ export type AttributionClaims = components['schemas']['AttributionClaims'];
 export type AuditLogActor = components['schemas']['AuditLogActor'];
 export type AuditLogEventResponse = components['schemas']['AuditLogEventResponse'];
 export type CancelInvitationArgs = components['schemas']['CancelInvitationArgs'];
+export type CloudDeploymentName = components['schemas']['CloudDeploymentName'];
 export type CreateCustomRoleArgs = components['schemas']['CreateCustomRoleArgs'];
 export type CreateDeploymentType = components['schemas']['CreateDeploymentType'];
 export type CreateInvitationArgs = components['schemas']['CreateInvitationArgs'];
@@ -1863,6 +1950,7 @@ export type DefaultEnvironmentVariableResponse = components['schemas']['DefaultE
 export type DeleteCustomRoleArgs = components['schemas']['DeleteCustomRoleArgs'];
 export type DeletePersonalAccessTokenArgs = components['schemas']['DeletePersonalAccessTokenArgs'];
 export type DeleteTeamAccessTokenArgs = components['schemas']['DeleteTeamAccessTokenArgs'];
+export type DeletedDeployment = components['schemas']['DeletedDeployment'];
 export type DeletedProject = components['schemas']['DeletedProject'];
 export type DeployKey = components['schemas']['DeployKey'];
 export type DeploymentClass = components['schemas']['DeploymentClass'];
@@ -1885,6 +1973,7 @@ export type MemberId = components['schemas']['MemberId'];
 export type MintLocalAiGatewayJwtArgs = components['schemas']['MintLocalAiGatewayJwtArgs'];
 export type MintLocalAiGatewayJwtResponse = components['schemas']['MintLocalAiGatewayJwtResponse'];
 export type PaginatedDefaultEnvironmentVariablesResponse = components['schemas']['PaginatedDefaultEnvironmentVariablesResponse'];
+export type PaginatedDeletedDeploymentsResponse = components['schemas']['PaginatedDeletedDeploymentsResponse'];
 export type PaginatedDeletedProjectsResponse = components['schemas']['PaginatedDeletedProjectsResponse'];
 export type PaginatedDeploymentsResponse = components['schemas']['PaginatedDeploymentsResponse'];
 export type PaginatedPersonalAccessTokensResponse = components['schemas']['PaginatedPersonalAccessTokensResponse'];
@@ -1937,6 +2026,7 @@ export type TeamMemberCustomRole = components['schemas']['TeamMemberCustomRole']
 export type TeamName = components['schemas']['TeamName'];
 export type TeamResponse = components['schemas']['TeamResponse'];
 export type TeamSlug = components['schemas']['TeamSlug'];
+export type UnrecoverableReason = components['schemas']['UnrecoverableReason'];
 export type UpdateCustomRoleArgs = components['schemas']['UpdateCustomRoleArgs'];
 export type UpdateDefaultEnvironmentVariablesArgs = components['schemas']['UpdateDefaultEnvironmentVariablesArgs'];
 export type UpdateTeamMemberRoleArgs = components['schemas']['UpdateTeamMemberRoleArgs'];
@@ -2302,6 +2392,55 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    "recover deployment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Team ID */
+                team_id: components["schemas"]["TeamId"];
+                /** @description Deployment Name */
+                deployment_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    "list deleted deployments": {
+        parameters: {
+            query?: {
+                /** @description Cursor from the previous page. */
+                cursor?: string | null;
+                /** @description Maximum number of deployments to return (1–100, defaults to 100). */
+                limit?: number | null;
+            };
+            header?: never;
+            path: {
+                /** @description Project ID */
+                project_id: components["schemas"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedDeletedDeploymentsResponse"];
+                };
             };
         };
     };

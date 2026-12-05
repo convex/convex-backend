@@ -19,8 +19,10 @@ import { HighlightMatch } from "elements/HighlightMatch";
 // so missing lastDeployTime means "never deployed" rather than unknown.
 const DEPLOY_TRACKING_CUTOFF = new Date("2026-03-01T00:00:00Z").getTime();
 
-function deploymentTypeLabel(deployment: PlatformDeploymentResponse): string {
-  switch (deployment.deploymentType) {
+export function deploymentTypeLabel(
+  deploymentType: PlatformDeploymentResponse["deploymentType"],
+): string {
+  switch (deploymentType) {
     case "prod":
       return "Production";
     case "dev":
@@ -82,14 +84,17 @@ export function DeploymentRow({
         )}
 
         {/* Deployment type icon */}
-        <Tooltip tip={deploymentTypeLabel(deployment)}>
+        <Tooltip
+          tip={deploymentTypeLabel(deployment.deploymentType)}
+          aria-label={deploymentTypeLabel(deployment.deploymentType)}
+        >
           <div
             className={cn(
               "relative z-10 inline-flex shrink-0 items-center justify-center self-center rounded-full p-1 ring-3 ring-background-secondary",
               deploymentTypeColorClasses(deployment.deploymentType),
             )}
           >
-            <DeploymentIcon deployment={deployment} />
+            <DeploymentTypeIcon deploymentType={deployment.deploymentType} />
           </div>
         </Tooltip>
 
@@ -153,21 +158,21 @@ export function DeploymentRow({
   );
 }
 
-function DeploymentIcon({
-  deployment,
+export function DeploymentTypeIcon({
+  deploymentType,
 }: {
-  deployment: PlatformDeploymentResponse;
+  deploymentType: PlatformDeploymentResponse["deploymentType"];
 }) {
-  if (deployment.deploymentType === "dev") {
+  if (deploymentType === "dev") {
     return <CommandLineIcon className="size-3.5" />;
   }
-  if (deployment.deploymentType === "prod") {
+  if (deploymentType === "prod") {
     return <SignalIcon className="size-3.5" />;
   }
-  if (deployment.deploymentType === "preview") {
+  if (deploymentType === "preview") {
     return <Pencil2Icon className="size-3.5" />;
   }
-  if (deployment.deploymentType === "custom") {
+  if (deploymentType === "custom") {
     return <WrenchIcon className="size-3.5" />;
   }
   return null;

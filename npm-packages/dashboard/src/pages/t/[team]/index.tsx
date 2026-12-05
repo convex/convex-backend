@@ -11,11 +11,7 @@ import {
   ProjectStatus,
 } from "components/projects/ProjectDisplayMenu";
 import { DeletedProjectGrid } from "components/projects/RecentlyDeletedProjects";
-import {
-  DeploymentList,
-  DeploymentToolbar,
-  useDeploymentsWithFilters,
-} from "components/deployments/DeploymentList";
+import { DeploymentsView } from "components/deployments/DeploymentsView";
 import { usePaginatedProjects } from "api/projects";
 import {
   useProjectsPageSize,
@@ -220,22 +216,6 @@ function TeamContent({
         />
       )}
     </>
-  );
-}
-
-function DeploymentsView({
-  team,
-  projectFilter,
-}: {
-  team: TeamResponse;
-  projectFilter?: number;
-}) {
-  const filters = useDeploymentsWithFilters(team.id, projectFilter);
-  return (
-    <div className="flex flex-col gap-4">
-      <DeploymentToolbar projectFilter={projectFilter} filters={filters} />
-      <DeploymentList team={team} filters={filters} />
-    </div>
   );
 }
 

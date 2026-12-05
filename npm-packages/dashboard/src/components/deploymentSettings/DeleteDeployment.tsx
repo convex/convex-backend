@@ -22,6 +22,23 @@ import { useCurrentProject } from "api/projects";
 import { deploymentResource } from "lib/permissions";
 import { permissionDeniedTip } from "elements/permissionDeniedTip";
 import { DEPLOYMENT_SETTINGS_SECTIONS } from "lib/sectionAnchors";
+import { useLaunchDarkly } from "hooks/useLaunchDarkly";
+
+const RECOVERABLE_FOR_7_DAYS =
+  "Deleted deployments can be recovered for 7 days, after which they're no longer recoverable.";
+
+// Mirrors the server: preview deployments and deployments in Vercel-managed
+// teams can't be recovered.
+function useIsRecoverableAfterDeletion(deploymentType: string) {
+  const { deploymentRecovery } = useLaunchDarkly();
+  const team = useCurrentTeam();
+  return (
+    deploymentRecovery &&
+    deploymentType !== "preview" &&
+    team !== undefined &&
+    team.managedBy !== "vercel"
+  );
+}
 
 export function DeleteDeployment() {
   const { useCurrentDeployment, deploymentsURI } = useContext(
@@ -58,6 +75,7 @@ export function DeleteDeployment() {
   );
 
   const canDelete = hasAdminPermissions || canDeleteCustom === true;
+  const isRecoverable = useIsRecoverableAfterDeletion(deploymentType);
 
   if (!deployment) {
     return null;
@@ -108,8 +126,10 @@ export function DeleteDeployment() {
                 This is a Production deployment.{" "}
               </span>
             )}
-            All data and files in this deployment will be permanently deleted. A
-            confirmation dialog will appear before proceeding.
+            {isRecoverable
+              ? `All data and files in this deployment will be deleted. ${RECOVERABLE_FOR_7_DAYS}`
+              : "All data and files in this deployment will be permanently deleted."}{" "}
+            A confirmation dialog will appear before proceeding.
           </p>
           <p className="text-sm text-content-primary">
             <span className="font-semibold">
@@ -168,6 +188,9 @@ function DeleteDeploymentModal({
     (documents.status === "error" &&
       permissionDenial(documents.error) !== null);
   const isProd = deployment.deploymentType === "prod";
+  const isRecoverable = useIsRecoverableAfterDeletion(
+    deployment.deploymentType,
+  );
 
   const [acceptedConsequences, setAcceptedConsequences] = useState(false);
 
@@ -213,7 +236,9 @@ function DeleteDeploymentModal({
                 deployment and all associated data.
               </p>
               <span className="font-semibold">
-                Deleted deployments cannot be recovered.
+                {isRecoverable
+                  ? RECOVERABLE_FOR_7_DAYS
+                  : "Deleted deployments cannot be recovered."}
               </span>
 
               {showAdditionalConfirmation && (

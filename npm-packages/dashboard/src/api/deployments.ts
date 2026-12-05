@@ -10,6 +10,7 @@ import {
   useManagementApiInfiniteQuery,
   useManagementApiMutation,
   useManagementApiQuery,
+  useMutateManagementApi,
 } from "./api";
 import { fillPageMiddleware } from "./fillPage";
 import { useDeploymentsPageSize } from "hooks/useDeploymentsPageSize";
@@ -147,6 +148,45 @@ export function useDeleteDeployment(
   });
 
   return deleteDeployment;
+}
+
+const DELETED_DEPLOYMENTS_PATH =
+  "/projects/{project_id}/list_deleted_deployments";
+
+export function useDeletedDeployments(
+  projectId: number,
+  cursor: string | undefined,
+  limit: number,
+) {
+  const { data, isLoading, error } = useManagementApiQuery({
+    path: DELETED_DEPLOYMENTS_PATH,
+    pathParams: { project_id: projectId },
+    queryParams: { cursor, limit },
+    swrOptions: { keepPreviousData: false },
+  });
+  return { data, isLoading, hasError: Boolean(error) };
+}
+
+export function useRecoverDeployment(
+  teamId: number,
+  projectId: number,
+  deploymentName: string,
+) {
+  const recover = useManagementApiMutation({
+    path: "/teams/{team_id}/deployments/{deployment_name}/recover",
+    pathParams: { team_id: teamId, deployment_name: deploymentName },
+    mutateKey: DELETED_DEPLOYMENTS_PATH,
+    mutatePathParams: { project_id: projectId },
+    successToast: "Deployment recovered.",
+  });
+  const mutateManagement = useMutateManagementApi();
+  return useCallback(async () => {
+    await recover();
+    await mutateManagement([
+      "/projects/{project_id}/list_deployments",
+      { params: { path: { project_id: projectId } } },
+    ]);
+  }, [recover, mutateManagement, projectId]);
 }
 
 export function useTransferDeployment(deploymentName: string) {

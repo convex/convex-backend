@@ -854,7 +854,7 @@
           "Deployments"
         ],
         "summary": "Delete deployment",
-        "description": "Delete a deployment. This will delete all data and files in the deployment,\nso we recommend creating and downloading a backup before calling this\nendpoint. This does not delete the project itself.",
+        "description": "Delete a deployment. This takes the deployment offline and soft-delete the\nbacking data. Deleted development and production deployments are\nrecoverable for 7 days.",
         "operationId": "delete deployment",
         "parameters": [
           {
@@ -884,6 +884,127 @@
           },
           {
             "Preview Deploy Key": []
+          }
+        ]
+      }
+    },
+    "/teams/{team_id}/deployments/{deployment_name}/recover": {
+      "post": {
+        "tags": [
+          "Deployments"
+        ],
+        "summary": "Recover deployment",
+        "description": "Bring back a deployment that's still available for recovery.\n\nNotes:\n- Development and production deployments are recoverable for 7 days after\n  deletion\n- Custom domains are not recovered\n- Deployments are recovered without an expiration time\n- If another deployment has become the default in the meantime, the\n  recovered one comes back as a non-default deployment.",
+        "operationId": "recover deployment",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Team ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TeamId"
+            }
+          },
+          {
+            "name": "deployment_name",
+            "in": "path",
+            "description": "Deployment Name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "PAT": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      }
+    },
+    "/projects/{project_id}/list_deleted_deployments": {
+      "get": {
+        "tags": [
+          "Deployments"
+        ],
+        "summary": "List recently deleted deployments",
+        "description": "List the deployments in a project that were deleted in the last 7 days.\nDeleted development and production deployments are recoverable for 7 days.",
+        "operationId": "list deleted deployments",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "description": "Project ID",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Cursor from the previous page.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum number of deployments to return (1–100, defaults to 100).",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedDeletedDeploymentsResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "PAT": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
           }
         ]
       }
@@ -3197,6 +3318,10 @@
         },
         "additionalProperties": false
       },
+      "CloudDeploymentName": {
+        "type": "string",
+        "description": "Example instance names:\n\ntall-sheep-123\n\ntest-tall-sheep-123  # Prefix of test for internal testing"
+      },
       "CreateCustomRoleArgs": {
         "type": "object",
         "required": [
@@ -3465,6 +3590,68 @@
           }
         },
         "additionalProperties": false
+      },
+      "DeletedDeployment": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "deploymentType",
+          "reference",
+          "isDefault",
+          "deletedAt",
+          "recoverableUntil"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/DeploymentId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/CloudDeploymentName"
+          },
+          "deploymentType": {
+            "$ref": "#/components/schemas/DeploymentType"
+          },
+          "reference": {
+            "$ref": "#/components/schemas/DeploymentReference",
+            "description": "The deployment's reference when it was deleted."
+          },
+          "isDefault": {
+            "type": "boolean",
+            "description": "Whether this was a default deployment when it was deleted."
+          },
+          "creator": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MemberId"
+              }
+            ]
+          },
+          "deletedAt": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the deployment was deleted, in milliseconds since epoch."
+          },
+          "recoverableUntil": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Platform API no longer supports recovery after this time (ms since\nepoch)."
+          },
+          "unrecoverableReason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UnrecoverableReason",
+                "description": "Why the deployment cannot be recovered, `null` if it can be recovered."
+              }
+            ]
+          }
+        }
       },
       "DeletedProject": {
         "type": "object",
@@ -3762,6 +3949,24 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DefaultEnvironmentVariableResponse"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMetadata"
+          }
+        }
+      },
+      "PaginatedDeletedDeploymentsResponse": {
+        "type": "object",
+        "required": [
+          "items",
+          "pagination"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeletedDeployment"
             }
           },
           "pagination": {
@@ -5278,6 +5483,14 @@
       },
       "TeamSlug": {
         "type": "string"
+      },
+      "UnrecoverableReason": {
+        "type": "string",
+        "description": "The reason a deleted deployment can't be recovered.",
+        "enum": [
+          "previewDeployment",
+          "vercelManagedTeam"
+        ]
       },
       "UpdateCustomRoleArgs": {
         "type": "object",
