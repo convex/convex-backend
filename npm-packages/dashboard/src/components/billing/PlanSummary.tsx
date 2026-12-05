@@ -558,7 +558,9 @@ export function BusinessPlanSummary({
               showSpend &&
               pricing.status === "ready" &&
               !unavailableWhenFiltered
-                ? section.metric === "aiGatewayCost"
+                ? // AI Gateway spend is shown at cost; percentage discounts
+                  // don't apply to it.
+                  section.metric === "aiGatewayCost"
                   ? aiCostFailed || aiGatewayCost === undefined
                     ? undefined
                     : {
