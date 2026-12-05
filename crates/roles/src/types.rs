@@ -167,6 +167,9 @@ pub enum ProjectTokenKind {
 /// resource being acted on; those IDs are used at runtime for permission
 /// checks and never appear on the wire. See [`RoleStatementAction`] for the
 /// wire-format mirror.
+///
+/// See `PLATFORM_API_CONVENTIONS.md` for when to add a variant instead of
+/// reusing one.
 #[derive(Debug, PartialEq, Eq, Clone, strum::Display)]
 pub enum RolePolicyAction {
     // Team
