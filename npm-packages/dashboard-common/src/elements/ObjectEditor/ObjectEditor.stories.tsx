@@ -40,3 +40,30 @@ export const Primary: Story = {
     mode: "editField",
   },
 };
+
+export const Document: Story = {
+  args: {
+    defaultValue: {
+      name: "Frodo Baggins",
+      email: "frodo@fellowship.example",
+      home: "Bag End",
+      ringBearer: true,
+      companions: ["Samwise", "Merry", "Pippin"],
+    },
+    onChange: fn(),
+    onError: fn(),
+    path: "document",
+    mode: "editDocument",
+    showLineNumbers: true,
+  },
+};
+
+export const WithError: Story = {
+  args: {
+    defaultInnerText: '{\n  name: "Samwise Gamgee",\n  age: 38n + ,\n}',
+    onChange: fn(),
+    onError: fn(),
+    path: "document",
+    mode: "editDocument",
+  },
+};

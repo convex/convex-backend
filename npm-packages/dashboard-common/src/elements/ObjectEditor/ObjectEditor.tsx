@@ -16,10 +16,12 @@ import { useCurrentTheme } from "@common/lib/useCurrentTheme";
 import { cn } from "@ui/cn";
 import { useIsMobileDevice } from "@ui/useIsMobileDevice";
 import { DeploymentInfoContext } from "@common/lib/deploymentContext";
+import { useCodeMirrorEnabled } from "@common/elements/CodeMirror/flag";
 import { ConvexValidationError } from "./ast/types";
 import { WalkAstOptions } from "./ast/walkAst";
 import { registerIdCommands, useIdDecorations } from "./useIdDecorations";
 import { PlainObjectEditor } from "./PlainObjectEditor";
+import * as CodeMirror from "./CodeMirror/ObjectEditor";
 import {
   handleCodeChange,
   initialCursorPosition,
@@ -74,6 +76,7 @@ export type ObjectEditorProps = {
 
 export function ObjectEditor(props: ObjectEditorProps) {
   const isMobile = useIsMobileDevice();
+  const codeMirrorEnabled = useCodeMirrorEnabled();
   const valueRef = useRef(props.defaultValue);
   const onChangeRef = useRef(props.onChange);
   onChangeRef.current = props.onChange;
@@ -107,6 +110,18 @@ export function ObjectEditor(props: ObjectEditorProps) {
         placeholder={props.placeholder}
         className={cn(props.className, props.editorClassname)}
         aria-label={props["aria-label"]}
+      />
+    );
+  }
+
+  if (codeMirrorEnabled) {
+    return (
+      <CodeMirror.ObjectEditor
+        // The editor is seeded once, so a new `path` starts a new editor.
+        key={props.path}
+        {...props}
+        defaultValue={valueRef.current}
+        onChange={handleChange}
       />
     );
   }
