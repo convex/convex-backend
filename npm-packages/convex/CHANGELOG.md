@@ -13,6 +13,10 @@
   `"metadataOnly"`) for each deployment. `readOnly` is now always present, and
   is true for production under `--cautiously-allow-production-pii`, since `run`
   and the environment variable tools still reject it there.
+- `AuthProvider`'s `customJwt` `algorithm` accepts `"ML-DSA-44"`,
+  `"ML-DSA-65"` and `"ML-DSA-87"`, the post-quantum signature algorithms that
+  [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964) defines for JWTs. A
+  deployment refuses them at deploy time until its backend has enabled them.
 
 ## 1.51.1
 

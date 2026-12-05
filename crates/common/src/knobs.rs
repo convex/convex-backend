@@ -2337,6 +2337,29 @@ pub static DEPLOYMENT_JWT_MAX_LIFETIME: LazyLock<Duration> = LazyLock::new(|| {
 pub static DEPLOYMENT_JWKS_MAX_AGE: LazyLock<Duration> =
     LazyLock::new(|| Duration::from_secs(env_config("DEPLOYMENT_JWKS_MAX_AGE_SECONDS", 300)));
 
+/// Whether a deployment may start using an ML-DSA algorithm (`ML-DSA-44`,
+/// `ML-DSA-65`, `ML-DSA-87`) for a `customJwt` provider.
+///
+/// Off by default. The backend reads it each time it stores a deployment's
+/// providers. The function runner never reads it.
+///
+/// Turn it on only once no rollback target predates ML-DSA support, for the
+/// backend and for the function runner:
+/// - An older backend can't parse a stored provider that names ML-DSA. It reads
+///   every stored provider on each authentication, each push, and each change
+///   of an environment variable or the canonical URL, so all of those fail for
+///   a deployment that has such a provider.
+/// - An older function runner can't evaluate an auth config that names ML-DSA,
+///   so that deployment's pushes, and its changes of an environment variable or
+///   the canonical URL, fail.
+///
+/// Turning it off again locks no deployment out. A deployment keeps the
+/// ML-DSA algorithms its stored providers use: its tokens verify, and it can
+/// still push and change environment variables and its canonical URL. It is
+/// refused only an ML-DSA algorithm that none of its stored providers uses.
+pub static CUSTOM_JWT_ML_DSA: LazyLock<bool> =
+    LazyLock::new(|| env_config("CUSTOM_JWT_ML_DSA", false));
+
 /// Max number of log lines in a single V8 action
 pub static MAX_LOG_LINES_V8_ACTIONS: LazyLock<usize> =
     LazyLock::new(|| env_config("MAX_LOG_LINES_V8_ACTIONS", 1024).max(1));

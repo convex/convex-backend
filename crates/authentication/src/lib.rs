@@ -8,12 +8,16 @@ use std::{
 use anyhow::Context;
 use biscuit::{
     jwk::JWKSet,
+    ClaimsSet,
     TemporalOptions,
     ValidationOptions,
     JWT,
 };
 use chrono::TimeZone;
-use common::auth::AuthInfo;
+use common::auth::{
+    AuthInfo,
+    SignatureAlgorithm,
+};
 use data_url::DataUrl;
 use errors::ErrorMetadata;
 use futures::Future;
@@ -42,17 +46,23 @@ use serde::{
     Serialize,
 };
 use sync_types::AuthenticationToken;
+use webcrypto::ml_dsa::MlDsaAlgorithm;
 
 pub mod access_token_auth;
 pub mod application_auth;
 pub mod metrics;
+pub mod ml_dsa;
+
+/// What a client is told, where errors are redacted, when a token's key isn't
+/// found or its signature is wrong.
+const REDACTED_KEY_OR_SIGNATURE_ERROR: &str = "Could not decode token. The JWT's 'kid' (key ID) \
+                                               header doesn't match any key in the provider's \
+                                               JWKS, or the JWT signature is invalid.";
 
 fn redact_jwt_error_if_needed(error_msg: &str) -> String {
     if error_msg.contains("Could not decode token. The JWT's 'kid'") {
         // Remove specific kid value details in prod
-        "Could not decode token. The JWT's 'kid' (key ID) header doesn't match any key in the \
-         provider's JWKS, or the JWT signature is invalid."
-            .to_string()
+        REDACTED_KEY_OR_SIGNATURE_ERROR.to_string()
     } else if error_msg.contains("Could not decode token. The JWT is missing a 'kid'") {
         // Remove detailed kid guidance but keep helpful info
         "Could not decode token. The JWT is missing a 'kid' (key ID) header, or the JWT signature \
@@ -311,53 +321,42 @@ where
         } => {
             let jwks_body = fetch_jwks(&jwks_uri, http_client).await?;
             metrics::log_jwks_response_size(metrics::CUSTOMJWT, jwks_body.len());
-            let jwks: JWKSet<biscuit::Empty> = serde_json::de::from_slice(&jwks_body)
-                .with_context(|| {
-                    ErrorMetadata::unauthenticated(
-                        "InvalidAuthHeader",
-                        format!(
-                            "Invalid JWKS response body from '{jwks_uri}'. The response is not \
-                             valid JSON or doesn't match the expected JWKS format."
-                        ),
-                    )
-                })?;
-            metrics::log_jwks_keys(metrics::CUSTOMJWT, jwks.keys.len());
-            for key in &jwks.keys {
-                if let Some(algorithm) = &key.common.algorithm {
-                    metrics::log_jwks_algorithm(metrics::CUSTOMJWT, algorithm);
-                }
-            }
-            let token = JWT::<serde_json::Value, biscuit::Empty>::new_encoded(&token_str.0);
-            let decoded_token = token
-                .decode_with_jwks(&jwks, Some(algorithm.into()))
-                .with_context(|| {
-                    // Try to extract more specific error information
-                    let unverified_header = token.unverified_header().ok();
-                    let kid = unverified_header.and_then(|h| h.registered.key_id.clone());
-
-                    let detailed_msg = if let Some(kid) = kid {
-                        format!(
-                            "Could not decode token. The JWT's 'kid' (key ID) header is '{kid}', \
-                             does this key match any key in the provider's JWKS?"
-                        )
-                    } else {
-                        "Could not decode token. JWT may be missing a 'kid' (key ID) header."
-                            .to_string()
-                    };
-
-                    let final_msg = if should_redact_errors {
-                        redact_jwt_error_if_needed(&detailed_msg)
-                    } else {
-                        detailed_msg
-                    };
-
-                    ErrorMetadata::unauthenticated("InvalidAuthHeader", final_msg)
-                })?;
-            metrics::log_jwt_algorithm(
-                metrics::CUSTOMJWT,
-                &decoded_token.header()?.registered.algorithm,
-            );
-            let payload = decoded_token.payload()?;
+            let claims = match algorithm {
+                SignatureAlgorithm::RS256 => verify_custom_jwt_with_biscuit(
+                    &token_str.0,
+                    &jwks_body,
+                    &jwks_uri,
+                    biscuit::jwa::SignatureAlgorithm::RS256,
+                    should_redact_errors,
+                )?,
+                SignatureAlgorithm::ES256 => verify_custom_jwt_with_biscuit(
+                    &token_str.0,
+                    &jwks_body,
+                    &jwks_uri,
+                    biscuit::jwa::SignatureAlgorithm::ES256,
+                    should_redact_errors,
+                )?,
+                SignatureAlgorithm::MlDsa44 => verify_custom_jwt_with_ml_dsa(
+                    &token_str.0,
+                    &jwks_body,
+                    MlDsaAlgorithm::MlDsa44,
+                    should_redact_errors,
+                )?,
+                SignatureAlgorithm::MlDsa65 => verify_custom_jwt_with_ml_dsa(
+                    &token_str.0,
+                    &jwks_body,
+                    MlDsaAlgorithm::MlDsa65,
+                    should_redact_errors,
+                )?,
+                SignatureAlgorithm::MlDsa87 => verify_custom_jwt_with_ml_dsa(
+                    &token_str.0,
+                    &jwks_body,
+                    MlDsaAlgorithm::MlDsa87,
+                    should_redact_errors,
+                )?,
+            };
+            // Everything below is the same for every algorithm.
+            let payload = &claims;
             let Some(ref token_issuer) = payload.registered.issuer else {
                 anyhow::bail!(ErrorMetadata::unauthenticated(
                     "InvalidAuthHeader",
@@ -409,7 +408,8 @@ where
                 },
                 ..Default::default()
             };
-            decoded_token
+            claims
+                .registered
                 .validate(validation_options)
                 .map_err(|original_error| {
                     eprintln!("Original validation error: {original_error:?}");
@@ -420,7 +420,7 @@ where
                         format!("Could not validate token: {msg}"),
                     )
                 })?;
-            UserIdentity::from_custom_jwt(decoded_token, token_str.0).context(
+            UserIdentity::from_custom_jwt(&claims, token_str.0).context(
                 ErrorMetadata::unauthenticated(
                     "InvalidAuthHeader",
                     "Could not verify token claim. Check that the JWT contains valid claims and \
@@ -428,6 +428,123 @@ where
                 ),
             )
         },
+    }
+}
+
+/// Verifies an RS256 or ES256 `customJwt` token with `biscuit` and returns
+/// its claims.
+fn verify_custom_jwt_with_biscuit(
+    token_str: &str,
+    jwks_body: &[u8],
+    jwks_uri: &str,
+    algorithm: biscuit::jwa::SignatureAlgorithm,
+    should_redact_errors: bool,
+) -> anyhow::Result<ClaimsSet<serde_json::Value>> {
+    // A provider for these algorithms never uses an ML-DSA key, and `biscuit`
+    // can't parse a key set that holds one.
+    let without_akp_keys = ml_dsa::without_akp_keys(jwks_body);
+    let jwks_body = without_akp_keys.as_deref().unwrap_or(jwks_body);
+    let jwks: JWKSet<biscuit::Empty> =
+        serde_json::de::from_slice(jwks_body).with_context(|| {
+            ErrorMetadata::unauthenticated(
+                "InvalidAuthHeader",
+                format!(
+                    "Invalid JWKS response body from '{jwks_uri}'. The response is not valid JSON \
+                     or doesn't match the expected JWKS format."
+                ),
+            )
+        })?;
+    metrics::log_jwks_keys(metrics::CUSTOMJWT, jwks.keys.len());
+    for key in &jwks.keys {
+        if let Some(algorithm) = &key.common.algorithm {
+            metrics::log_jwks_algorithm(metrics::CUSTOMJWT, algorithm);
+        }
+    }
+    let token = JWT::<serde_json::Value, biscuit::Empty>::new_encoded(token_str);
+    let decoded_token = token
+        .decode_with_jwks(&jwks, Some(algorithm))
+        .with_context(|| {
+            // Try to extract more specific error information
+            let unverified_header = token.unverified_header().ok();
+            let kid = unverified_header.and_then(|h| h.registered.key_id.clone());
+
+            let detailed_msg = if let Some(kid) = kid {
+                format!(
+                    "Could not decode token. The JWT's 'kid' (key ID) header is '{kid}', does \
+                     this key match any key in the provider's JWKS?"
+                )
+            } else {
+                "Could not decode token. JWT may be missing a 'kid' (key ID) header.".to_string()
+            };
+
+            let final_msg = if should_redact_errors {
+                redact_jwt_error_if_needed(&detailed_msg)
+            } else {
+                detailed_msg
+            };
+
+            ErrorMetadata::unauthenticated("InvalidAuthHeader", final_msg)
+        })?;
+    metrics::log_jwt_algorithm(
+        metrics::CUSTOMJWT,
+        &decoded_token.header()?.registered.algorithm,
+    );
+    Ok(decoded_token.payload()?.clone())
+}
+
+/// Verifies an ML-DSA `customJwt` token and returns its claims.
+fn verify_custom_jwt_with_ml_dsa(
+    token_str: &str,
+    jwks_body: &[u8],
+    algorithm: MlDsaAlgorithm,
+    should_redact_errors: bool,
+) -> anyhow::Result<ClaimsSet<serde_json::Value>> {
+    let payload = ml_dsa::verify_compact(token_str, jwks_body, algorithm).map_err(|e| {
+        ErrorMetadata::unauthenticated(
+            "InvalidAuthHeader",
+            ml_dsa_error_message(&e, should_redact_errors),
+        )
+    })?;
+    metrics::log_jwt_algorithm(metrics::CUSTOMJWT, &algorithm);
+    // Routing has parsed these claims once already, to find the provider, so
+    // this is not expected to fail.
+    ml_dsa::claims_from_payload(&payload).context(ErrorMetadata::unauthenticated(
+        "InvalidAuthHeader",
+        "Could not decode token. The JWT's payload is not a valid set of claims.",
+    ))
+}
+
+/// What a client is told when an ML-DSA token is refused.
+///
+/// Where errors are redacted, the answer does not depend on how the provider
+/// is set up: not on which ML-DSA parameter set it names, and not on which of
+/// its key set or the signature was wrong. Those errors all get the text the
+/// other algorithms give for a key that isn't found or a wrong signature.
+///
+/// The errors that are kept are about the token alone, and
+/// [`ml_dsa::verify_compact`] makes each of those checks before it compares
+/// anything with the provider. They are worded differently from the RS256 and
+/// ES256 errors, so a client can tell that a provider uses ML-DSA, but not
+/// which parameter set.
+fn ml_dsa_error_message(error: &ml_dsa::VerifyError, should_redact_errors: bool) -> String {
+    use ml_dsa::VerifyError;
+    let about_the_token_alone = match error {
+        VerifyError::Parts
+        | VerifyError::Encoding(_)
+        | VerifyError::Header
+        | VerifyError::Critical
+        | VerifyError::KidMissing => true,
+        VerifyError::Algorithm { .. }
+        | VerifyError::Jwks
+        | VerifyError::KeyNotFound { .. }
+        | VerifyError::KeyAmbiguous { .. }
+        | VerifyError::PublicKey { .. }
+        | VerifyError::Signature => false,
+    };
+    if should_redact_errors && !about_the_token_alone {
+        REDACTED_KEY_OR_SIGNATURE_ERROR.to_string()
+    } else {
+        format!("Could not verify token: {error}.")
     }
 }
 

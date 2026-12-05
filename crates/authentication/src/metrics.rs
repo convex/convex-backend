@@ -37,8 +37,26 @@ register_convex_counter!(
 
 // Bound label cardinality as the verification libraries add algorithm variants.
 const RECOGNIZED_ALGORITHMS: &[&str] = &[
-    "HS256", "HS384", "HS512", "RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "ES256K",
-    "PS256", "PS384", "PS512", "EdDSA", "Ed25519", "Ed448", "none",
+    "HS256",
+    "HS384",
+    "HS512",
+    "RS256",
+    "RS384",
+    "RS512",
+    "ES256",
+    "ES384",
+    "ES512",
+    "ES256K",
+    "PS256",
+    "PS384",
+    "PS512",
+    "EdDSA",
+    "Ed25519",
+    "Ed448",
+    "ML-DSA-44",
+    "ML-DSA-65",
+    "ML-DSA-87",
+    "none",
 ];
 
 pub(crate) fn log_jwks_response_size(provider: &'static str, size: usize) {

@@ -886,6 +886,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "aws-lc-rs",
  "base64 0.13.1",
  "biscuit",
  "chrono",
@@ -896,6 +897,7 @@ dependencies = [
  "fastrace",
  "futures",
  "http 1.5.0",
+ "indexmap 2.14.0",
  "keybroker",
  "metrics",
  "mime",
@@ -905,8 +907,10 @@ dependencies = [
  "serde",
  "serde_json",
  "strum 0.28.0",
+ "thiserror 2.0.20",
  "tokio",
  "tracing",
+ "webcrypto",
 ]
 
 [[package]]
@@ -7223,8 +7227,10 @@ dependencies = [
  "fastrace",
  "futures",
  "futures-async-stream",
+ "governor",
  "humansize",
  "imbl",
+ "indexing",
  "keybroker",
  "maplit",
  "metrics",
@@ -7248,6 +7254,7 @@ dependencies = [
  "serde_bytes",
  "serde_json",
  "serde_with",
+ "sqlite",
  "storage",
  "strum 0.28.0",
  "tempfile",

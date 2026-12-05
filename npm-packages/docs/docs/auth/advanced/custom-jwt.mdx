@@ -61,10 +61,23 @@ export default {
 - `jwks`: The URL for fetching the JWKS (JSON Web Key Set) from the auth
   provider. If you'd like to avoid hitting an external service you may use a
   data URI, e.g. `"data:text/plain;charset=utf-8;base64,ey..."`
-- `algorithm`: The algorithm used to sign the JWT. Only RS256 and ES256 are
-  currently supported. See
-  [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518#section-3.1) for more
-  details.
+- `algorithm`: The algorithm used to sign the JWT. RS256 and ES256 are supported
+  (see [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518#section-3.1)),
+  and so are the post-quantum ML-DSA-44, ML-DSA-65 and ML-DSA-87 (see
+  [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964)). For ML-DSA, the JWKS must
+  list the public key as a JWK with `"kty": "AKP"`, the same `alg`, and a `kid`
+  that the JWT's header repeats. A deployment refuses an ML-DSA provider at
+  deploy time until its backend has enabled them; a self-hosted backend enables
+  them with the `CUSTOM_JWT_ML_DSA`
+  [knob](https://github.com/convex/convex-backend/blob/main/self-hosted/advanced/knobs.md).
+
+Convex verifies a JWT with its provider's `algorithm` only, whatever the JWT's
+header says. An issuer can sign with more than one algorithm under one `iss`. If
+yours does, list one provider per algorithm and give each its own
+`applicationID`: Convex uses the first provider whose issuer and audience match
+a JWT, and does not try the next one. If you also verify these JWTs somewhere
+other than Convex, accept only the algorithm you expect there too, for example
+`algorithms: ["ML-DSA-44"]` with [jose](https://github.com/panva/jose).
 
 The `issuer` property must exactly match the `iss` field of the JWT used and if
 specified the `applicationID` property must exactly match the `aud` field. If
