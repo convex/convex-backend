@@ -368,6 +368,8 @@ export type DeploymentInfo = (
   environmentVariableSecretsEnabled: boolean;
   /** Shows the approximate cost of each usage limit. */
   estimateUsageLimitsCost: boolean;
+  /** Clears tables with one backend request that swaps in an empty table. */
+  fastClearTableEnabled: boolean;
   /** Opens the feedback sheet. Absent where there is nowhere to send it,
    *  such as the self-hosted dashboard. */
   openFeedbackForm?: (context: FeedbackContext) => void;

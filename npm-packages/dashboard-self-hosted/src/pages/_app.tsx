@@ -348,6 +348,7 @@ const deploymentInfo: Omit<DeploymentInfo, "deploymentUrl" | "adminKey"> = {
   virtualizedFunctionsSidebarEnabled: false,
   environmentVariableSecretsEnabled: false,
   estimateUsageLimitsCost: false,
+  fastClearTableEnabled: false,
 };
 
 function DeploymentInfoProvider({

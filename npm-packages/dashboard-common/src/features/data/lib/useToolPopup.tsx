@@ -35,6 +35,7 @@ export function useToolPopup({
   patchFields,
   clearSelectedRows,
   clearTable,
+  fastClearTable,
   deleteRows,
   deleteTable,
   isProd,
@@ -56,6 +57,9 @@ export function useToolPopup({
     deleted: number;
     hasMore: boolean;
   }>;
+  fastClearTable:
+    | (() => Promise<{ success: false; error: string } | { success: true }>)
+    | undefined;
   deleteRows: (rowIds: Set<string>) => Promise<void>;
   deleteTable: () => Promise<void>;
   isProd: boolean;
@@ -151,6 +155,7 @@ export function useToolPopup({
       popupEl = (
         <ClearTableConfirmation
           clearTable={clearTable}
+          fastClearTable={fastClearTable}
           numRows={numRows}
           closePopup={closePopup}
           clearSelectedRows={clearSelectedRows}

@@ -233,16 +233,22 @@ export function DataContent({
 
   const { areEditsAuthorized, authorizeEdits } = useEditsAuthorization();
 
-  const { addDocuments, patchFields, clearTable, deleteTable, deleteRows } =
-    useDataToolbarActions({
-      // Scrolling to the first item when a new document is added
-      // for works now while we are guaranteed to be sorting by creation time.
-      handleAddDocuments: scrollToTop,
-      clearSelectedRows,
-      loadMore: loadNextPage,
-      tableName,
-      onDocumentsAdded,
-    });
+  const {
+    addDocuments,
+    patchFields,
+    clearTable,
+    fastClearTable,
+    deleteTable,
+    deleteRows,
+  } = useDataToolbarActions({
+    // Scrolling to the first item when a new document is added
+    // for works now while we are guaranteed to be sorting by creation time.
+    handleAddDocuments: scrollToTop,
+    clearSelectedRows,
+    loadMore: loadNextPage,
+    tableName,
+    onDocumentsAdded,
+  });
 
   const allRowsSelected =
     allSelected === true && !hasFiltersAndAtLeastOneDocument;
@@ -252,6 +258,7 @@ export function DataContent({
     patchFields: (table, rowIds, fields) => patchFields(table, rowIds, fields),
     clearSelectedRows,
     clearTable,
+    fastClearTable,
     deleteRows: (rowIds) => deleteRows(rowIds),
     deleteTable,
     isProd,

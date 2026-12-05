@@ -4,11 +4,14 @@ import { ConvexError } from "convex/values";
 import { useMutation } from "convex/react";
 import udfs from "@common/udfs";
 import { Id } from "system-udfs/convex/_generated/dataModel";
-import { useDeleteTables } from "@common/features/data/lib/api";
+import { useClearTables, useDeleteTables } from "@common/features/data/lib/api";
 import { useNents } from "@common/lib/useNents";
 import { toast } from "@common/lib/utils";
 import { useContext } from "react";
-import { DeploymentInfoContext } from "@common/lib/deploymentContext";
+import {
+  DeploymentInfoContext,
+  PermissionsContext,
+} from "@common/lib/deploymentContext";
 import { shallowNavigate } from "@common/lib/useTableMetadata";
 
 export function useDataToolbarActions({
@@ -37,6 +40,9 @@ export function useDataToolbarActions({
   clearTable: (
     cursor: Cursor | null,
   ) => Promise<{ continueCursor: Cursor; deleted: number; hasMore: boolean }>;
+  fastClearTable:
+    | (() => Promise<{ success: false; error: string } | { success: true }>)
+    | undefined;
   deleteRows: (rowIds: Set<string>) => Promise<void>;
 } {
   const { captureException } = useContext(DeploymentInfoContext);
@@ -91,6 +97,14 @@ export function useDataToolbarActions({
     cursor: Cursor | null,
   ): Promise<{ continueCursor: Cursor; deleted: number; hasMore: boolean }> =>
     tableClear({ tableName, cursor, componentId: selectedNent?.id ?? null });
+
+  const tablesClear = useClearTables();
+  const { useIsOperationAllowed } = useContext(PermissionsContext);
+  const canImportBackups = useIsOperationAllowed("ImportBackups");
+  const fastClearTable =
+    canImportBackups && (selectedNent?.id ?? null) === null
+      ? () => tablesClear([tableName])
+      : undefined;
 
   const router = useRouter();
   const tableDelete = useDeleteTables();
@@ -150,6 +164,7 @@ export function useDataToolbarActions({
     patchFields,
     deleteTable,
     clearTable,
+    fastClearTable,
     deleteRows,
   };
 }

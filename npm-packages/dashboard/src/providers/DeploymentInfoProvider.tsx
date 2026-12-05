@@ -162,6 +162,7 @@ export function DeploymentInfoProvider({
     virtualizedFunctionsSidebar,
     environmentVariableSecrets,
     estimateUsageLimitsCost,
+    fastClearTable,
   } = useLaunchDarkly();
   const [, openFeedbackForm] = useFeedbackFormOpen();
   const posthog = usePostHogLib();
@@ -350,6 +351,7 @@ export function DeploymentInfoProvider({
         virtualizedFunctionsSidebarEnabled: virtualizedFunctionsSidebar,
         environmentVariableSecretsEnabled: environmentVariableSecrets,
         estimateUsageLimitsCost,
+        fastClearTableEnabled: fastClearTable,
       });
     };
     if (accessTokenRef.current && (deploymentOverride || deploymentName)) {
@@ -374,6 +376,7 @@ export function DeploymentInfoProvider({
     virtualizedFunctionsSidebar,
     environmentVariableSecrets,
     estimateUsageLimitsCost,
+    fastClearTable,
   ]);
 
   return deploymentInfo ? (

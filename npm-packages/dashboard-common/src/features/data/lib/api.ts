@@ -29,6 +29,37 @@ export function useDeleteTables(): (
   };
 }
 
+// Clears root component tables by swapping each for an empty table, so the
+// cost doesn't grow with the number of documents.
+export function useClearTables(): (
+  tableNames: string[],
+) => Promise<{ success: false; error: string } | { success: true }> {
+  const deploymentUrl = useDeploymentUrl();
+  const adminKey = useAdminKey();
+  const { reportHttpError } = useContext(DeploymentInfoContext);
+
+  return async (tableNames: string[]) => {
+    const body = JSON.stringify({ tableNames });
+    const res = await fetch(
+      `${deploymentUrl}/api/streaming_import/clear_tables`,
+      {
+        method: "PUT",
+        headers: {
+          Authorization: `Convex ${adminKey}`,
+          "Content-Type": "application/json",
+        },
+        body,
+      },
+    );
+    if (res.status !== 200) {
+      const err = await res.json();
+      reportHttpError("PUT", res.url, err);
+      return { success: false, error: err.message };
+    }
+    return { success: true };
+  };
+}
+
 export type Index = {
   table?: string;
   name: string;

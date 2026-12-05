@@ -28,6 +28,7 @@ export const flagDefaults: {
   selfServiceTaxId: boolean;
   agentsPage: boolean;
   codemirrorEditors: boolean;
+  fastClearTable: boolean;
 } = {
   allowDefaultEnvRollout: false,
   commandPaletteDeleteProjects: false,
@@ -55,6 +56,7 @@ export const flagDefaults: {
   selfServiceTaxId: false,
   agentsPage: false,
   codemirrorEditors: false,
+  fastClearTable: false,
 };
 
 export const flagDefaultsKebabCase = Object.entries(flagDefaults).reduce(

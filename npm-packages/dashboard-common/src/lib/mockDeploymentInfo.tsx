@@ -121,6 +121,7 @@ export const mockDeploymentInfo: DeploymentInfo = {
   virtualizedFunctionsSidebarEnabled: false,
   environmentVariableSecretsEnabled: true,
   estimateUsageLimitsCost: false,
+  fastClearTableEnabled: false,
   openFeedbackForm: () => {},
   captureEvent: () => {},
 };
