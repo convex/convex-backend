@@ -119,6 +119,25 @@ Learn how to query data from Convex in a Svelte app.
       jsExtension="js"
     />
 
+    When query arguments depend on Svelte state, pass a function that returns the
+    arguments instead of a plain object:
+
+    ```svelte
+    <script lang="ts">
+      import { useQuery } from "convex-svelte";
+      import { api } from "../convex/_generated/api.js";
+
+      let userId = $state(1);
+
+      const userQuery = useQuery(api.users.get, () => ({ id: userId }));
+    </script>
+    ```
+
+    The function tracks the state it reads, so this query updates when `userId`
+    changes. A plain object such as `{ id: userId }` captures the initial value
+    and does not track later changes. See the
+    [Svelte reactivity guide](/client/svelte/reactivity.mdx) for more examples.
+
   </Step>
 
   <Step title="Start the app">
