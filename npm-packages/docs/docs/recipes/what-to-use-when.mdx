@@ -140,6 +140,26 @@ stop searching.
 
 ## AI, integrations, access
 
+- **User accounts and sign-in in a new app** →
+  [Convex Auth](https://docs.convex.dev/auth/convex-auth) (`@convex-dev/auth`
+  2.x): passwords, passkeys, magic links, and Apple, Google, GitHub or Discord
+  OAuth. Start at
+  [Getting started](https://docs.convex.dev/auth/convex-auth/getting-started).
+  Built for React SPAs and Next.js. Can't: SAML SSO or SCIM; use
+  [another provider](https://docs.convex.dev/auth/overview) for those. If the
+  app already has an auth provider (Clerk, WorkOS AuthKit, Auth0), keep it.
+- **Call AI models without managing provider keys** → built-in
+  [AI Gateway](https://docs.convex.dev/ai-gateway/overview), from actions. Works
+  with the Vercel AI SDK, the OpenAI SDK and `@convex-dev/agent`; see
+  [setup](https://docs.convex.dev/ai-gateway/setup). Can't: run on the Free
+  plan, self-hosted or anonymous local deployments; there, call the provider
+  with your own key in an environment variable.
+- **Track and cap AI spend per user, team or feature** →
+  [`@convex-dev/ai-budget`](https://www.convex.dev/components/ai-budget), README
+  at `node_modules/@convex-dev/ai-budget/README.md`. Uses the AI Gateway;
+  `ai.meter` covers calls made with your own provider key. Can't: guarantee an
+  exact cap, because it admits calls on estimated cost. Set a spending limit
+  with Convex or your provider too.
 - **Chat with an LLM in durable threads, tool calls, several agents** →
   [`@convex-dev/agent`](https://www.convex.dev/components/agent), README at
   `node_modules/@convex-dev/agent/README.md`.
