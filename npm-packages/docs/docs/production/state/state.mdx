@@ -39,12 +39,27 @@ data stored in Convex.
 
 For information on limits, see [here](/production/state/limits.mdx).
 
-## Beta Features
+## Release stages \{#beta-features}
 
-Features tagged with **beta** in these docs are still in development. They can
-be used in production but their APIs might change in the future, requiring
-additional effort when upgrading to a new version of the Convex NPM package and
-other Convex client libraries.
+Some Convex features are labeled **alpha** or **beta**. Here is what that means:
+
+- **Alpha:** Should not be relied on in production. Substantial features and
+  APIs may change.
+- **Beta:** The Convex team is fixing bugs based on user feedback. Breaking API
+  changes may still be made.
+- **GA (generally available):** Production ready. In the case of libraries, the
+  API will not change without a major version bump. Bug fixes and security
+  updates are still shipped in patch releases.
+
+### Experimental APIs
+
+New APIs in an existing library, such as the `convex` npm package, usually
+follow the library's semantic version. They're introduced in a prerelease
+version (like `2.0.0-beta.1`) and become stable when that version is released.
+
+Some APIs stay experimental for longer than a single release. These are marked
+with an `_experimental` suffix (for example, `useQuery_experimental`) and may
+change in any release.
 
 ## Future Features
 
