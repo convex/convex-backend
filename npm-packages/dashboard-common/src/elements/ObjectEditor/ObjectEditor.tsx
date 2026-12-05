@@ -3,8 +3,7 @@ import Editor, {
   DiffEditorProps,
   EditorProps,
 } from "@monaco-editor/react";
-import { ValidatorJSON, Value } from "convex/values";
-import isEqual from "lodash/isEqual";
+import { Value } from "convex/values";
 import React, {
   useCallback,
   useContext,
@@ -13,22 +12,23 @@ import React, {
   useState,
 } from "react";
 
-import isArray from "lodash/isArray";
-import isPlainObject from "lodash/isPlainObject";
-import { UNDEFINED_PLACEHOLDER } from "system-udfs/convex/_system/frontend/lib/values";
-import { stringifyValue } from "@common/lib/stringifyValue";
 import { useCurrentTheme } from "@common/lib/useCurrentTheme";
 import { cn } from "@ui/cn";
 import { useIsMobileDevice } from "@ui/useIsMobileDevice";
 import { DeploymentInfoContext } from "@common/lib/deploymentContext";
-import {
-  ConvexSchemaValidationError,
-  ConvexValidationError,
-  LiteralNode,
-} from "./ast/types";
-import { walkAst, WalkAstOptions } from "./ast/walkAst";
+import { ConvexValidationError } from "./ast/types";
+import { WalkAstOptions } from "./ast/walkAst";
 import { registerIdCommands, useIdDecorations } from "./useIdDecorations";
 import { PlainObjectEditor } from "./PlainObjectEditor";
+import {
+  handleCodeChange,
+  initialCursorPosition,
+  initialEditorText,
+  isWarning,
+  moveFocus,
+  numLinesFromCode,
+  surfacedErrorMessages,
+} from "./utils";
 
 export type ObjectEditorProps = {
   defaultValue?: Value;
@@ -71,9 +71,6 @@ export type ObjectEditorProps = {
   placeholder?: string;
   "aria-label"?: string;
 } & WalkAstOptions;
-
-// Special case -- empty documents should be formatted to include space to entry a new field right away.
-const emptyObject = "{\n\n}";
 
 export function ObjectEditor(props: ObjectEditorProps) {
   const isMobile = useIsMobileDevice();
@@ -153,7 +150,6 @@ function ObjectEditorImpl(props: ObjectEditorProps) {
     placeholder,
   } = props;
 
-  const indentTopLevel = mode === "addDocuments" || mode === "editDocument";
   const [monaco, setMonaco] = useState<Parameters<BeforeMount>[0]>();
   const monacoRef = useRef(monaco);
 
@@ -168,13 +164,10 @@ function ObjectEditorImpl(props: ObjectEditorProps) {
 
   const handleError = useCallback(
     (errors: ConvexValidationError[]) => {
-      const validationErrors = errors
-        .filter(
-          (e: any) =>
-            shouldSurfaceValidatorErrors ||
-            !(e instanceof ConvexSchemaValidationError),
-        )
-        .map((e: any) => e.message);
+      const validationErrors = surfacedErrorMessages(
+        errors,
+        shouldSurfaceValidatorErrors,
+      );
       const shown = !deferErrorsUntilEdit || edited.current;
       onError?.(validationErrors, shown);
 
@@ -193,23 +186,9 @@ function ObjectEditorImpl(props: ObjectEditorProps) {
   );
 
   // Use state here so we don't recalculate the default value.
-  const [defaultValueString] = useState(() => {
-    if (defaultInnerText !== undefined) {
-      return defaultInnerText;
-    }
-    if (defaultValue === undefined) {
-      return "";
-    }
-    if (isEqual(defaultValue, {})) {
-      return emptyObject;
-    }
-    if (isEqual(defaultValue, [{}])) {
-      return `[${emptyObject}]`;
-    }
-    return stringifyValue(defaultValue, true, indentTopLevel);
-  });
-
-  const numLinesFromCode = (code: string) => code.split("\n").length + 1;
+  const [defaultValueString] = useState(() =>
+    initialEditorText(defaultValue, defaultInnerText, mode),
+  );
 
   const [numLines, setNumLines] = useState(
     numLinesFromCode(defaultValueString),
@@ -392,36 +371,13 @@ function ObjectEditorImpl(props: ObjectEditorProps) {
           }
           editor.focus();
 
-          const code = editor.getValue();
-          if (!code) {
-            return;
+          const position = initialCursorPosition(
+            editor.getValue(),
+            defaultValue,
+          );
+          if (position) {
+            editor.setPosition(position);
           }
-          const codeLines = code.trimEnd().split("\n");
-          let lastLine = codeLines.pop();
-
-          let isMultiLineObject = false;
-          if (lastLine === "}") {
-            lastLine = codeLines.pop();
-            isMultiLineObject = true;
-          }
-          if (lastLine === undefined) {
-            return;
-          }
-
-          // Pick the location to place the cursor based on the type of the value.
-          const column =
-            isPlainObject(defaultValue) ||
-            isArray(defaultValue) ||
-            (typeof defaultValue === "string" && !isMultiLineObject)
-              ? // Arrays and objects have end braces and strings have end quotes, so we want to place the cursor before those.
-                lastLine.length
-              : // All other types are not wrapped with anything, so we want to place the cursor after the value.
-                lastLine.length + 1;
-          editor.setPosition({
-            // Objects rendered on multiple lines should have the last line be set to the line before the closing brace.
-            lineNumber: code.split("\n").length - (isMultiLineObject ? 1 : 0),
-            column,
-          });
         }}
         loading={null}
       />
@@ -440,11 +396,9 @@ function setErrorMarkers(
       .filter((e) => e instanceof ConvexValidationError && e.loc !== undefined)
       .map((e) => ({
         message: e.message,
-        severity:
-          !shouldSurfaceValidatorErrors &&
-          e instanceof ConvexSchemaValidationError
-            ? monaco.MarkerSeverity.Warning
-            : monaco.MarkerSeverity.Error,
+        severity: isWarning(e, shouldSurfaceValidatorErrors)
+          ? monaco.MarkerSeverity.Warning
+          : monaco.MarkerSeverity.Error,
 
         startLineNumber: e.loc?.start.line ?? 0,
         // Looks like Monaco counts from 1 and Acorn counts from 0
@@ -462,96 +416,6 @@ function setErrorMarkers(
     return;
   }
   monaco.editor.setModelMarkers(model, "", markers);
-}
-
-function handleCodeChange(
-  code: string | undefined,
-  mode: "editField" | "addDocuments" | "editDocument" | "patchDocuments",
-  validator: ValidatorJSON | undefined,
-  allowTopLevelUndefined: boolean,
-  shouldSurfaceValidatorErrors: boolean,
-  handleError: (errors: ConvexValidationError[]) => boolean,
-  onChange: (result: Value) => void,
-  getDocumentRefs: (ids: LiteralNode[]) => void,
-) {
-  try {
-    const {
-      value: result,
-      errors: astErrors,
-      ids: newIds,
-    } = processCode(
-      code,
-      mode,
-      validator,
-      allowTopLevelUndefined,
-      shouldSurfaceValidatorErrors,
-    );
-    const hasSurfacedErrors = handleError(astErrors);
-    if (!hasSurfacedErrors) {
-      onChange(result);
-    }
-    getDocumentRefs(newIds);
-  } catch (e: any) {
-    if (e instanceof SyntaxError) {
-      const result = e.message.match(/(.*) \(([0-9]+):([0-9]+)\)/);
-      if (result) {
-        const message = result[1];
-        const line = parseInt(result[2]);
-        const column = parseInt(result[3]) + 1;
-        const position = { line, column, offset: 0 };
-        handleError([
-          new ConvexValidationError(message, {
-            start: position,
-            end: position,
-          }),
-        ]);
-        return;
-      }
-    }
-    throw e;
-  }
-}
-
-export function processCode(
-  code: string | undefined,
-  mode: "editField" | "addDocuments" | "editDocument" | "patchDocuments",
-  validator: ValidatorJSON | undefined,
-  allowTopLevelUndefined: boolean,
-  shouldSurfaceValidatorErrors: boolean,
-) {
-  return code
-    ? walkAst(
-        code,
-        mode === "editField"
-          ? {
-              validator,
-              mode,
-              allowTopLevelUndefined,
-            }
-          : {
-              validator,
-              mode,
-            },
-      )
-    : {
-        value: UNDEFINED_PLACEHOLDER,
-        errors:
-          // Edge case: Here, we have to handle the case where the top level is not a document, like in CellEditor.
-          // In this case, we do not want to allow the user to enter undefined if their field is not optional.
-          mode === "editField" &&
-          !allowTopLevelUndefined &&
-          validator &&
-          shouldSurfaceValidatorErrors
-            ? [
-                new ConvexSchemaValidationError(
-                  "RequiredPropertyMissing",
-                  validator,
-                  undefined,
-                ),
-              ]
-            : [],
-        ids: [],
-      };
 }
 
 export const editorOptions: EditorProps["options"] &
@@ -604,28 +468,3 @@ export const editorOptions: EditorProps["options"] &
   occurrencesHighlight: false,
   renderLineHighlight: "none",
 };
-
-function moveFocus(forward = true) {
-  const focusableElements = Array.from(
-    document.querySelectorAll(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-    ),
-    // @ts-expect-error -- we assume `.disabled` and `.offsetParent` to be present on all elements
-  ).filter((el) => !el.disabled && el.offsetParent !== null);
-
-  const currentIndex = document.activeElement
-    ? focusableElements.indexOf(document.activeElement)
-    : -1;
-  if (currentIndex === -1) {
-    return;
-  }
-  let nextIndex = forward ? currentIndex + 1 : currentIndex - 1;
-
-  if (nextIndex >= focusableElements.length) nextIndex = 0; // Loop to first
-  if (nextIndex < 0) nextIndex = focusableElements.length - 1; // Loop to last
-
-  const nextElement = focusableElements[nextIndex];
-  if (nextElement && nextElement instanceof HTMLElement) {
-    nextElement.focus();
-  }
-}

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { UNDEFINED_PLACEHOLDER } from "system-udfs/convex/_system/frontend/lib/values";
 import { stringifyValue } from "@common/lib/stringifyValue";
 import { cn } from "@ui/cn";
-import { processCode } from "./ObjectEditor";
+import { processCode } from "./utils";
 import { ConvexSchemaValidationError } from "./ast/types";
 
 // Parse and validate editor text the same way the Monaco editor does, but
