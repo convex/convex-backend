@@ -37,7 +37,8 @@ information about the deployment and lets you configure it:
 - **[Pause deployment](/production/pause-deployment.mdx)** - temporarily stop
   the deployment from running any functions (including scheduled functions and
   cron jobs), then resume it later.
-- **Delete deployment** - permanently delete the deployment and all of its data.
+- **Delete deployment** - delete the deployment and all of its data. You can
+  [recover it](#recovering-a-deleted-deployment) within 7 days.
 - **Transfer deployment** - move the deployment to another project in the same
   team.
 
@@ -45,6 +46,35 @@ information about the deployment and lets you configure it:
   story="docs/pages/project/deployment/DeploymentSettings"
   alt="Deployment Settings Dashboard Page"
 />
+
+### Recovering a deleted deployment
+
+A deleted deployment remains recoverable for 7 days. The exact retention may
+change in the future.
+
+To recover a deployment:
+
+1. On your team's home page, go to the **Deployments** tab and choose the
+   deployment's project in the project filter.
+2. Open the **Display** menu and choose **Recently deleted**.
+3. Find the deployment and click **Recover**.
+
+Recovering needs the `deployment:recover` permission. By default, team members
+can recover the deployments they could delete, and recovering a production
+deployment requires a project admin.
+
+Recovery restores the deployment with its data, reference, and deployment name.
+
+- Recovery excludes custom domains. You need to add them again after recovering.
+- Recovery clears expiration time.
+- You cannot recover a deployment when there's another deployment with the same
+  reference. Change that deployment's reference before recovery.
+
+Preview deployments and deployments in Vercel-managed teams currently cannot be
+recovered.
+
+You can also list and recover deleted deployments with the
+[Platform API](/platform-apis/overview.mdx).
 
 ### Creating Deploy Keys
 
