@@ -1087,16 +1087,13 @@ impl<RT: Runtime> Storage for LocalDirStorage<RT> {
         key: &FullyQualifiedObjectKey,
     ) -> anyhow::Result<Option<ObjectAttributes>> {
         let path = Path::new(key.as_str());
-        let mut buf = vec![];
-        let result = File::open(path);
-        if result.is_err() {
-            return Ok(None);
+        match tokio::fs::metadata(path).await {
+            Ok(metadata) => Ok(Some(ObjectAttributes {
+                size: metadata.len(),
+            })),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
         }
-        let mut file = result.unwrap();
-        file.read_to_end(&mut buf)?;
-        Ok(Some(ObjectAttributes {
-            size: buf.len() as u64,
-        }))
     }
 
     fn storage_type_proto(&self) -> pb::searchlight::StorageType {
@@ -1235,5 +1232,99 @@ impl Display for StorageUseCase {
             StorageUseCase::Files => write!(f, "files"),
             StorageUseCase::SearchIndexes => write!(f, "search"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bytes::Bytes;
+    use runtime::prod::ProdRuntime;
+
+    use super::{
+        LocalDirStorage,
+        ObjectKey,
+        Storage,
+    };
+
+    #[test]
+    fn test_local_dir_storage_get_object_attributes() -> anyhow::Result<()> {
+        let tokio_rt = tokio::runtime::Runtime::new()?;
+        let rt = ProdRuntime::new(&tokio_rt);
+        tokio_rt.block_on(async move {
+            let storage = LocalDirStorage::new(rt)?;
+
+            let missing_key: ObjectKey = "missing.bin".try_into()?;
+            assert_eq!(
+                storage
+                    .get_object_attributes(&missing_key)
+                    .await?
+                    .map(|a| a.size),
+                None
+            );
+
+            let empty_key: ObjectKey = "empty.bin".try_into()?;
+            storage.put_object(empty_key.clone(), Bytes::new()).await?;
+            assert_eq!(
+                storage
+                    .get_object_attributes(&empty_key)
+                    .await?
+                    .map(|a| a.size),
+                Some(0)
+            );
+
+            let key: ObjectKey = "nested/hello.bin".try_into()?;
+            storage
+                .put_object(key.clone(), Bytes::from_static(b"hello world"))
+                .await?;
+            assert_eq!(
+                storage.get_object_attributes(&key).await?.map(|a| a.size),
+                Some(11)
+            );
+
+            Ok(())
+        })
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_local_dir_storage_get_attributes_uses_metadata_without_reading() -> anyhow::Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tokio_rt = tokio::runtime::Runtime::new()?;
+        let rt = ProdRuntime::new(&tokio_rt);
+        tokio_rt.block_on(async move {
+            let storage = LocalDirStorage::new(rt)?;
+            let key: ObjectKey = "unreadable.bin".try_into()?;
+            storage
+                .put_object(key.clone(), Bytes::from_static(b"payload"))
+                .await?;
+
+            let fq_key = storage.fully_qualified_key(&key);
+            let path = std::path::Path::new(fq_key.as_str());
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o000))?;
+
+            let size = storage
+                .get_object_attributes(&key)
+                .await?
+                .map(|attrs| attrs.size);
+            assert_eq!(size, Some(7));
+
+            let sparse_key: ObjectKey = "sparse.bin".try_into()?;
+            storage.put_object(sparse_key.clone(), Bytes::new()).await?;
+            let sparse_fq = storage.fully_qualified_key(&sparse_key);
+            let sparse_size = 4 * 1024 * 1024 * 1024u64;
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(sparse_fq.as_str())?
+                .set_len(sparse_size)?;
+            assert_eq!(
+                storage
+                    .get_object_attributes(&sparse_key)
+                    .await?
+                    .map(|attrs| attrs.size),
+                Some(sparse_size)
+            );
+            Ok(())
+        })
     }
 }
