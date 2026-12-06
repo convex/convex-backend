@@ -9,12 +9,28 @@ use std::{
     },
 };
 
-use common::log_streaming::{
-    LogEvent,
-    LogEventFormatVersion,
-    LogTopic,
-    StructuredLogEvent,
+use anyhow::Context;
+use bytes::Bytes;
+use common::{
+    http::{
+        fetch::FetchClient,
+        HttpRequestStream,
+        APPLICATION_JSON_CONTENT_TYPE,
+    },
+    log_streaming::{
+        LogEvent,
+        LogEventFormatVersion,
+        LogTopic,
+        StructuredLogEvent,
+    },
 };
+use http::{
+    header::CONTENT_TYPE,
+    HeaderMap,
+};
+use serde_json::json;
+
+use crate::integrations::failure::classify_integration_response;
 
 /// Shared counter for total log stream egress bytes across all integrations.
 /// Integrations atomically increment this; a periodic task drains it and emits
@@ -146,4 +162,89 @@ pub fn track_integration_bandwidth(
 ) {
     metrics_fn(num_bytes_egress);
     egress_counter.fetch_add(num_bytes_egress, Ordering::Relaxed);
+}
+
+/// Builds a PostHog URL by appending `path_suffix` onto `host`'s existing path
+/// rather than replacing it, preserving reverse-proxy path prefixes.
+pub fn posthog_endpoint_url(
+    host: &str,
+    path_suffix: &str,
+    query: Option<&str>,
+) -> anyhow::Result<reqwest::Url> {
+    let mut url: reqwest::Url = host.parse()?;
+    let base_path = url.path().trim_end_matches('/');
+    let suffix = path_suffix.trim_start_matches('/');
+    url.set_path(&format!("{base_path}/{suffix}"));
+    url.set_query(query);
+    Ok(url)
+}
+
+/// Validates a PostHog project token against `{host}/decide?v=3`.
+///
+/// PostHog's ingestion endpoints return 200 even for invalid project tokens,
+/// so both PostHog integrations validate credentials against `/decide`.
+pub async fn verify_posthog_creds(
+    fetch_client: &dyn FetchClient,
+    verify_url: reqwest::Url,
+    api_key: &str,
+) -> anyhow::Result<()> {
+    let payload = json!({
+        "api_key": api_key,
+        "distinct_id": "convex-verification",
+    });
+    let header_map = HeaderMap::from_iter([(CONTENT_TYPE, APPLICATION_JSON_CONTENT_TYPE)]);
+    let body = Bytes::from(serde_json::to_vec(&payload)?);
+
+    let response = fetch_client
+        .fetch(HttpRequestStream {
+            url: verify_url,
+            method: http::Method::POST,
+            headers: header_map,
+            body: Some(Box::pin(futures::stream::once(async { Ok(body) }))),
+            signal: Box::pin(futures::future::pending()),
+        })
+        .await;
+
+    classify_integration_response(response).context("Failed to verify PostHog project token")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::posthog_endpoint_url;
+
+    #[test]
+    fn test_posthog_endpoint_url_preserves_host_path() -> anyhow::Result<()> {
+        assert_eq!(
+            posthog_endpoint_url("https://us.i.posthog.com", "decide", Some("v=3"))?.as_str(),
+            "https://us.i.posthog.com/decide?v=3"
+        );
+        assert_eq!(
+            posthog_endpoint_url(
+                "https://analytics.example.com/api/posthog",
+                "decide",
+                Some("v=3"),
+            )?
+            .as_str(),
+            "https://analytics.example.com/api/posthog/decide?v=3"
+        );
+        assert_eq!(
+            posthog_endpoint_url(
+                "https://analytics.example.com/api/posthog/",
+                "/i/v1/logs",
+                None,
+            )?
+            .as_str(),
+            "https://analytics.example.com/api/posthog/i/v1/logs"
+        );
+        assert_eq!(
+            posthog_endpoint_url(
+                "https://analytics.example.com/api/posthog/",
+                "/i/v0/e/",
+                None,
+            )?
+            .as_str(),
+            "https://analytics.example.com/api/posthog/i/v0/e/"
+        );
+        Ok(())
+    }
 }
