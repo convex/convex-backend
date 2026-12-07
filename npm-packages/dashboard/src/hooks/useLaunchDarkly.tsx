@@ -26,7 +26,6 @@ export const flagDefaults: {
   projectRecovery: boolean;
   deploymentRecovery: boolean;
   selfServiceTaxId: boolean;
-  agentsPage: boolean;
   codemirrorEditors: boolean;
   fastClearTable: boolean;
   enableIntegrationLinks: { enabled_integrations: string[] };
@@ -55,7 +54,6 @@ export const flagDefaults: {
   projectRecovery: false,
   deploymentRecovery: false,
   selfServiceTaxId: false,
-  agentsPage: false,
   codemirrorEditors: false,
   fastClearTable: false,
   enableIntegrationLinks: { enabled_integrations: [] },

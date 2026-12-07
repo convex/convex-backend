@@ -156,8 +156,8 @@ export function ClaimAgent() {
             </p>
           )}
           <p className="text-sm text-content-secondary">
-            It can do what you can do in this team, except manage billing,
-            members, access tokens, and SSO.
+            It can do most of what you can do in this team. It can't manage
+            billing, members, access tokens, SSO, or a few other settings.
           </p>
         </div>
         {/* Combobox renders its label and button as siblings, so this keeps
