@@ -756,6 +756,7 @@ impl<RT: Runtime> IndexWriter<RT> {
             &all_indexes,
             self.retention_validator.clone(),
             IndexRetentionSource::Backfill,
+            None,
         )
         .await?;
         Ok(())

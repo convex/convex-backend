@@ -44,6 +44,7 @@ use common::{
         ResolvedDocument,
     },
     errors::{
+        is_db_deadlock_error,
         lease_lost_error,
         report_error,
         LeaseLostError,
@@ -83,6 +84,10 @@ use common::{
         TimestampRange,
     },
     query::Order,
+    retry::{
+        retry_with_backoff,
+        RetryConfig,
+    },
     runtime::{
         new_rate_limiter,
         shutdown_and_join,
@@ -826,21 +831,38 @@ impl LeaderRetentionWorkers {
         all_indexes: &BTreeMap<IndexId, (GenericIndexName<TabletId>, IndexedFields)>,
         retention_validator: Arc<dyn RetentionValidator>,
         source: IndexRetentionSource,
+        retry_config: Option<RetryConfig>,
     ) -> anyhow::Result<()> {
         let mut last_logged = Instant::now();
         while cursor_ts.succ()? < *min_snapshot_ts {
+            let delete_chunk = || {
+                Self::delete(
+                    min_snapshot_ts,
+                    persistence.clone(),
+                    cursor_ts,
+                    all_indexes,
+                    retention_validator.clone(),
+                    source,
+                )
+            };
+            // Retrying from the same cursor is safe: a deadlock rolls back only
+            // the victim transaction, and rows already deleted are skipped on
+            // the rerun.
             let IndexRetentionProgress {
                 cursor: new_cursor_ts,
                 ..
-            } = Self::delete(
-                min_snapshot_ts,
-                persistence.clone(),
-                cursor_ts,
-                all_indexes,
-                retention_validator.clone(),
-                source,
-            )
-            .await?;
+            } = match retry_config {
+                Some(config) => {
+                    retry_with_backoff(
+                        "index_retention_delete_chunk",
+                        config,
+                        is_db_deadlock_error,
+                        delete_chunk,
+                    )
+                    .await?
+                },
+                None => delete_chunk().await?,
+            };
             let now = Instant::now();
             let duration = now.saturating_duration_since(last_logged).as_secs_f64();
             let catchup_rate = new_cursor_ts.secs_since_f64(*cursor_ts) / duration;
