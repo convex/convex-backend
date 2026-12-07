@@ -34,6 +34,8 @@ import {
   generatedDataModelWithoutSchema,
   preamble,
 } from "@common/features/functionRunner/lib/queryEditorFiles";
+import { useCodeMirrorEnabled } from "@common/elements/CodeMirror/flag";
+import * as CodeMirror from "@common/features/functionRunner/components/CodeMirror/QueryEditor";
 
 function defaultCode(tableName: string) {
   return `export default query({
@@ -101,6 +103,20 @@ export function useFunctionEditor(
     setCode(defaultCode(initialTableName ?? "YOUR_TABLE_NAME"));
   }
 
+  const codeMirrorEnabled = useCodeMirrorEnabled();
+  const typeFiles = useMemo(
+    (): Record<string, string> =>
+      schema === null
+        ? { "/_generated/dataModel.d.ts": generatedDataModelWithoutSchema }
+        : schema === undefined
+          ? {}
+          : {
+              "/_generated/dataModel.d.ts": generatedDataModelWithSchema,
+              "/schema.ts": schema,
+            },
+    [schema],
+  );
+
   // Refresh files related to the schema
   useEffect(() => {
     if (schema === undefined || monaco === undefined) {
@@ -131,18 +147,27 @@ export function useFunctionEditor(
   const { appendRunHistory } = useRunHistory("_testQuery", componentId);
 
   const onSave = useCallback(async () => {
-    if (monaco === undefined || monacoModelUri === undefined) {
+    if (
+      !codeMirrorEnabled &&
+      (monaco === undefined || monacoModelUri === undefined)
+    ) {
       return;
     }
     let functionResult: FunctionResult | undefined;
     const startedAt = Date.now();
     setIsInFlight(true);
     try {
-      const worker = await monaco.languages.typescript.getTypeScriptWorker();
-      const client = await worker(monacoModelUri);
-      const compiled = await client.getEmitOutput(monacoModelUri.toString());
+      let compiled: string;
+      if (codeMirrorEnabled) {
+        compiled = await CodeMirror.compileQuery(code ?? "");
+      } else {
+        const worker = await monaco!.languages.typescript.getTypeScriptWorker();
+        const client = await worker(monacoModelUri!);
+        const output = await client.getEmitOutput(monacoModelUri!.toString());
+        compiled = output.outputFiles[0].text;
+      }
       functionResult = await runTestFunction(
-        preamble + compiled.outputFiles[0].text,
+        preamble + compiled,
         componentId || undefined,
       );
     } catch (e: any) {
@@ -171,6 +196,7 @@ export function useFunctionEditor(
       });
     }
   }, [
+    codeMirrorEnabled,
     monaco,
     monacoModelUri,
     runTestFunction,
@@ -207,86 +233,103 @@ export function useFunctionEditor(
           className="h-full min-h-0 animate-fadeInFromLoading rounded-sm border"
           key={runHistoryItem ? stringifyValue(runHistoryItem) : ""}
         >
-          <Editor
-            path="/queryEditor"
-            className="pt-2"
-            options={{
-              automaticLayout: true,
-              overviewRulerBorder: false,
-              scrollBeyondLastLine: false,
-              tabFocusMode: true,
-              lineNumbers: "off",
-              lineNumbersMinChars: 0,
-              lineDecorationsWidth: 0,
-              minimap: { enabled: false },
-              overviewRulerLanes: 0,
-              theme: prefersDark ? "vs-dark" : "vs",
-              scrollbar: {
-                horizontalScrollbarSize: 8,
-                verticalScrollbarSize: 8,
-                useShadows: false,
-                vertical: "visible",
-              },
-              contextmenu: false,
-              bracketPairColorization: { enabled: false },
-              guides: {
-                bracketPairs: false,
-                bracketPairsHorizontal: false,
-                highlightActiveBracketPair: false,
-                indentation: false,
-                highlightActiveIndentation: false,
-              },
-              selectionHighlight: false,
-              occurrencesHighlight: false,
-              renderLineHighlight: "none",
-            }}
-            height="100%"
-            defaultLanguage="typescript"
-            value={code}
-            beforeMount={(monaco_) => {
-              setMonaco(monaco_);
-              monaco_.languages.typescript.typescriptDefaults.setCompilerOptions(
-                {
-                  target: monaco_.languages.typescript.ScriptTarget.ESNext,
-                  moduleResolution:
-                    monaco_.languages.typescript.ModuleResolutionKind.NodeJs,
-                  allowNonTsExtensions: true,
-                  isolatedModules: true,
-                  strict: true,
-                  typeRoots: ["file:///convex", "file:///_generated"],
-                },
-              );
-
-              for (const [fileName, content] of Object.entries(
-                CONVEX_SERVER_FILES,
-              )) {
-                const uri = monaco_.Uri.parse(fileName);
-                if (!monaco_.editor.getModel(uri)) {
-                  monaco_.editor.createModel(content, "typescript", uri);
+          {codeMirrorEnabled ? (
+            <CodeMirror.QueryEditor
+              code={code}
+              onChange={(value) => {
+                if (value) {
+                  setCode(value);
                 }
-              }
-            }}
-            onMount={(editor, m) => {
-              editor.setPosition({ lineNumber: 10, column: 0 });
-              setMonacoModelUri(editor.getModel()!.uri);
-              const keybindings = [m.KeyMod.CtrlCmd | m.KeyCode.Enter];
-              editor.addAction({
-                id: "saveAction",
-                label: "Save value",
-                keybindings,
-                run() {
-                  if (!isInFlight) {
-                    void saveActionRef.current();
-                  }
+              }}
+              files={typeFiles}
+              onRun={() => {
+                if (!isInFlight) {
+                  void saveActionRef.current();
+                }
+              }}
+            />
+          ) : (
+            <Editor
+              path="/queryEditor"
+              className="pt-2"
+              options={{
+                automaticLayout: true,
+                overviewRulerBorder: false,
+                scrollBeyondLastLine: false,
+                tabFocusMode: true,
+                lineNumbers: "off",
+                lineNumbersMinChars: 0,
+                lineDecorationsWidth: 0,
+                minimap: { enabled: false },
+                overviewRulerLanes: 0,
+                theme: prefersDark ? "vs-dark" : "vs",
+                scrollbar: {
+                  horizontalScrollbarSize: 8,
+                  verticalScrollbarSize: 8,
+                  useShadows: false,
+                  vertical: "visible",
                 },
-              });
-            }}
-            onChange={(value) => {
-              if (value) {
-                setCode(value);
-              }
-            }}
-          />
+                contextmenu: false,
+                bracketPairColorization: { enabled: false },
+                guides: {
+                  bracketPairs: false,
+                  bracketPairsHorizontal: false,
+                  highlightActiveBracketPair: false,
+                  indentation: false,
+                  highlightActiveIndentation: false,
+                },
+                selectionHighlight: false,
+                occurrencesHighlight: false,
+                renderLineHighlight: "none",
+              }}
+              height="100%"
+              defaultLanguage="typescript"
+              value={code}
+              beforeMount={(monaco_) => {
+                setMonaco(monaco_);
+                monaco_.languages.typescript.typescriptDefaults.setCompilerOptions(
+                  {
+                    target: monaco_.languages.typescript.ScriptTarget.ESNext,
+                    moduleResolution:
+                      monaco_.languages.typescript.ModuleResolutionKind.NodeJs,
+                    allowNonTsExtensions: true,
+                    isolatedModules: true,
+                    strict: true,
+                    typeRoots: ["file:///convex", "file:///_generated"],
+                  },
+                );
+
+                for (const [fileName, content] of Object.entries(
+                  CONVEX_SERVER_FILES,
+                )) {
+                  const uri = monaco_.Uri.parse(fileName);
+                  if (!monaco_.editor.getModel(uri)) {
+                    monaco_.editor.createModel(content, "typescript", uri);
+                  }
+                }
+              }}
+              onMount={(editor, m) => {
+                editor.setPosition({ lineNumber: 10, column: 0 });
+                setMonacoModelUri(editor.getModel()!.uri);
+                const keybindings = [m.KeyMod.CtrlCmd | m.KeyCode.Enter];
+                editor.addAction({
+                  id: "saveAction",
+                  label: "Save value",
+                  keybindings,
+                  run() {
+                    if (!isInFlight) {
+                      void saveActionRef.current();
+                    }
+                  },
+                });
+              }}
+              onChange={(value) => {
+                if (value) {
+                  setCode(value);
+                }
+              }}
+            />
+          )}
         </div>
       </div>
     );

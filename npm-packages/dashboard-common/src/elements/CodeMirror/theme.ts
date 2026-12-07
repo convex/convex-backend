@@ -68,6 +68,10 @@ function highlightStyle(dark: boolean) {
   );
 }
 
+// Monaco's default font on macOS, Windows, and Linux respectively.
+export const editorFontFamily =
+  'Menlo, Monaco, Consolas, "Droid Sans Mono", "monospace", monospace';
+
 export const editorLineHeight = { sm: 13, md: 18 };
 
 function baseTheme(dark: boolean, size: "sm" | "md") {
@@ -81,9 +85,7 @@ function baseTheme(dark: boolean, size: "sm" | "md") {
       },
       "&.cm-focused": { outline: "none" },
       ".cm-scroller": {
-        // Monaco's default font on macOS, Windows, and Linux respectively.
-        fontFamily:
-          'Menlo, Monaco, Consolas, "Droid Sans Mono", "monospace", monospace',
+        fontFamily: editorFontFamily,
         lineHeight: `${editorLineHeight[size]}px`,
         overflow: "auto",
       },
@@ -113,6 +115,7 @@ function baseTheme(dark: boolean, size: "sm" | "md") {
       "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection":
         { backgroundColor: dark ? "#264f78" : "#add6ff" },
       ".cm-tooltip": {
+        fontSize: "12px",
         backgroundColor: "var(--color-background-secondary)",
         color: "var(--color-content-primary)",
         border: "1px solid var(--color-border-transparent)",

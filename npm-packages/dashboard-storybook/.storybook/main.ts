@@ -87,6 +87,14 @@ const config: StorybookConfig = {
         },
       },
       optimizeDeps: {
+        // The custom query editor's worker is only discovered when a story
+        // mounts it, and optimizing its dependencies then reloads the page
+        // under any running story tests.
+        include: [
+          "dashboard-common > @typescript/vfs",
+          "dashboard-common > comlink",
+          "dashboard-common > typescript",
+        ],
         esbuildOptions: {
           tsconfig: "../dashboard/tsconfig.json",
         },

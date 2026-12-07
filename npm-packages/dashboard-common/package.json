@@ -43,10 +43,12 @@
     "@radix-ui/react-switch": "~1.2.6",
     "@radix-ui/react-tooltip": "~1.2.0",
     "@tanstack/react-table": "~8.21.3",
+    "@typescript/vfs": "~1.6.6",
     "@xyflow/react": "~12.3.0",
     "acorn": "~8.8.1",
     "base64-js": "^1.5.1",
     "classnames": "^2.3.2",
+    "comlink": "~4.4.2",
     "date-fns": "^4.1.0",
     "elkjs": "~0.9.3",
     "formik": "^2.4.6",
@@ -76,6 +78,7 @@
     "system-udfs": "workspace:*",
     "tailwind-merge": "^3.3.1",
     "tailwind-variants": "^3.0.0",
+    "typescript": "^5.9.2",
     "yup": "~0.32.11",
     "zod": "^4.6.6",
     "zod-error": "2.0.0"
@@ -106,7 +109,6 @@
     "postcss": "^8.5.18",
     "storybook": "^10.6.2",
     "tailwind-scrollbar": "^4.0.2",
-    "tailwindcss": "^4.3.3",
-    "typescript": "^5.9.2"
+    "tailwindcss": "^4.3.3"
   }
 }

@@ -1284,6 +1284,9 @@ importers:
       '@tanstack/react-table':
         specifier: ~8.21.3
         version: 8.21.3(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
+      '@typescript/vfs':
+        specifier: ~1.6.6
+        version: 1.6.6(supports-color@10.2.2)(typescript@5.9.3)
       '@xyflow/react':
         specifier: ~12.3.0
         version: 12.3.6(@types/react@19.2.8)(immer@11.1.4)(react-dom@19.2.4(react@19.2.4))(react@19.2.4)
@@ -1296,6 +1299,9 @@ importers:
       classnames:
         specifier: ^2.3.2
         version: 2.5.1
+      comlink:
+        specifier: ~4.4.2
+        version: 4.4.2
       convex:
         specifier: workspace:*
         version: link:../convex
@@ -1401,6 +1407,9 @@ importers:
       tailwind-variants:
         specifier: ^3.0.0
         version: 3.2.2(tailwind-merge@3.4.0)(tailwindcss@4.3.3)
+      typescript:
+        specifier: ^5.9.2
+        version: 5.9.3
       yup:
         specifier: ~0.32.11
         version: 0.32.11
@@ -1489,9 +1498,6 @@ importers:
       tailwindcss:
         specifier: ^4.3.3
         version: 4.3.3
-      typescript:
-        specifier: ^5.9.2
-        version: 5.9.3
 
   dashboard-self-hosted:
     dependencies:
@@ -16002,6 +16008,11 @@ packages:
     resolution: {integrity: sha512-RXuRj/zn2tWrria1eea1mzOVmUjNHdOZsxlcnXLy2BjXil+ncgdMFARWryeXP2+NPmGTwC+ERJ5YAuwU8n4nlg==}
     hasBin: true
 
+  '@typescript/vfs@1.6.6':
+    resolution: {integrity: sha512-gXw0+tpchiQUjTcbnNIPnyLFIhbwJ7M1VaxLQ1vXhjQxtTBK3sdDLY1ih0jxCu1I5K3V0dDxq8CkVZtIMspC3A==}
+    peerDependencies:
+      typescript: '*'
+
   '@typespec/ts-http-runtime@0.3.2':
     resolution: {integrity: sha512-IlqQ/Gv22xUC1r/WQm4StLkYQmaaTsXAhUVsNE0+xiyf0yRFiH5++q78U3bw6bLKDCTmh0uqKB9eG9+Bt75Dkg==}
     engines: {node: '>=20.0.0'}
@@ -18025,6 +18036,9 @@ packages:
   combined-stream@1.0.8:
     resolution: {integrity: sha512-FQN4MRfuJeHf7cBbBMJFXhKSDq+2kAArBlmRBvcvFE5BB1HZKXtSFASDhdlz9zOYwxh8lDdnvmMOe/+5cdoEdg==}
     engines: {node: '>= 0.8'}
+
+  comlink@4.4.2:
+    resolution: {integrity: sha512-OxGdvBmJuNKSCMO4NTl1L47VRp6xn2wG4F/2hYzB6tiCb709otOxtEYCSvK80PtjODfXXZu8ds+Nw5kVCjqd2g==}
 
   comma-separated-tokens@2.0.3:
     resolution: {integrity: sha512-Fu4hJdvzeylCfQPp9SGWidpzrMs7tTrlu6Vb8XGaRGck8QSNZJJp538Wrb60Lax4fPwR64ViY468OIUTbRlGZg==}
@@ -41806,6 +41820,13 @@ snapshots:
       '@typescript/native-preview-win32-arm64': 7.0.0-dev.20251211.1
       '@typescript/native-preview-win32-x64': 7.0.0-dev.20251211.1
 
+  '@typescript/vfs@1.6.6(supports-color@10.2.2)(typescript@5.9.3)':
+    dependencies:
+      debug: 4.4.3(supports-color@10.2.2)
+      typescript: 5.9.3
+    transitivePeerDependencies:
+      - supports-color
+
   '@typespec/ts-http-runtime@0.3.2(supports-color@10.2.2)':
     dependencies:
       http-proxy-agent: 7.0.2(supports-color@10.2.2)
@@ -44637,6 +44658,8 @@ snapshots:
   combined-stream@1.0.8:
     dependencies:
       delayed-stream: 1.0.0
+
+  comlink@4.4.2: {}
 
   comma-separated-tokens@2.0.3: {}
 

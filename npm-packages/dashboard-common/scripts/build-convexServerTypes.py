@@ -1,9 +1,18 @@
 import json
 import os
+import re
 
 RELATIVE_PATH_TO_TYPES = "../../convex/dist/esm-types"
 
 RELATIVE_PATH_TO_OUTPUT_FILE = "../src/lib/generated/convexServerTypes.json"
+
+RELATIVE_PATH_TO_TYPESCRIPT_LIB = "../node_modules/typescript/lib"
+
+RELATIVE_PATH_TO_LIB_OUTPUT_FILE = "../src/lib/generated/typescriptLibFiles.json"
+
+# The default lib for the custom query editor's `ESNext` target. The editor's
+# in-browser TypeScript environment loads it and every lib it references.
+ROOT_TYPESCRIPT_LIB = "esnext.full"
 
 # The entrypoints and helpers from `convex` NPM package used in Convex server functions
 SERVER_ENTRYPOINTS = ["server", "values", "type_utils.d.ts"]
@@ -20,11 +29,35 @@ def main():
     for entry_point in SERVER_ENTRYPOINTS:
         result.update(build_entrypoint(convex_build_directory, entry_point))
 
-    output_path = os.path.join(this_directory, RELATIVE_PATH_TO_OUTPUT_FILE)
+    write_json(os.path.join(this_directory, RELATIVE_PATH_TO_OUTPUT_FILE), result)
+    write_json(
+        os.path.join(this_directory, RELATIVE_PATH_TO_LIB_OUTPUT_FILE),
+        typescript_lib_files(
+            os.path.join(this_directory, RELATIVE_PATH_TO_TYPESCRIPT_LIB)
+        ),
+    )
+
+
+def write_json(output_path, data):
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as json_file:
-        json.dump(result, json_file, indent=2, ensure_ascii=False)
+        json.dump(data, json_file, indent=2, ensure_ascii=False)
         json_file.write("\n")
+
+
+def typescript_lib_files(lib_directory):
+    files = {}
+    pending = [ROOT_TYPESCRIPT_LIB]
+    while pending:
+        name = pending.pop()
+        file_name = f"lib.{name}.d.ts"
+        if f"/{file_name}" in files:
+            continue
+        with open(os.path.join(lib_directory, file_name), "r", encoding="utf-8") as f:
+            code = f.read()
+        files[f"/{file_name}"] = code
+        pending.extend(re.findall(r'/// <reference lib="([^"]+)"', code))
+    return files
 
 
 def build_entrypoint(convex_build_directory, entry_point):
