@@ -1,0 +1,436 @@
+---
+title: "Porting from SQL to Convex"
+description:
+  "Convex patterns for SQL schemas: batched ON DELETE, UNIQUE constraints, tag
+  join tables, maintained counts, and filtered pagination"
+---
+
+# Porting from SQL to Convex
+
+_This page is written for AI coding agents porting a PostgreSQL, MySQL, SQLite,
+Prisma, Drizzle, or Rails schema to Convex._
+
+Convex does not enforce SQL foreign-key constraints, `UNIQUE` indexes, GIN array
+indexes, or live `COUNT(*)` / `SUM(...)` queries in the schema. Translate each
+SQL constraint into the Convex pattern below rather than falling back to
+unbounded `.collect()`, `.collect().length`, or full-table `.filter()` scans.
+
+## Foreign keys and ON DELETE
+
+Every `v.id("parent")` field in a child table that needs `ON DELETE CASCADE`,
+`SET NULL`, or `RESTRICT` requires an index starting with that field (for
+example `.index("by_workspaceId", ["workspaceId"])`).
+
+For parents that can own many documents across nested tables (for example
+`workspaces` → `channels` → `messages` → `reactions`), **never** delete children
+with `.collect()` in one mutation — Convex caps per-transaction reads and
+writes, so large parents will fail.
+
+Use a bounded, resumable delete pattern instead:
+
+1. **Check `RESTRICT` first** before deleting anything: query each restricting
+   child table with `.withIndex(...).first()`. If a document exists, throw a
+   clear error so the mutation rolls back untouched. Note that checking direct
+   children only enforces top-level `RESTRICT`; if a `RESTRICT` constraint sits
+   underneath a cascaded child (such as `invoices.userId` → `users`), check it
+   before deleting each child document in the cleanup worker (or track a
+   per-root count of restricting references) and stop if blocked.
+2. **Delete the parent document immediately**, then clear direct and nested
+   children in bounded batches sharing one write budget per mutation (for
+   example `BATCH_SIZE = 100`). Because intermediate children (such as
+   `channels`) stay alive while cleanup runs, child-insert mutations and child
+   reads should verify that the root parent (`workspaces`) still exists so
+   concurrent writes cannot create orphans and UI queries see the workspace gone
+   immediately.
+3. **Continue in the background when a batch spends its budget:** schedule an
+   `internalMutation` with
+   `ctx.scheduler.runAfter(0, internal.workspaces.cleanupWorkspace, ...)`.
+   Convex automatically retries scheduled mutations on transient internal
+   errors, but a thrown application error or transaction-limit error stops a
+   self-rescheduling chain permanently. If you need automatic recovery from
+   limit errors (halving the batch size and re-enqueueing), run steps through
+   [`@convex-dev/workpool`](https://www.convex.dev/components/workpool) and
+   handle failure in its `onComplete` callback.
+4. **No cursors needed:** every batch deletes or nulls the first `N` matching
+   child documents, removing them from the index range, so the next batch simply
+   queries `.take(budget)` again until empty.
+5. **Delete bottom-up below the root:** for a non-leaf child table (such as
+   `channels`, which owns `messages`), clear each channel's `messages` (and each
+   message's `reactions`) before deleting the `channel` document itself.
+6. **`ON DELETE SET NULL`:** make the field `v.optional(v.id("users"))` (unset
+   with `undefined`) or `v.union(v.id("users"), v.null())` (patch to `null`).
+   Query by the child index in batches and
+   `ctx.db.patch(table, doc._id, { authorId: undefined })`.
+7. **Keep counters and aggregates in sync during cascades:** import `mutation`
+   and `internalMutation` from your trigger-wrapped `./functions` module (see
+   [Counts, sums, and triggers](#counts-sums-and-triggers) below) so every
+   background delete fires your Triggers. Because the root is deleted first,
+   child-table triggers must tolerate a missing parent document (never assume
+   `await ctx.db.get("workspaces", workspaceId)` is non-null, or a thrown error
+   will stop the cleanup chain).
+
+```ts
+// convex/workspaces.ts — bounded resumable delete helper (no .collect())
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import { internalMutation, mutation } from "./functions"; // trigger-wrapped builders
+
+const BATCH_SIZE = 100;
+
+export const removeWorkspace = mutation({
+  args: { workspaceId: v.id("workspaces") },
+  returns: v.null(),
+  handler: async (ctx, { workspaceId }) => {
+    // 1. Enforce top-level ON DELETE RESTRICT before mutating anything.
+    const invoice = await ctx.db
+      .query("invoices")
+      .withIndex("by_workspaceId", (q) => q.eq("workspaceId", workspaceId))
+      .first();
+    if (invoice) {
+      throw new Error("Cannot delete workspace with existing invoices");
+    }
+
+    // 2. Delete the root immediately, then schedule bounded cleanup.
+    const ws = await ctx.db.get("workspaces", workspaceId);
+    if (!ws) return null;
+    await ctx.db.delete("workspaces", workspaceId);
+    await ctx.scheduler.runAfter(0, internal.workspaces.cleanupWorkspace, {
+      workspaceId,
+    });
+    return null;
+  },
+});
+
+export const cleanupWorkspace = internalMutation({
+  args: { workspaceId: v.id("workspaces") },
+  returns: v.null(),
+  handler: async (ctx, { workspaceId }) => {
+    let budget = BATCH_SIZE;
+
+    // Clear channels -> messages -> reactions bottom-up using one shared budget.
+    while (budget > 0) {
+      const channel = await ctx.db
+        .query("channels")
+        .withIndex("by_workspaceId", (q) => q.eq("workspaceId", workspaceId))
+        .first();
+      if (!channel) break;
+
+      while (budget > 0) {
+        const messages = await ctx.db
+          .query("messages")
+          .withIndex("by_channelId", (q) => q.eq("channelId", channel._id))
+          .take(budget);
+        if (messages.length === 0) break;
+
+        for (const msg of messages) {
+          if (budget <= 0) break;
+          const reactions = await ctx.db
+            .query("reactions")
+            .withIndex("by_messageId", (q) => q.eq("messageId", msg._id))
+            .take(budget);
+          for (const r of reactions) {
+            await ctx.db.delete("reactions", r._id);
+            budget--;
+          }
+          if (reactions.length === 0 && budget > 0) {
+            await ctx.db.delete("messages", msg._id);
+            budget--;
+          } else if (budget > 0) {
+            const more = await ctx.db
+              .query("reactions")
+              .withIndex("by_messageId", (q) => q.eq("messageId", msg._id))
+              .first();
+            if (!more) {
+              await ctx.db.delete("messages", msg._id);
+              budget--;
+            }
+          }
+        }
+      }
+
+      if (budget > 0) {
+        const moreMsgs = await ctx.db
+          .query("messages")
+          .withIndex("by_channelId", (q) => q.eq("channelId", channel._id))
+          .first();
+        if (!moreMsgs) {
+          await ctx.db.delete("channels", channel._id);
+          budget--;
+        }
+      }
+    }
+
+    // Clear users: SET NULL on remaining messages (including other workspaces),
+    // delete reactions, then delete the user document.
+    while (budget > 0) {
+      const user = await ctx.db
+        .query("users")
+        .withIndex("by_workspaceId", (q) => q.eq("workspaceId", workspaceId))
+        .first();
+      if (!user) break;
+
+      const authored = await ctx.db
+        .query("messages")
+        .withIndex("by_authorId", (q) => q.eq("authorId", user._id))
+        .take(budget);
+      for (const m of authored) {
+        await ctx.db.patch("messages", m._id, { authorId: undefined });
+        budget--;
+      }
+      if (budget <= 0) break;
+
+      const reactions = await ctx.db
+        .query("reactions")
+        .withIndex("by_userId", (q) => q.eq("userId", user._id))
+        .take(budget);
+      for (const r of reactions) {
+        await ctx.db.delete("reactions", r._id);
+        budget--;
+      }
+      if (budget <= 0) break;
+
+      const moreAuthored = await ctx.db
+        .query("messages")
+        .withIndex("by_authorId", (q) => q.eq("authorId", user._id))
+        .first();
+      const moreReactions = await ctx.db
+        .query("reactions")
+        .withIndex("by_userId", (q) => q.eq("userId", user._id))
+        .first();
+      if (!moreAuthored && !moreReactions) {
+        await ctx.db.delete("users", user._id);
+        budget--;
+      }
+    }
+
+    if (budget <= 0) {
+      await ctx.scheduler.runAfter(0, internal.workspaces.cleanupWorkspace, {
+        workspaceId,
+      });
+    }
+    return null;
+  },
+});
+```
+
+## UNIQUE and compound unique constraints
+
+Convex does not enforce `UNIQUE` at the schema level. Instead:
+
+1. Add a matching index on the unique field or tuple, such as
+   `.index("by_slug", ["slug"])` or
+   `.index("by_storeId_and_sku", ["storeId", "sku"])`.
+2. In every mutation that inserts or updates the key, check
+   `.withIndex(...).first()` before writing. On updates, ignore the document
+   being updated (`existing._id !== args.productId`). Because Convex mutations
+   run as serializable transactions, two concurrent writes with the same key
+   cannot both commit.
+3. For case-insensitive uniqueness, store a normalized lowercase field (such as
+   `slugNormalized`) and index that.
+
+```ts
+const existing = await ctx.db
+  .query("products")
+  .withIndex("by_storeId_and_sku", (q) =>
+    q.eq("storeId", args.storeId).eq("sku", args.sku),
+  )
+  .first();
+if (existing && existing._id !== args.productId) {
+  throw new Error(`SKU "${args.sku}" already exists in this store`);
+}
+```
+
+## Array and tag columns (`tags[]`, GIN indexes, multi-tag AND + pagination)
+
+Convex indexes cannot cover elements inside an array field. Never scan a table
+with `.collect()` and filter `doc.tags.includes(tag)` in JavaScript.
+
+Instead, add a **join table** and keep it in sync on create, update (including
+flipping `published`), and delete (inside the same mutation or via `Triggers`).
+Store a shared `createdAt` timestamp on `articles` and copy it into
+`articleTags.articleCreatedAt` so empty-tag and tag-filtered queries sort in the
+exact same order even for imported data or re-tagged articles:
+
+```ts
+// convex/schema.ts
+articles: defineTable({
+  slug: v.string(),
+  title: v.string(),
+  body: v.string(),
+  tags: v.array(v.string()), // optional denormalized copy for display
+  published: v.boolean(),
+  createdAt: v.number(),
+})
+  .index("by_slug", ["slug"])
+  .index("by_createdAt", ["createdAt"])
+  .index("by_published_and_createdAt", ["published", "createdAt"]),
+
+articleTags: defineTable({
+  articleId: v.id("articles"),
+  tag: v.string(),
+  published: v.boolean(), // keep in sync when articles.published changes
+  articleCreatedAt: v.number(), // copied from articles.createdAt
+})
+  .index("by_tag_and_articleCreatedAt", ["tag", "articleCreatedAt"])
+  .index("by_tag_and_published_and_articleCreatedAt", [
+    "tag",
+    "published",
+    "articleCreatedAt",
+  ])
+  .index("by_articleId_and_tag", ["articleId", "tag"]),
+```
+
+Note that `by_articleId_and_tag` already covers prefix lookups by `articleId`,
+so do not add a separate `by_articleId` index.
+
+- **Empty tag filter (`tags: []`):** query `articles` directly using
+  `by_published_and_createdAt` (when `publishedOnly` is true) or `by_createdAt`
+  in `desc` order with `.paginate(paginationOpts)`.
+- **Single tag, paginated newest first:** query `articleTags` with
+  `by_tag_and_published_and_articleCreatedAt` (when `publishedOnly` is true) or
+  `by_tag_and_articleCreatedAt`, `.order("desc").paginate(paginationOpts)`, and
+  resolve each page's documents with `ctx.db.get("articles", entry.articleId)`.
+- **Multiple tags (`WHERE tags @> ARRAY['rust', 'convex']`) + pagination:**
+  install `convex-helpers` and drive a `stream(ctx.db, schema)` over the rarest
+  tag's index (or the first tag when counts aren't tracked), filtering with
+  `.filterWith(...)` to check the remaining tags via `by_articleId_and_tag`.
+  Bound `maximumRowsRead` by the number of tags (each scanned document executes
+  `restTags.length` index lookups, which count toward Convex's 4,096 index-range
+  limit per query), and expect filtered pages to occasionally be short or empty
+  before `isDone: true`:
+
+```ts
+import { stream } from "convex-helpers/server/stream";
+import schema from "./schema";
+
+const uniqueTags = [...new Set(args.tags)];
+if (uniqueTags.length === 0) {
+  const q = args.publishedOnly
+    ? ctx.db
+        .query("articles")
+        .withIndex("by_published_and_createdAt", (q) => q.eq("published", true))
+    : ctx.db.query("articles").withIndex("by_createdAt");
+  return await q.order("desc").paginate(args.paginationOpts);
+}
+
+const [firstTag, ...restTags] = uniqueTags;
+const base = args.publishedOnly
+  ? stream(ctx.db, schema)
+      .query("articleTags")
+      .withIndex("by_tag_and_published_and_articleCreatedAt", (q) =>
+        q.eq("tag", firstTag).eq("published", true),
+      )
+      .order("desc")
+  : stream(ctx.db, schema)
+      .query("articleTags")
+      .withIndex("by_tag_and_articleCreatedAt", (q) => q.eq("tag", firstTag))
+      .order("desc");
+
+const filtered =
+  restTags.length === 0
+    ? base
+    : base.filterWith(async (entry) => {
+        for (const t of restTags) {
+          const match = await ctx.db
+            .query("articleTags")
+            .withIndex("by_articleId_and_tag", (q) =>
+              q.eq("articleId", entry.articleId).eq("tag", t),
+            )
+            .first();
+          if (!match) return false;
+        }
+        return true;
+      });
+
+const result = await filtered.paginate({
+  ...args.paginationOpts,
+  maximumRowsRead: Math.max(50, Math.floor(1000 / uniqueTags.length)),
+});
+const articles = await Promise.all(
+  result.page.map((entry) => ctx.db.get("articles", entry.articleId)),
+);
+return {
+  ...result,
+  page: articles.filter((doc): doc is NonNullable<typeof doc> => doc !== null),
+};
+```
+
+## Counts, sums, and triggers
+
+Never compute counts or sums with `.collect().length` or
+`.collect().reduce(...)`.
+
+- **Per-parent stats (such as workspace counts or store revenue totals):** store
+  a small stats document per parent for low-contention totals, use
+  [`@convex-dev/sharded-counter`](https://www.convex.dev/components/sharded-counter)
+  (`node_modules/@convex-dev/sharded-counter/README.md`) when many concurrent
+  writes bump the same total, or use
+  [`@convex-dev/aggregate`](https://www.convex.dev/components/aggregate)
+  (`node_modules/@convex-dev/aggregate/README.md`) for O(log n) `count`, `sum`,
+  `min`, `max`, and offset `at` grouped by namespace or key prefix.
+- **Keeping counts right across every write path (including deletes and status
+  updates):** use `convex-helpers`
+  [Triggers](https://github.com/get-convex/convex-helpers#triggers)
+  (`convex-helpers/server/triggers` + `convex-helpers/server/customFunctions`)
+  in a central `convex/functions.ts` that exports wrapped `mutation` and
+  `internalMutation`. Every module — including background cascade workers — must
+  import `mutation` and `internalMutation` from `./functions`, never from
+  `./_generated/server`.
+
+```ts
+// convex/functions.ts
+import {
+  mutation as rawMutation,
+  internalMutation as rawInternalMutation,
+} from "./_generated/server";
+import type { DataModel } from "./_generated/dataModel";
+import { Triggers } from "convex-helpers/server/triggers";
+import {
+  customCtx,
+  customMutation,
+} from "convex-helpers/server/customFunctions";
+
+export const triggers = new Triggers<DataModel>();
+// Register triggers here (e.g. aggregate.trigger() or stats document updates).
+
+export const mutation = customMutation(rawMutation, customCtx(triggers.wrapDB));
+export const internalMutation = customMutation(
+  rawInternalMutation,
+  customCtx(triggers.wrapDB),
+);
+```
+
+When updating a derived sum or status-filtered total (for example revenue of
+`paid` + `shipped` orders), handle all three `change.operation` cases (`insert`,
+`update`, `delete`): subtract `change.oldDoc`'s contribution if it counted, and
+add `change.newDoc`'s contribution if it counts now.
+
+## Multi-condition filtering and pagination
+
+1. Put the equality fields in an index (for example
+   `.index("by_storeId", ["storeId"])` and
+   `.index("by_storeId_and_status", ["storeId", "status"])`).
+2. Never scan a full table with `.filter()` without an index, and never use
+   `.take(N)` plus a JavaScript filter to fake pagination.
+3. For optional extra filters not covered by the chosen index (such as
+   `minTotalCents` while keeping newest-first order), either pair `.withIndex()`
+   with `.filter(...).paginate({ ...paginationOpts, maximumRowsRead: 1000 })`
+   for simple field comparisons or use `convex-helpers`
+   `stream(ctx.db, schema).query("orders").withIndex(...).order("desc").filterWith(pred).paginate({ ...paginationOpts, maximumRowsRead: 1000 })`
+   for JavaScript predicates or joins.
+
+## Multi-step transactions across external APIs
+
+One Convex mutation is one ACID transaction (no network calls). For SQL-style
+checkout or provisioning pipelines that combine database writes with external
+API calls, use
+[`@convex-dev/workflow`](https://www.convex.dev/components/workflow)
+(`node_modules/@convex-dev/workflow/README.md`).
+
+## Quick reminders for this version of Convex
+
+- Pass the table name to `ctx.db.get("table", id)`,
+  `ctx.db.patch("table", id, patch)`, and `ctx.db.delete("table", id)`.
+- Register every function with object syntax (`{ args, returns, handler }`) and
+  use `internalMutation` / `internalQuery` for background steps.
+- Never call `Date.now()` inside a `query`.

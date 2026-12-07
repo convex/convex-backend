@@ -99,7 +99,8 @@ stop searching.
   ban the raw one with ESLint `no-restricted-imports`.
 - **Delete children when a parent is deleted** → nothing official yet. Small
   fan-out: delete the children in the same mutation (or a Trigger). Large:
-  delete a batch, then `ctx.scheduler.runAfter(0, ...)` to continue.
+  delete a batch, then `ctx.scheduler.runAfter(0, ...)` to continue — see
+  [Porting from SQL](https://docs.convex.dev/recipes/porting-from-sql#foreign-keys-and-on-delete).
 - **Change or backfill existing documents** →
   [`@convex-dev/migrations`](https://www.convex.dev/components/migrations),
   README at `node_modules/@convex-dev/migrations/README.md`. Batched, resumable,
@@ -184,6 +185,11 @@ stop searching.
   Roles/RBAC: nothing official.
 
 ## Coming from SQL
+
+Porting a PostgreSQL, MySQL, SQLite, Prisma, Drizzle, or Rails schema? Read
+[Porting from SQL](https://docs.convex.dev/recipes/porting-from-sql) for
+copyable Convex patterns (batched `ON DELETE`, join tables + multi-tag
+pagination, compound `UNIQUE`, maintained counts/sums, and filtered pagination).
 
 | SQL habit                        | On Convex                                                                                                                                                                                                                                                                                                        |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
