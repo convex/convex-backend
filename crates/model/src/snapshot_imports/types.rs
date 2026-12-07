@@ -392,6 +392,7 @@ pub enum ImportMode {
 pub enum ImportRequestor {
     SnapshotImport,
     CloudRestore { source_cloud_backup_id: u64 },
+    Restore(RestoreSource),
     StreamingImport,
 }
 
@@ -399,10 +400,21 @@ impl ImportRequestor {
     pub fn usage_tag(&self) -> &'static str {
         match self {
             ImportRequestor::SnapshotImport => "snapshot_import",
-            ImportRequestor::CloudRestore { .. } => "cloud_restore",
+            ImportRequestor::CloudRestore { .. } | ImportRequestor::Restore(_) => "cloud_restore",
             ImportRequestor::StreamingImport => "streaming_import",
         }
     }
+}
+
+#[derive(Serialize, Deserialize, Eq, PartialEq, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreSource {
+    pub source_deployment_name: String,
+    pub source_export_id: String,
+    /// Unix milliseconds.
+    pub source_requested_time: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_include_storage: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, Eq, PartialEq, Debug, Clone)]
@@ -411,7 +423,10 @@ pub enum SerializedImportRequestor {
     #[serde(rename_all = "camelCase")]
     SnapshotImport,
     #[serde(rename_all = "camelCase")]
-    CloudRestore { source_cloud_backup_id: i64 },
+    CloudRestore {
+        source_cloud_backup_id: i64,
+    },
+    Restore(RestoreSource),
     #[serde(rename_all = "camelCase")]
     StreamingImport,
 }
@@ -425,6 +440,7 @@ impl From<ImportRequestor> for SerializedImportRequestor {
             } => SerializedImportRequestor::CloudRestore {
                 source_cloud_backup_id: source_cloud_backup_id as i64,
             },
+            ImportRequestor::Restore(source) => SerializedImportRequestor::Restore(source),
             ImportRequestor::StreamingImport => SerializedImportRequestor::StreamingImport,
         }
     }
@@ -438,6 +454,7 @@ impl From<SerializedImportRequestor> for ImportRequestor {
             } => ImportRequestor::CloudRestore {
                 source_cloud_backup_id: source_cloud_backup_id as u64,
             },
+            SerializedImportRequestor::Restore(source) => ImportRequestor::Restore(source),
             SerializedImportRequestor::StreamingImport => ImportRequestor::StreamingImport,
         }
     }

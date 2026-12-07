@@ -30,6 +30,13 @@ export const snapshotImportRequestor = v.union(
     type: v.literal("cloudRestore"),
     sourceCloudBackupId: v.int64(),
   }),
+  v.object({
+    type: v.literal("restore"),
+    sourceDeploymentName: v.string(),
+    sourceExportId: v.string(),
+    sourceRequestedTime: v.int64(),
+    sourceIncludeStorage: v.optional(v.boolean()),
+  }),
 );
 
 export const snapshotImportsTable = defineTable({

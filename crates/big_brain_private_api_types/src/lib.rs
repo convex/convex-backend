@@ -150,7 +150,7 @@ pub struct AuthorizeBackupRestoreArgs {
     pub access_token: RawDeploymentCredential,
     pub source_deployment_name: String,
     pub destination_deployment_name: String,
-    /// Id of the backup's `_exports` document in the source deployment.
+    /// Id of the source deployment's `_exports` document.
     pub export_id: String,
 }
 
@@ -160,6 +160,11 @@ pub struct AuthorizeBackupRestoreResponse {
     pub zip_object_key: FullyQualifiedObjectKey,
     /// Nanoseconds since the Unix epoch.
     pub expiration_ts_ns: Option<u64>,
+    /// The export's creation time in Unix milliseconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requested_time: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub include_storage: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]

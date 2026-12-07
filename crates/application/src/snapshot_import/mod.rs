@@ -429,7 +429,9 @@ impl<RT: Runtime> SnapshotImportExecutor<RT> {
         let tag = snapshot_import.requestor.usage_tag().to_string();
         let call_type = match snapshot_import.requestor {
             ImportRequestor::SnapshotImport | ImportRequestor::StreamingImport => CallType::Import,
-            ImportRequestor::CloudRestore { .. } => CallType::CloudRestore,
+            ImportRequestor::CloudRestore { .. } | ImportRequestor::Restore(_) => {
+                CallType::CloudRestore
+            },
         };
         self.usage_tracking
             .track_call(
