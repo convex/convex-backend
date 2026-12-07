@@ -1708,12 +1708,10 @@ async fn shallow_merge<RT: Runtime>(
 
     system_table_guard(&table_name, false)?;
 
-    let document = UserFacingModel::new(tx, component.into())
+    UserFacingModel::new(tx, component.into())
         .patch(id, value)
         .await?;
-    Ok(serde_json::value::to_raw_value(
-        &document.to_uncommitted_internal_json(),
-    )?)
+    Ok(RawValue::NULL.to_owned())
 }
 
 #[fastrace::trace]
@@ -1751,12 +1749,10 @@ async fn replace<RT: Runtime>(
 
     system_table_guard(&table_name, false)?;
 
-    let document = UserFacingModel::new(tx, component.into())
+    UserFacingModel::new(tx, component.into())
         .replace(id, value)
         .await?;
-    Ok(serde_json::value::to_raw_value(
-        &document.to_uncommitted_internal_json(),
-    )?)
+    Ok(RawValue::NULL.to_owned())
 }
 
 #[fastrace::trace]
