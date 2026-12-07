@@ -23,6 +23,13 @@
     "checkDeploymentApiSpec": "openapi-typescript ./dashboard-deployment-openapi.json --output ./src/generatedDeploymentApi.ts --root-types --root-types-no-schema-prefix --check || (echo 'Dashboard API spec check failed. Run `just turbo run build --filter=dashboard...` to fix.'; false)"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "~6.20.4",
+    "@codemirror/commands": "~6.11.2",
+    "@codemirror/lang-json": "~6.0.2",
+    "@codemirror/language": "~6.13.1",
+    "@codemirror/lint": "~6.9.8",
+    "@codemirror/state": "~6.7.6",
+    "@codemirror/view": "~6.44.2",
     "@convex-dev/design-system": "workspace:*",
     "@convex-dev/platform": "workspace:*",
     "@floating-ui/react": "^0.27.0",
@@ -59,6 +66,7 @@
     "recharts": "3.7.0",
     "swr": "^2.2.1",
     "system-udfs": "workspace:*",
+    "vscode-json-languageservice": "~5.7.2",
     "yup": "~0.32.11",
     "zod": "^4.6.6",
     "swr-openapi": "~5.3.0",

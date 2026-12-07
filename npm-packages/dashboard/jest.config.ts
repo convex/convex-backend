@@ -24,9 +24,19 @@ const customJestConfig = {
 const config = createJestConfig(customJestConfig);
 
 // `next/jest` leaves everything under `node_modules` untranspiled, but
-// `@pierre/trees` (behind the virtualized functions sidebar) ships only ES
-// modules.
-const ES_MODULE_PACKAGES = ["@pierre", "preact", "preact-render-to-string"];
+// `@pierre/trees` (behind the virtualized functions sidebar) and the JSON
+// language service behind the custom role editor resolve to ES modules.
+const ES_MODULE_PACKAGES = [
+  "@pierre",
+  "preact",
+  "preact-render-to-string",
+  "vscode-json-languageservice",
+  "vscode-languageserver-types",
+  "vscode-languageserver-textdocument",
+  "vscode-uri",
+  "@vscode/l10n",
+  "jsonc-parser",
+];
 
 export default async () => {
   const resolved = await config();

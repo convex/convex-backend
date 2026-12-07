@@ -950,6 +950,27 @@ importers:
 
   dashboard:
     dependencies:
+      '@codemirror/autocomplete':
+        specifier: ~6.20.4
+        version: 6.20.4
+      '@codemirror/commands':
+        specifier: ~6.11.2
+        version: 6.11.2
+      '@codemirror/lang-json':
+        specifier: ~6.0.2
+        version: 6.0.2
+      '@codemirror/language':
+        specifier: ~6.13.1
+        version: 6.13.1
+      '@codemirror/lint':
+        specifier: ~6.9.8
+        version: 6.9.8
+      '@codemirror/state':
+        specifier: ~6.7.6
+        version: 6.7.6
+      '@codemirror/view':
+        specifier: ~6.44.2
+        version: 6.44.2
       '@convex-dev/design-system':
         specifier: workspace:*
         version: link:../@convex-dev/design-system
@@ -1094,6 +1115,9 @@ importers:
       system-udfs:
         specifier: workspace:*
         version: link:../system-udfs
+      vscode-json-languageservice:
+        specifier: ~5.7.2
+        version: 5.7.2
       yup:
         specifier: ~0.32.11
         version: 0.32.11
@@ -16511,6 +16535,9 @@ packages:
   '@volar/typescript@2.4.28':
     resolution: {integrity: sha512-Ja6yvWrbis2QtN4ClAKreeUZPVYMARDYZl9LMEv1iQ1QdepB6wn0jTRxA9MftYmYa4DQ4k/DaSZpFPUfxl8giw==}
 
+  '@vscode/l10n@0.0.18':
+    resolution: {integrity: sha512-KYSIHVmslkaCDyw013pphY+d7x1qV8IZupYfeIfzNA+nsaWHbn5uPuQRvdRFsa9zFzGeudPuoGoZ1Op4jrJXIQ==}
+
   '@vue-macros/common@3.1.4':
     resolution: {integrity: sha512-/5Fv+6DgIcM9ajY05ZmKBv+LMX1M9A0X+IUwDRVdt67ciw8OV9bvG2r34p3RiEadlsQybjhKPRKNXDC8Bp23cw==}
     engines: {node: '>=20.19.0'}
@@ -28398,8 +28425,14 @@ packages:
   vm-browserify@1.1.2:
     resolution: {integrity: sha512-2ham8XPWTONajOR0ohOKOHXkm3+gaBmGut3SRuu75xLd/RRaY6vqgh8NBYYk7+RW3u5AtzPQZG8F10LHkl0lAQ==}
 
+  vscode-json-languageservice@5.7.2:
+    resolution: {integrity: sha512-WtKRDtJfFEmLrgtu+ODexOHm/6/krRF0k6t+uvkKIKW1Jh9ZIyxZQwJJwB3qhrEgvAxa37zbUg+vn+UyUK/U2w==}
+
   vscode-languageserver-textdocument@1.0.12:
     resolution: {integrity: sha512-cxWNPesCnQCcMPeenjKKsOCKQZ/L6Tv19DTRIGuLWe32lyzWhihGVJ/rcckZXJxfdKCFvRLS3fpBIsV/ZGX4zA==}
+
+  vscode-languageserver-types@3.18.6:
+    resolution: {integrity: sha512-DEDtik4YupS+nOg4JxqJ2H5ec/m4tTD9a5mGcBVGYkQKZQo1AIF3ZToiP8+A0kUzyhyqX5dMnPDEnhtmzts7GA==}
 
   vscode-oniguruma@1.7.0:
     resolution: {integrity: sha512-L9WMGRfrjOhgHSdOYgCt/yRMsXzLDJSL7BPrOZt73gU0iWO4mpqzqQzOz5srxqTvMBaR0XZTSrVWo4j55Rc6cA==}
@@ -42834,6 +42867,8 @@ snapshots:
       '@volar/language-core': 2.4.28
       path-browserify: 1.0.1
       vscode-uri: 3.1.0
+
+  '@vscode/l10n@0.0.18': {}
 
   '@vue-macros/common@3.1.4(vue@3.5.44(typescript@5.9.3))':
     dependencies:
@@ -58652,7 +58687,17 @@ snapshots:
 
   vm-browserify@1.1.2: {}
 
+  vscode-json-languageservice@5.7.2:
+    dependencies:
+      '@vscode/l10n': 0.0.18
+      jsonc-parser: 3.3.1
+      vscode-languageserver-textdocument: 1.0.12
+      vscode-languageserver-types: 3.18.6
+      vscode-uri: 3.1.0
+
   vscode-languageserver-textdocument@1.0.12: {}
+
+  vscode-languageserver-types@3.18.6: {}
 
   vscode-oniguruma@1.7.0: {}
 

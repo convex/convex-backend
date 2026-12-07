@@ -34,12 +34,14 @@ import { CUSTOM_ROLE_RESOURCE } from "lib/permissions";
 import Editor, { BeforeMount, OnMount } from "@monaco-editor/react";
 import { editorOptions } from "@common/elements/ObjectEditor/ObjectEditor";
 import { useCurrentTheme } from "@common/lib/useCurrentTheme";
+import { useCodeMirrorEnabled } from "@common/elements/CodeMirror/flag";
 import { ActionCategory, ACTIONS_BY_CATEGORY } from "./customRoleActions";
 import {
   CUSTOM_ROLE_TEMPLATES,
   CUSTOM_ROLE_TEMPLATES_BY_ID,
 } from "./customRoleTemplates";
 import { registerCustomRoleCompletions } from "./customRoleCompletions";
+import * as CodeMirror from "./CodeMirror/StatementsEditor";
 import {
   TABLE_CELL as CELL,
   TABLE_HEADER_CELL as HEADER_CELL,
@@ -159,7 +161,7 @@ const RESOURCE_PATTERN =
 
 // ⚠️ If updating this, please remember to also update the
 //    JSON schema in docs (npm-packages/docs/docs/team-management/custom-roles.mdx)
-const statementsSchema = {
+export const statementsSchema = {
   $schema: "http://json-schema.org/draft-07/schema#",
   title: "Custom Role Statements",
   type: "array",
@@ -366,6 +368,7 @@ function CustomRoleForm({
   const savedRoleId = existingRole?.id ?? createdRoleId;
   const currentTheme = useCurrentTheme();
   const prefersDark = currentTheme === "dark";
+  const codeMirrorEnabled = useCodeMirrorEnabled();
 
   // A dedicated DOM node attached to `<body>` that hosts Monaco's overflow
   // widgets (suggest popup, hover, parameter hints). The form's slide-in
@@ -641,7 +644,20 @@ function CustomRoleForm({
             Statements
           </div>
           <div className="min-h-48 flex-1 overflow-hidden rounded-sm border">
-            {overflowWidgetsNode && (
+            {codeMirrorEnabled && (
+              <CodeMirror.StatementsEditor
+                value={statementsText}
+                onChange={(v) => {
+                  setStatementsText(v);
+                  setSavedRoleName(undefined);
+                }}
+                onSave={() => handleSubmitRef.current()}
+                onHasErrorsChange={setHasSchemaError}
+                schema={statementsSchema}
+                readOnly={readOnly}
+              />
+            )}
+            {!codeMirrorEnabled && overflowWidgetsNode && (
               <Editor
                 path={STATEMENTS_EDITOR_PATH}
                 value={statementsText}

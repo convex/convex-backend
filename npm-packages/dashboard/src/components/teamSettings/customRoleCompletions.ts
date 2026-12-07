@@ -23,7 +23,7 @@ type ResourceTemplate = {
   documentation: string;
   category: ActionCategory;
 };
-const RESOURCE_TEMPLATES: ResourceTemplate[] = [
+export const RESOURCE_TEMPLATES: ResourceTemplate[] = [
   {
     label: "team:*",
     insertText: "team:*",
@@ -221,7 +221,7 @@ function categoryForResource(resource: string): ActionCategory | null {
 // (the same tolerant parser that powers Monaco's JSON support). It hands us
 // the path to the cursor and a forgiving syntax tree we can walk for siblings.
 
-type Context =
+export type Context =
   // Cursor is inside a "..." string token that is the value of `"effect"`.
   | { kind: "effect"; replace: { start: number; end: number } }
   // Cursor is inside a "..." string token that is the value of `"resource"`.
@@ -263,7 +263,7 @@ function getSiblingResource(
     : null;
 }
 
-function analyzeContext(text: string, offset: number): Context {
+export function analyzeContext(text: string, offset: number): Context {
   const loc = getLocation(text, offset);
   if (loc.isAtPropertyKey) return { kind: "none" };
 
@@ -338,7 +338,7 @@ function makeRange(
   };
 }
 
-const EFFECT_SUGGESTIONS: Array<{ value: string; doc: string }> = [
+export const EFFECT_SUGGESTIONS: Array<{ value: string; doc: string }> = [
   {
     value: "allow",
     doc: "Grant the listed actions on the matching resource.",
@@ -380,27 +380,28 @@ function buildResourceSuggestions(
   }));
 }
 
+// The actions valid for `resource`, or every action when it's unknown.
+export function actionsForResource(
+  resource: string | null,
+): RoleStatementAction[] {
+  const category = resource ? categoryForResource(resource) : null;
+  if (category) {
+    return [...ACTIONS_BY_CATEGORY[category]];
+  }
+  const seen = new Set<RoleStatementAction>();
+  for (const list of Object.values(ACTIONS_BY_CATEGORY)) {
+    for (const a of list) seen.add(a);
+  }
+  return Array.from(seen).sort();
+}
+
 function buildActionSuggestions(
   monaco: Monaco,
   range: IRange,
   insideString: boolean,
   siblingResource: string | null,
 ): CompletionItem[] {
-  const category = siblingResource
-    ? categoryForResource(siblingResource)
-    : null;
-  let actions: RoleStatementAction[];
-  if (category) {
-    actions = [...ACTIONS_BY_CATEGORY[category]];
-  } else {
-    // Fallback: union of all actions across categories.
-    const seen = new Set<RoleStatementAction>();
-    for (const list of Object.values(ACTIONS_BY_CATEGORY)) {
-      for (const a of list) seen.add(a);
-    }
-    actions = Array.from(seen).sort();
-  }
-  return actions.map((action, i) => ({
+  return actionsForResource(siblingResource).map((action, i) => ({
     label: action,
     kind: monaco.languages.CompletionItemKind.EnumMember,
     insertText: insideString ? action : `"${action}"`,
@@ -409,7 +410,7 @@ function buildActionSuggestions(
   }));
 }
 
-const WILDCARD_DOC =
+export const WILDCARD_DOC =
   'Wildcard. Grants every action valid for the statement\'s `"resource"`. Cannot be combined with other actions.';
 
 function buildActionsValueSuggestions(
