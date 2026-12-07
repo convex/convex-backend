@@ -984,12 +984,21 @@ pub static MAX_SESSION_CLEANUP_DURATION: LazyLock<Option<Duration>> = LazyLock::
 pub static SESSION_CLEANUP_DELETE_CONCURRENCY: LazyLock<usize> =
     LazyLock::new(|| env_config("SESSION_CLEANUP_DELETE_CONCURRENCY", 2));
 
-/// Default cloud backup retention in days.
+/// Default retention for cloud backups.
 pub static CLOUD_BACKUP_DEFAULT_EXPIRATION: LazyLock<Duration> = LazyLock::new(|| {
-    Duration::from_days(u64::from(env_config(
+    let configured = Duration::from_days(u64::from(env_config(
         "CLOUD_BACKUP_DEFAULT_EXPIRATION_DAYS",
         7u32,
-    )))
+    )));
+    let effective = configured.clamp(Duration::from_days(1), Duration::from_days(30));
+    if effective != configured {
+        tracing::warn!(
+            ?configured,
+            ?effective,
+            "Clamped CLOUD_BACKUP_DEFAULT_EXPIRATION_DAYS"
+        );
+    }
+    effective
 });
 
 /// Snapshots that expired more than this number of days ago are purged
