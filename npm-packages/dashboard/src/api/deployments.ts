@@ -182,11 +182,19 @@ export function useRecoverDeployment(
   const mutateManagement = useMutateManagementApi();
   return useCallback(async () => {
     await recover();
-    await mutateManagement([
-      "/projects/{project_id}/list_deployments",
-      { params: { path: { project_id: projectId } } },
+    await Promise.all([
+      mutateManagement([
+        "/projects/{project_id}/list_deployments",
+        { params: { path: { project_id: projectId } } },
+      ]),
+      // The Deployments page caches this list per filter, search, and page;
+      // matching on the team alone refreshes all of them.
+      mutateManagement([
+        "/teams/{team_id}/list_deployments",
+        { params: { path: { team_id: teamId } } },
+      ]),
     ]);
-  }, [recover, mutateManagement, projectId]);
+  }, [recover, mutateManagement, projectId, teamId]);
 }
 
 export function useTransferDeployment(deploymentName: string) {
