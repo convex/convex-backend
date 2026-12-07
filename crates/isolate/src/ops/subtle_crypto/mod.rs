@@ -23,6 +23,9 @@ use webcrypto::{
     CryptoHash,
     CryptoKey,
     DerivedKeyAlgorithm,
+    EncapsulateAlgorithm,
+    EncapsulatedBits,
+    EncapsulatedKey,
     EncryptDecryptAlgorithm,
     ImportKeyAlgorithm,
     JsonWebKey,
@@ -114,6 +117,9 @@ impl FromV8 for JsImportKeyAlgorithm {
             "x25519" => Ok(ImportKeyAlgorithm::X25519),
             name @ ("ml-dsa-44" | "ml-dsa-65" | "ml-dsa-87") => {
                 Ok(ImportKeyAlgorithm::MlDsa(name.parse()?))
+            },
+            name @ ("ml-kem-512" | "ml-kem-768" | "ml-kem-1024") => {
+                Ok(ImportKeyAlgorithm::MlKem(name.parse()?))
             },
             name => anyhow::bail!(DOMException::new(
                 format!("Unrecognized or invalid algorithm {name}"),
@@ -320,6 +326,9 @@ impl FromV8 for JsKeyGenParams {
             "x25519" => Ok(KeyGenParams::X25519),
             name @ ("ml-dsa-44" | "ml-dsa-65" | "ml-dsa-87") => {
                 Ok(KeyGenParams::MlDsa(name.parse()?))
+            },
+            name @ ("ml-kem-512" | "ml-kem-768" | "ml-kem-1024") => {
+                Ok(KeyGenParams::MlKem(name.parse()?))
             },
             name => anyhow::bail!(DOMException::new(
                 format!("Unrecognized or invalid algorithm {name}"),
@@ -529,4 +538,128 @@ pub(crate) fn op_crypto_subtle_unwrap_key<'b, P: V8OpProvider<'b>>(
         "unwrapKey not implemented",
         DOMExceptionName::NotSupportedError
     ));
+}
+
+pub(super) struct JsEncapsulateAlgorithm;
+
+impl FromV8 for JsEncapsulateAlgorithm {
+    type Output = EncapsulateAlgorithm;
+
+    fn from_v8<'s>(
+        scope: &mut v8::PinScope<'s, '_>,
+        input: v8::Local<'s, v8::Value>,
+    ) -> anyhow::Result<Self::Output> {
+        match get_name(scope, input)?.as_str() {
+            name @ ("ml-kem-512" | "ml-kem-768" | "ml-kem-1024") => {
+                Ok(EncapsulateAlgorithm::MlKem(name.parse()?))
+            },
+            name => anyhow::bail!(DOMException::new(
+                format!("Unrecognized or invalid algorithm {name}"),
+                DOMExceptionName::NotSupportedError
+            )),
+        }
+    }
+}
+
+/// Converts `EncapsulatedKey` or `EncapsulatedBits` to a JS object.
+fn encapsulated_to_v8<'s>(
+    scope: &mut v8::PinScope<'s, '_>,
+    shared_key: v8::Local<'s, v8::Value>,
+    ciphertext: Vec<u8>,
+) -> anyhow::Result<v8::Local<'s, v8::Value>> {
+    let ciphertext = ArrayBuffer(ciphertext).to_v8(scope)?;
+    let encapsulated = v8::Object::new(scope);
+    let shared_key_str = strings::sharedKey.create(scope)?;
+    anyhow::ensure!(encapsulated.set(scope, shared_key_str.into(), shared_key) == Some(true));
+    let ciphertext_str = strings::ciphertext.create(scope)?;
+    anyhow::ensure!(encapsulated.set(scope, ciphertext_str.into(), ciphertext) == Some(true));
+    Ok(encapsulated.into())
+}
+
+pub(super) struct JsEncapsulatedBits(EncapsulatedBits);
+
+impl ToV8 for JsEncapsulatedBits {
+    fn to_v8<'s>(
+        self,
+        scope: &mut v8::PinScope<'s, '_>,
+    ) -> anyhow::Result<v8::Local<'s, v8::Value>> {
+        let shared_key = ArrayBuffer(self.0.shared_key).to_v8(scope)?;
+        encapsulated_to_v8(scope, shared_key, self.0.ciphertext)
+    }
+}
+
+pub(super) struct JsEncapsulatedKey(EncapsulatedKey);
+
+impl ToV8 for JsEncapsulatedKey {
+    fn to_v8<'s>(
+        self,
+        scope: &mut v8::PinScope<'s, '_>,
+    ) -> anyhow::Result<v8::Local<'s, v8::Value>> {
+        let shared_key = JsCryptoKey(self.0.shared_key).to_v8(scope)?;
+        encapsulated_to_v8(scope, shared_key, self.0.ciphertext)
+    }
+}
+
+#[convex_macro::v8_op]
+pub(crate) fn op_crypto_subtle_encapsulate_bits<'b, P: V8OpProvider<'b>>(
+    provider: &mut P,
+    algorithm: JsEncapsulateAlgorithm,
+    key: JsCryptoKey,
+) -> anyhow::Result<JsEncapsulatedBits> {
+    let result = webcrypto::encapsulate_bits(algorithm, &key, || Ok(provider.crypto_rng()?));
+    result.map_err(flatten_error).map(JsEncapsulatedBits)
+}
+
+#[convex_macro::v8_op]
+pub(crate) fn op_crypto_subtle_encapsulate_key<'b, P: V8OpProvider<'b>>(
+    provider: &mut P,
+    algorithm: JsEncapsulateAlgorithm,
+    key: JsCryptoKey,
+    shared_key_algorithm: JsImportKeyAlgorithm,
+    extractable: bool,
+    key_usages: IndexSet<KeyUsage>,
+) -> anyhow::Result<JsEncapsulatedKey> {
+    let result = webcrypto::encapsulate_key(
+        algorithm,
+        &key,
+        shared_key_algorithm,
+        extractable,
+        key_usages,
+        || Ok(provider.crypto_rng()?),
+    );
+    result.map_err(flatten_error).map(JsEncapsulatedKey)
+}
+
+#[convex_macro::v8_op]
+pub(crate) fn op_crypto_subtle_decapsulate_bits<'b, P: V8OpProvider<'b>>(
+    provider: &mut P,
+    algorithm: JsEncapsulateAlgorithm,
+    key: JsCryptoKey,
+    ciphertext: ByteBuf,
+) -> anyhow::Result<ArrayBuffer> {
+    webcrypto::decapsulate_bits(algorithm, &key, &ciphertext)
+        .map_err(flatten_error)
+        .map(ArrayBuffer)
+}
+
+#[convex_macro::v8_op]
+pub(crate) fn op_crypto_subtle_decapsulate_key<'b, P: V8OpProvider<'b>>(
+    provider: &mut P,
+    algorithm: JsEncapsulateAlgorithm,
+    key: JsCryptoKey,
+    ciphertext: ByteBuf,
+    shared_key_algorithm: JsImportKeyAlgorithm,
+    extractable: bool,
+    key_usages: IndexSet<KeyUsage>,
+) -> anyhow::Result<JsCryptoKey> {
+    webcrypto::decapsulate_key(
+        algorithm,
+        &key,
+        &ciphertext,
+        shared_key_algorithm,
+        extractable,
+        key_usages,
+    )
+    .map_err(flatten_error)
+    .map(JsCryptoKey)
 }

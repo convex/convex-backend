@@ -220,6 +220,71 @@ class SubtleCrypto {
     ) as boolean;
   }
 
+  async encapsulateKey(
+    encapsulationAlgorithm: any,
+    encapsulationKey: any,
+    sharedKeyAlgorithm: any,
+    extractable: any,
+    keyUsages: any,
+  ) {
+    const prefix = "Failed to execute 'encapsulateKey' on 'SubtleCrypto'";
+    requiredArguments(arguments.length, 5, prefix);
+    return performOp(
+      "crypto/subtle/encapsulateKey",
+      encapsulationAlgorithm,
+      encapsulationKey,
+      sharedKeyAlgorithm,
+      !!extractable,
+      keyUsages,
+    ) as { sharedKey: CryptoKey; ciphertext: ArrayBuffer };
+  }
+
+  async encapsulateBits(encapsulationAlgorithm: any, encapsulationKey: any) {
+    const prefix = "Failed to execute 'encapsulateBits' on 'SubtleCrypto'";
+    requiredArguments(arguments.length, 2, prefix);
+    return performOp(
+      "crypto/subtle/encapsulateBits",
+      encapsulationAlgorithm,
+      encapsulationKey,
+    ) as { sharedKey: ArrayBuffer; ciphertext: ArrayBuffer };
+  }
+
+  async decapsulateKey(
+    decapsulationAlgorithm: any,
+    decapsulationKey: any,
+    ciphertext: any,
+    sharedKeyAlgorithm: any,
+    extractable: any,
+    keyUsages: any,
+  ) {
+    const prefix = "Failed to execute 'decapsulateKey' on 'SubtleCrypto'";
+    requiredArguments(arguments.length, 6, prefix);
+    return performOp(
+      "crypto/subtle/decapsulateKey",
+      decapsulationAlgorithm,
+      decapsulationKey,
+      ciphertext,
+      sharedKeyAlgorithm,
+      !!extractable,
+      keyUsages,
+    ) as CryptoKey;
+  }
+
+  async decapsulateBits(
+    decapsulationAlgorithm: any,
+    decapsulationKey: any,
+    ciphertext: any,
+  ) {
+    const prefix = "Failed to execute 'decapsulateBits' on 'SubtleCrypto'";
+    requiredArguments(arguments.length, 3, prefix);
+    return performOp(
+      "crypto/subtle/decapsulateBits",
+      decapsulationAlgorithm,
+      decapsulationKey,
+      ciphertext,
+    ) as ArrayBuffer;
+  }
+
   async wrapKey() {
     throwNotImplementedMethodError("wrapKey", "SubtleCrypto");
   }
@@ -272,6 +337,10 @@ Object.defineProperties(SubtleCrypto.prototype, {
   exportKey: { enumerable: true, configurable: true, writable: true },
   wrapKey: { enumerable: true, configurable: true, writable: true },
   unwrapKey: { enumerable: true, configurable: true, writable: true },
+  encapsulateKey: { enumerable: true, configurable: true, writable: true },
+  encapsulateBits: { enumerable: true, configurable: true, writable: true },
+  decapsulateKey: { enumerable: true, configurable: true, writable: true },
+  decapsulateBits: { enumerable: true, configurable: true, writable: true },
 });
 
 const subtleImpl: SubtleCrypto = Reflect.construct(

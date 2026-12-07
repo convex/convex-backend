@@ -104,4 +104,6 @@ declare_strings!(
     algorithm,
     usages,
     name,
+    sharedKey,
+    ciphertext,
 );

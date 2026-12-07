@@ -7,6 +7,7 @@ use crate::{
     hkdf,
     hmac,
     ml_dsa,
+    ml_kem,
     pbkdf2,
     rsa,
     x25519,
@@ -73,6 +74,14 @@ pub enum CryptoKeyKind {
     MlDsaPublic {
         algorithm: ml_dsa::MlDsaKeyAlgorithm,
         key: ml_dsa::MlDsaPublicKey,
+    },
+    MlKemPrivate {
+        algorithm: ml_kem::MlKemKeyAlgorithm,
+        key: ml_kem::MlKemPrivateKey,
+    },
+    MlKemPublic {
+        algorithm: ml_kem::MlKemKeyAlgorithm,
+        key: ml_kem::MlKemPublicKey,
     },
 }
 
