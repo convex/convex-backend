@@ -47,15 +47,18 @@ Some Convex features are labeled **alpha** or **beta**. Here is what that means:
   APIs may change.
 - **Beta:** The Convex team is fixing bugs based on user feedback. Breaking API
   changes may still be made.
-- **GA (generally available):** Production ready. In the case of libraries, the
-  API will not change without a major version bump. Bug fixes and security
-  updates are still shipped in patch releases.
+- **GA (generally available):** Production ready. In the case of libraries,
+  breaking API changes follow semantic versioning: they come with a major
+  version bump, or a minor version bump for libraries still on 0.x (for example,
+  0.3.2 to 0.4.0). Bug fixes and security updates are still shipped in patch
+  releases.
 
 ### Experimental APIs
 
-New APIs in an existing library, such as the `convex` npm package, usually
-follow the library's semantic version. They're introduced in a prerelease
-version (like `2.0.0-beta.1`) and become stable when that version is released.
+New APIs in an existing library, such as the `convex` npm package, follow the
+library's semantic version and are usually stable as soon as they're released.
+Occasionally an API ships first in a prerelease version (like `2.0.0-beta.1`)
+and becomes stable when the corresponding stable version is released.
 
 Some APIs stay experimental for longer than a single release. These are marked
 with an `_experimental` suffix (for example, `useQuery_experimental`) and may
