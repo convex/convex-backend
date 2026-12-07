@@ -116,6 +116,19 @@ export async function runCodegen(
   await ensureHasConvexDependency(ctx, "codegen");
 
   const { configPath, projectConfig } = await readProjectConfig(ctx);
+  if (
+    !options.debug &&
+    !options.systemUdfs &&
+    options.codegenOnlyThisComponent === undefined
+  ) {
+    await syncAgentDocsPointerBeforePush({
+      dryRun: options.dryRun,
+      mode: "write",
+      configPath,
+      aiFilesConfig: projectConfig.aiFiles,
+      signedInWithDeployKey: commandUsesDeployKey(ctx),
+    });
+  }
   const functionsDirectoryPath = functionsDir(configPath, projectConfig);
 
   if (options.init) {

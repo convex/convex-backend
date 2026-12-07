@@ -1,7 +1,13 @@
 import { Command } from "@commander-js/extra-typings";
 import { installSigintHandler, oneoffContext } from "../bundler/context.js";
+import { logVerbose } from "../bundler/log.js";
 import { deploymentCredentialsOrConfigure } from "./configure.js";
-import { getDeploymentSelection } from "./lib/deploymentSelection.js";
+import { syncAgentDocsPointerBeforePush } from "./lib/aiFiles/agentDocsPointer.js";
+import { readProjectConfig } from "./lib/config.js";
+import {
+  commandUsesDeployKey,
+  getDeploymentSelection,
+} from "./lib/deploymentSelection.js";
 import { checkVersionAndAiFilesStaleness } from "./lib/updates.js";
 import { usageStateWarning } from "./lib/usage.js";
 
@@ -38,6 +44,19 @@ export const init = new Command("init")
         },
       },
     );
+
+    try {
+      const { configPath, projectConfig } = await readProjectConfig(ctx);
+      await syncAgentDocsPointerBeforePush({
+        dryRun: false,
+        mode: "write",
+        configPath,
+        aiFilesConfig: projectConfig.aiFiles,
+        signedInWithDeployKey: commandUsesDeployKey(ctx),
+      });
+    } catch (error) {
+      logVerbose(`Skipped docs pointer sync in init: ${String(error)}`);
+    }
 
     if (credentials.deploymentFields !== null) {
       await Promise.all([
