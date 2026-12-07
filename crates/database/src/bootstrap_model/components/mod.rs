@@ -17,7 +17,7 @@ use common::{
         },
         ComponentMetadata,
         ComponentType,
-        EnvBinding,
+        ResolvedEnvBinding,
     },
     components::{
         CanonicalizedComponentFunctionPath,
@@ -238,7 +238,7 @@ impl<'a, RT: Runtime> BootstrapComponentsModel<'a, RT> {
     pub async fn load_component_env(
         &mut self,
         id: ComponentId,
-    ) -> anyhow::Result<BTreeMap<Identifier, EnvBinding>> {
+    ) -> anyhow::Result<BTreeMap<Identifier, ResolvedEnvBinding>> {
         let component = self
             .load_component(id)
             .await?

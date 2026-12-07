@@ -14,7 +14,7 @@ use std::{
 
 use anyhow::Context;
 use common::{
-    bootstrap_model::components::EnvBinding,
+    bootstrap_model::components::ResolvedEnvBinding,
     components::{
         ComponentId,
         Reference,
@@ -112,7 +112,7 @@ pub struct ActionPhase<RT: Runtime> {
 /// with a snapshot of the root-app env vars (only fetched when any binding is
 /// `EnvVar`, since actions don't need reactive read deps).
 struct ComponentEnvCtx {
-    env: BTreeMap<Identifier, EnvBinding>,
+    env: BTreeMap<Identifier, ResolvedEnvBinding>,
     parent_env_vars: BTreeMap<EnvVarName, EnvVarValue>,
 }
 
@@ -279,12 +279,14 @@ impl<RT: Runtime> ActionPhase<RT> {
                     let env = BootstrapComponentsModel::new(&mut tx)
                         .load_component_env(component_id)
                         .await?;
-                    let parent_env_vars =
-                        if env.values().any(|b| matches!(b, EnvBinding::EnvVar(_))) {
-                            EnvironmentVariablesModel::new(&mut tx).get_all().await?
-                        } else {
-                            BTreeMap::new()
-                        };
+                    let parent_env_vars = if env
+                        .values()
+                        .any(|b| matches!(b, ResolvedEnvBinding::DeploymentEnvVar(_)))
+                    {
+                        EnvironmentVariablesModel::new(&mut tx).get_all().await?
+                    } else {
+                        BTreeMap::new()
+                    };
                     Some(ComponentEnvCtx {
                         env,
                         parent_env_vars,
@@ -389,11 +391,11 @@ impl<RT: Runtime> ActionPhase<RT> {
             && let Some(binding) = component_env.env.get(&identifier)
         {
             match binding {
-                EnvBinding::Value(s) => {
+                ResolvedEnvBinding::Value(s) => {
                     return Ok(Some(s.parse()?));
                 },
-                EnvBinding::EnvVar(parent_name) => {
-                    return Ok(component_env.parent_env_vars.get(parent_name).cloned());
+                ResolvedEnvBinding::DeploymentEnvVar(env_var) => {
+                    return Ok(component_env.parent_env_vars.get(env_var).cloned());
                 },
             }
         }

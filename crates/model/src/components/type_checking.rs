@@ -12,6 +12,7 @@ use common::{
             HttpMountPath,
         },
         EnvBinding,
+        ResolvedEnvBinding,
     },
     components::{
         CanonicalizedComponentFunctionPath,
@@ -45,7 +46,7 @@ pub struct CheckedComponent {
     /// prefix.
     pub http_prefix: Option<String>,
 
-    pub env: BTreeMap<Identifier, EnvBinding>,
+    pub env: BTreeMap<Identifier, ResolvedEnvBinding>,
     pub child_components: BTreeMap<ComponentName, CheckedComponent>,
     pub http_routes: CheckedHttpRoutes,
     pub exports: BTreeMap<PathComponent, ResourceTree>,
@@ -108,7 +109,7 @@ impl<'a> TypecheckContext<'a> {
         &self,
         definition_path: ComponentDefinitionPath,
         component_path: ComponentPath,
-        env: BTreeMap<Identifier, EnvBinding>,
+        env: BTreeMap<Identifier, ResolvedEnvBinding>,
         http_prefix: Option<String>,
     ) -> anyhow::Result<CheckedComponent> {
         let evaluated = self
@@ -183,14 +184,17 @@ impl<'a> TypecheckContext<'a> {
                 ));
             }
 
-            // Chain-resolve EnvVar bindings through the component hierarchy.
-            let resolved_env: BTreeMap<Identifier, EnvBinding> = resolved_env
+            // Chain-resolve ParentEnvVar bindings through the component hierarchy.
+            let resolved_env: BTreeMap<Identifier, ResolvedEnvBinding> = resolved_env
                 .into_iter()
-                .filter_map(|(child_key, binding)| match &binding {
-                    EnvBinding::Value(_) => Some((child_key, binding)),
-                    EnvBinding::EnvVar(parent_name) => {
+                .filter_map(|(child_key, binding)| match binding {
+                    EnvBinding::Value(value) => Some((child_key, ResolvedEnvBinding::Value(value))),
+                    EnvBinding::ParentEnvVar(parent_name) => {
                         if component_path.is_root() {
-                            return Some((child_key, binding));
+                            return Some((
+                                child_key,
+                                ResolvedEnvBinding::DeploymentEnvVar(parent_name),
+                            ));
                         }
                         let parent_id: Identifier = parent_name
                             .as_ref()
@@ -273,7 +277,7 @@ pub fn validate_component_env(
                     )
                 })?;
             },
-            EnvBinding::EnvVar(parent_name) => {
+            EnvBinding::ParentEnvVar(parent_name) => {
                 let Some(parent_env_validators) = parent_env_validators else {
                     continue;
                 };
@@ -328,7 +332,7 @@ struct CheckedComponentBuilder<'a> {
     evaluated: &'a EvaluatedComponentDefinition,
 
     // Phase 1: Env bindings are checked immediately at construction time.
-    env: BTreeMap<Identifier, EnvBinding>,
+    env: BTreeMap<Identifier, ResolvedEnvBinding>,
 
     // Phase 2: The layer above adds in child components one at a time, and instantiating a child
     // component may depend on previous child components.
@@ -346,7 +350,7 @@ impl<'a> CheckedComponentBuilder<'a> {
         definition_path: &'a ComponentDefinitionPath,
         component_path: &'a ComponentPath,
         evaluated: &'a EvaluatedComponentDefinition,
-        env: BTreeMap<Identifier, EnvBinding>,
+        env: BTreeMap<Identifier, ResolvedEnvBinding>,
         validate_env_vars: bool,
     ) -> anyhow::Result<Self> {
         // Check env bindings against declared env vars.
@@ -624,7 +628,7 @@ mod json {
     use std::collections::BTreeMap;
 
     use common::{
-        bootstrap_model::components::SerializedEnvBinding,
+        bootstrap_model::components::SerializedResolvedEnvBinding,
         components::SerializedResource,
         types::SerializedHttpActionRoute,
     };
@@ -651,7 +655,7 @@ mod json {
         #[serde(default)]
         args: BTreeMap<String, SerializedResource>,
         #[serde(default)]
-        env: BTreeMap<String, SerializedEnvBinding>,
+        env: BTreeMap<String, SerializedResolvedEnvBinding>,
         child_components: BTreeMap<String, SerializedCheckedComponent>,
         http_routes: SerializedCheckedHttpRoutes,
         exports: BTreeMap<String, SerializedResourceTree>,

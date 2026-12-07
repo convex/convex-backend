@@ -209,11 +209,24 @@ impl TryFrom<Reference> for ComponentArgument {
 }
 
 #[derive(Debug, Clone, Eq, PartialEq)]
+/// A binding in a parent component's `use(child, { env })`, relative to the
+/// parent. Type checking resolves it to a [`ResolvedEnvBinding`].
 pub enum EnvBinding {
     Value(
         String,
     ),
-    EnvVar(EnvVarName),
+    ParentEnvVar(EnvVarName),
+}
+
+#[derive(Debug, Clone, Eq, PartialEq)]
+/// A child component's env binding as stored on its `_components` document.
+/// This binding is evaluated in the scope of the deployment, so that it
+/// can be used at runtime without walking over the component tree again.
+pub enum ResolvedEnvBinding {
+    Value(
+        String,
+    ),
+    DeploymentEnvVar(EnvVarName),
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -276,6 +289,17 @@ pub enum SerializedComponentArgument {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum SerializedEnvBinding {
+    Value { value: String },
+    EnvVar { name: String },
+}
+
+/// `_components` documents written before `ResolvedEnvBinding` existed store
+/// their env as [`SerializedEnvBinding`]. The `value` and `envVar` variants
+/// and their fields should stay named as they are in `SerializedEnvBinding`
+/// so that those documents can continue to be parsed.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum SerializedResolvedEnvBinding {
     Value { value: String },
     EnvVar { name: String },
 }
@@ -555,7 +579,20 @@ impl TryFrom<EnvBinding> for SerializedEnvBinding {
     fn try_from(b: EnvBinding) -> anyhow::Result<Self> {
         Ok(match b {
             EnvBinding::Value(s) => SerializedEnvBinding::Value { value: s },
-            EnvBinding::EnvVar(name) => SerializedEnvBinding::EnvVar {
+            EnvBinding::ParentEnvVar(name) => SerializedEnvBinding::EnvVar {
+                name: String::from(name),
+            },
+        })
+    }
+}
+
+impl TryFrom<ResolvedEnvBinding> for SerializedResolvedEnvBinding {
+    type Error = anyhow::Error;
+
+    fn try_from(b: ResolvedEnvBinding) -> anyhow::Result<Self> {
+        Ok(match b {
+            ResolvedEnvBinding::Value(s) => SerializedResolvedEnvBinding::Value { value: s },
+            ResolvedEnvBinding::DeploymentEnvVar(name) => SerializedResolvedEnvBinding::EnvVar {
                 name: String::from(name),
             },
         })
@@ -568,7 +605,20 @@ impl TryFrom<SerializedEnvBinding> for EnvBinding {
     fn try_from(b: SerializedEnvBinding) -> anyhow::Result<Self> {
         Ok(match b {
             SerializedEnvBinding::Value { value } => EnvBinding::Value(value),
-            SerializedEnvBinding::EnvVar { name } => EnvBinding::EnvVar(name.parse()?),
+            SerializedEnvBinding::EnvVar { name } => EnvBinding::ParentEnvVar(name.parse()?),
+        })
+    }
+}
+
+impl TryFrom<SerializedResolvedEnvBinding> for ResolvedEnvBinding {
+    type Error = anyhow::Error;
+
+    fn try_from(b: SerializedResolvedEnvBinding) -> anyhow::Result<Self> {
+        Ok(match b {
+            SerializedResolvedEnvBinding::Value { value } => ResolvedEnvBinding::Value(value),
+            SerializedResolvedEnvBinding::EnvVar { name } => {
+                ResolvedEnvBinding::DeploymentEnvVar(name.parse()?)
+            },
         })
     }
 }

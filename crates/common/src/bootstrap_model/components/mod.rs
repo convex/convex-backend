@@ -15,7 +15,9 @@ use value::{
 
 pub use self::definition::{
     EnvBinding,
+    ResolvedEnvBinding,
     SerializedEnvBinding,
+    SerializedResolvedEnvBinding,
 };
 use crate::components::{
     ComponentName,
@@ -57,7 +59,7 @@ pub enum ComponentType {
     ChildComponent {
         parent: DeveloperDocumentId,
         name: ComponentName,
-        env: BTreeMap<Identifier, EnvBinding>,
+        env: BTreeMap<Identifier, ResolvedEnvBinding>,
     },
 }
 
@@ -80,7 +82,7 @@ pub struct SerializedComponentMetadata {
     #[serde(default)]
     pub args: Option<Vec<(String, SerializedResource)>>,
     #[serde(default)]
-    pub env: Option<Vec<(String, SerializedEnvBinding)>>,
+    pub env: Option<Vec<(String, SerializedResolvedEnvBinding)>>,
     pub state: Option<String>,
     pub http_prefix: Option<String>,
 }

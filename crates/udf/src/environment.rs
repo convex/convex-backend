@@ -6,7 +6,7 @@ use std::{
 
 use anyhow::Context as _;
 use common::{
-    bootstrap_model::components::EnvBinding,
+    bootstrap_model::components::ResolvedEnvBinding,
     components::ComponentId,
     document::ParsedDocument,
     http::RequestDestination,
@@ -124,7 +124,7 @@ enum Scope {
     /// or one of the parent's variables. `parent_env_vars` is preloaded only
     /// when some binding refers to a parent variable.
     Component {
-        bindings: BTreeMap<Identifier, EnvBinding>,
+        bindings: BTreeMap<Identifier, ResolvedEnvBinding>,
         parent_env_vars: Option<PreloadedEnvironmentVariables>,
     },
 }
@@ -152,7 +152,7 @@ impl PreloadedEnvVars {
                 .await?;
             let parent_env_vars = if bindings
                 .values()
-                .any(|binding| matches!(binding, EnvBinding::EnvVar(_)))
+                .any(|binding| matches!(binding, ResolvedEnvBinding::DeploymentEnvVar(_)))
             {
                 Some(EnvironmentVariablesModel::new(tx).preload().await?)
             } else {
@@ -191,11 +191,11 @@ impl PreloadedEnvVars {
                     && let Some(binding) = bindings.get(&identifier)
                 {
                     return match binding {
-                        EnvBinding::Value(s) => Ok(Some(s.parse()?)),
-                        EnvBinding::EnvVar(parent_name) => parent_env_vars
+                        ResolvedEnvBinding::Value(s) => Ok(Some(s.parse()?)),
+                        ResolvedEnvBinding::DeploymentEnvVar(env_var) => parent_env_vars
                             .as_ref()
                             .context("parent env vars not preloaded")?
-                            .get(tx, parent_name),
+                            .get(tx, env_var),
                     };
                 }
             },
