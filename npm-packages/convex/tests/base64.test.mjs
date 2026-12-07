@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { Base64 } from "../src/values/index.js";
 
 test("encodes only the selected bytes with the standard alphabet and padding", () => {
@@ -34,5 +34,23 @@ test("preserves array-like inputs accepted by the portable encoder", () => {
     proxy,
   ]) {
     expect(Base64.fromByteArray(input)).toBe("//////////8=");
+  }
+});
+
+test("uses the portable encoder when native subarray encoding is incorrect", async () => {
+  class IncompleteUint8Array extends Uint8Array {
+    toBase64() {
+      return "AA==";
+    }
+  }
+  vi.stubGlobal("Uint8Array", IncompleteUint8Array);
+  try {
+    vi.resetModules();
+    const { fromByteArray } = await import("../src/values/base64.js");
+    const bytes = Uint8Array.of(0, 1, 2, 3, 4, 5, 6, 7, 8, 0);
+    expect(fromByteArray(bytes.subarray(1, 9))).toBe("AQIDBAUGBwg=");
+  } finally {
+    vi.unstubAllGlobals();
+    vi.resetModules();
   }
 });

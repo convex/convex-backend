@@ -119,9 +119,22 @@ function encodeChunk(uint8: Uint8Array, start: number, end: number) {
   return output.join("");
 }
 
-const nativeToBase64 = (
-  Uint8Array.prototype as Uint8Array & { toBase64?: () => string }
-).toBase64;
+function getNativeToBase64() {
+  const encode = (
+    Uint8Array.prototype as Uint8Array & { toBase64?: () => string }
+  ).toBase64;
+  if (typeof encode === "function") {
+    // Some experimental implementations ignore the view's byte offset.
+    try {
+      if (encode.call(Uint8Array.of(0, 255, 0).subarray(1, 2)) === "/w==") {
+        return encode;
+      }
+    } catch {
+      // Use the portable encoder if this implementation rejects subarrays.
+    }
+  }
+}
+const nativeToBase64 = getNativeToBase64();
 
 /** @public */
 export function fromByteArray(uint8: Uint8Array): string {
