@@ -19,7 +19,7 @@ test("encodes only the selected bytes with the standard alphabet and padding", (
 
 test("encodes a detached view as an empty string", () => {
   const bytes = Uint8Array.of(251);
-  structuredClone(bytes.buffer, { transfer: [bytes.buffer] });
+  globalThis.structuredClone(bytes.buffer, { transfer: [bytes.buffer] });
   expect(Base64.fromByteArray(bytes)).toBe("");
 });
 
