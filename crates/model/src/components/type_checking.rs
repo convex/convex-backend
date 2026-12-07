@@ -154,8 +154,6 @@ impl<'a> TypecheckContext<'a> {
         // instantiation depending on another (e.g. passing a function reference
         // from one component as an argument to another).
         for instantiation in &evaluated.definition.child_components {
-            let resolved_env: BTreeMap<Identifier, EnvBinding> = instantiation.env.clone();
-
             let child_component_path = component_path.push(instantiation.name.clone());
 
             // Validate the child's env bindings against declarations.
@@ -171,7 +169,7 @@ impl<'a> TypecheckContext<'a> {
             validate_component_env(
                 &child_component_path,
                 &child_evaluated.definition.env_vars,
-                &resolved_env,
+                &instantiation.env,
                 Some(&evaluated.definition.env_vars),
             )?;
             if !instantiation.args.is_empty() && child_evaluated.definition.init.is_none() {
@@ -185,29 +183,29 @@ impl<'a> TypecheckContext<'a> {
             }
 
             // Chain-resolve ParentEnvVar bindings through the component hierarchy.
-            let resolved_env: BTreeMap<Identifier, ResolvedEnvBinding> = resolved_env
-                .into_iter()
-                .filter_map(|(child_key, binding)| match binding {
-                    EnvBinding::Value(value) => Some((child_key, ResolvedEnvBinding::Value(value))),
+            let mut resolved_env = BTreeMap::new();
+            for (child_key, binding) in &instantiation.env {
+                let resolved = match binding {
+                    EnvBinding::Value(value) => ResolvedEnvBinding::Value(value.clone()),
+                    EnvBinding::ParentEnvVar(name) if component_path.is_root() => {
+                        ResolvedEnvBinding::DeploymentEnvVar(name.clone())
+                    },
                     EnvBinding::ParentEnvVar(parent_name) => {
-                        if component_path.is_root() {
-                            return Some((
-                                child_key,
-                                ResolvedEnvBinding::DeploymentEnvVar(parent_name),
-                            ));
-                        }
                         let parent_id: Identifier = parent_name
                             .as_ref()
                             .parse()
                             .expect("validate_component_env verified parseability");
-                        builder
-                            .env
-                            .get(&parent_id)
-                            .cloned()
-                            .map(|resolved| (child_key, resolved))
+                        let Some(resolved) = builder.env.get(&parent_id) else {
+                            continue;
+                        };
+                        resolved.clone()
                     },
-                })
-                .collect();
+                    EnvBinding::Reference(reference) => {
+                        anyhow::bail!("Unsupported env function reference {reference:?}")
+                    },
+                };
+                resolved_env.insert(child_key.clone(), resolved);
+            }
 
             // The child's http_prefix is its absolute mount path (if mounted via HTTP).
             let child_http_prefix =
@@ -276,6 +274,16 @@ pub fn validate_component_env(
                         ),
                     )
                 })?;
+            },
+            // TODO(API-226): Resolve function references at push.
+            EnvBinding::Reference(_) => {
+                anyhow::bail!(ErrorMetadata::bad_request(
+                    "TypecheckError",
+                    format!(
+                        "Component {component_path} env var \"{env_name}\" can't be bound to a \
+                         function reference"
+                    ),
+                ))
             },
             EnvBinding::ParentEnvVar(parent_name) => {
                 let Some(parent_env_validators) = parent_env_validators else {

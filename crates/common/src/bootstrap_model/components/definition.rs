@@ -26,9 +26,11 @@ use value::{
 
 use crate::{
     components::{
+        CanonicalizedComponentFunctionPath,
         ComponentDefinitionPath,
         ComponentName,
         Reference,
+        SerializedComponentFunctionPath,
     },
     schemas::validator::Validator,
     types::EnvVarName,
@@ -216,6 +218,7 @@ pub enum EnvBinding {
         String,
     ),
     ParentEnvVar(EnvVarName),
+    Reference(Reference),
 }
 
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -227,6 +230,8 @@ pub enum ResolvedEnvBinding {
         String,
     ),
     DeploymentEnvVar(EnvVarName),
+    /// A function bound to a `v.function()` env var.
+    Function(CanonicalizedComponentFunctionPath),
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -291,6 +296,7 @@ pub enum SerializedComponentArgument {
 pub enum SerializedEnvBinding {
     Value { value: String },
     EnvVar { name: String },
+    Reference { reference: String },
 }
 
 /// `_components` documents written before `ResolvedEnvBinding` existed store
@@ -300,8 +306,16 @@ pub enum SerializedEnvBinding {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum SerializedResolvedEnvBinding {
-    Value { value: String },
-    EnvVar { name: String },
+    Value {
+        value: String,
+    },
+    EnvVar {
+        name: String,
+    },
+    Function {
+        #[serde(flatten)]
+        path: SerializedComponentFunctionPath,
+    },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -582,6 +596,9 @@ impl TryFrom<EnvBinding> for SerializedEnvBinding {
             EnvBinding::ParentEnvVar(name) => SerializedEnvBinding::EnvVar {
                 name: String::from(name),
             },
+            EnvBinding::Reference(reference) => SerializedEnvBinding::Reference {
+                reference: String::from(reference),
+            },
         })
     }
 }
@@ -595,6 +612,9 @@ impl TryFrom<ResolvedEnvBinding> for SerializedResolvedEnvBinding {
             ResolvedEnvBinding::DeploymentEnvVar(name) => SerializedResolvedEnvBinding::EnvVar {
                 name: String::from(name),
             },
+            ResolvedEnvBinding::Function(path) => SerializedResolvedEnvBinding::Function {
+                path: path.try_into()?,
+            },
         })
     }
 }
@@ -606,6 +626,9 @@ impl TryFrom<SerializedEnvBinding> for EnvBinding {
         Ok(match b {
             SerializedEnvBinding::Value { value } => EnvBinding::Value(value),
             SerializedEnvBinding::EnvVar { name } => EnvBinding::ParentEnvVar(name.parse()?),
+            SerializedEnvBinding::Reference { reference } => {
+                EnvBinding::Reference(reference.parse()?)
+            },
         })
     }
 }
@@ -618,6 +641,9 @@ impl TryFrom<SerializedResolvedEnvBinding> for ResolvedEnvBinding {
             SerializedResolvedEnvBinding::Value { value } => ResolvedEnvBinding::Value(value),
             SerializedResolvedEnvBinding::EnvVar { name } => {
                 ResolvedEnvBinding::DeploymentEnvVar(name.parse()?)
+            },
+            SerializedResolvedEnvBinding::Function { path } => {
+                ResolvedEnvBinding::Function(path.try_into()?)
             },
         })
     }

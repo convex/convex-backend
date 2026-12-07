@@ -25,6 +25,7 @@ use model::{
         types::CanonicalUrl,
         CanonicalUrlsModel,
     },
+    components::handles::FunctionHandlesModel,
     environment_variables::{
         EnvironmentVariablesModel,
         PreloadedEnvironmentVariables,
@@ -116,6 +117,41 @@ async fn system_env_vars_for_component<RT: Runtime>(
     Ok(system_env_vars)
 }
 
+/// A child component's env binding, ready to answer `process.env` reads.
+#[derive(Debug, Clone)]
+pub enum LoadedEnvBinding {
+    /// A string value (possibly a function handle string)
+    Value(String),
+    DeploymentEnvVar(EnvVarName),
+}
+
+/// Loads a child component's env bindings, with each function binding
+/// replaced by the function's handle string. The handle lookup puts the
+/// `_function_handles` document in the read set.
+pub async fn load_component_env_bindings<RT: Runtime>(
+    tx: &mut Transaction<RT>,
+    component: ComponentId,
+) -> anyhow::Result<BTreeMap<Identifier, LoadedEnvBinding>> {
+    let bindings = BootstrapComponentsModel::new(tx)
+        .load_component_env(component)
+        .await?;
+    let mut loaded = BTreeMap::new();
+    for (name, binding) in bindings {
+        let binding = match binding {
+            ResolvedEnvBinding::Value(value) => LoadedEnvBinding::Value(value),
+            ResolvedEnvBinding::DeploymentEnvVar(name) => LoadedEnvBinding::DeploymentEnvVar(name),
+            ResolvedEnvBinding::Function(path) => {
+                let handle = FunctionHandlesModel::new(tx)
+                    .get_with_component_path(path)
+                    .await?;
+                LoadedEnvBinding::Value(String::from(handle))
+            },
+        };
+        loaded.insert(name, binding);
+    }
+    Ok(loaded)
+}
+
 /// Which user-defined variables a function can see through `process.env`.
 enum Scope {
     /// The root component reads the deployment's own variables.
@@ -124,7 +160,7 @@ enum Scope {
     /// or one of the parent's variables. `parent_env_vars` is preloaded only
     /// when some binding refers to a parent variable.
     Component {
-        bindings: BTreeMap<Identifier, ResolvedEnvBinding>,
+        bindings: BTreeMap<Identifier, LoadedEnvBinding>,
         parent_env_vars: Option<PreloadedEnvironmentVariables>,
     },
 }
@@ -147,12 +183,10 @@ impl PreloadedEnvVars {
         let scope = if component.is_root() {
             Scope::Root(EnvironmentVariablesModel::new(tx).preload().await?)
         } else {
-            let bindings = BootstrapComponentsModel::new(tx)
-                .load_component_env(component)
-                .await?;
+            let bindings = load_component_env_bindings(tx, component).await?;
             let parent_env_vars = if bindings
                 .values()
-                .any(|binding| matches!(binding, ResolvedEnvBinding::DeploymentEnvVar(_)))
+                .any(|binding| matches!(binding, LoadedEnvBinding::DeploymentEnvVar(_)))
             {
                 Some(EnvironmentVariablesModel::new(tx).preload().await?)
             } else {
@@ -191,8 +225,8 @@ impl PreloadedEnvVars {
                     && let Some(binding) = bindings.get(&identifier)
                 {
                     return match binding {
-                        ResolvedEnvBinding::Value(s) => Ok(Some(s.parse()?)),
-                        ResolvedEnvBinding::DeploymentEnvVar(env_var) => parent_env_vars
+                        LoadedEnvBinding::Value(s) => Ok(Some(s.parse()?)),
+                        LoadedEnvBinding::DeploymentEnvVar(env_var) => parent_env_vars
                             .as_ref()
                             .context("parent env vars not preloaded")?
                             .get(tx, env_var),
