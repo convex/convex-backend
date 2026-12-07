@@ -15,6 +15,11 @@ import { IntegrationType } from "system-udfs/convex/_system/frontend/common";
 import { DeploymentIntegrationCard } from "./CatalogCard";
 import { DEPLOYMENT_INTEGRATIONS } from "./deploymentIntegrations";
 import {
+  INTEGRATION_LINKS,
+  IntegrationLinkCard,
+  useEnabledIntegrationLinks,
+} from "./IntegrationLinkCard";
+import {
   WORKOS_CATALOG_ENTRY,
   WorkOSTeamIntegrationCard,
 } from "./WorkOSTeamIntegrationCard";
@@ -35,6 +40,7 @@ export function TeamIntegrations({ team }: { team: TeamResponse }) {
     INTEGRATION_RESOURCE,
     false,
   );
+  const enabledIntegrationLinks = useEnabledIntegrationLinks();
 
   if (!teamIntegrationsPage) {
     return null;
@@ -49,6 +55,10 @@ export function TeamIntegrations({ team }: { team: TeamResponse }) {
     WORKOS_CATALOG_ENTRY.category,
     WORKOS_CATALOG_ENTRY.description,
   );
+  const integrationLinks = enabledIntegrationLinks.filter((slug) => {
+    const { name, category, description } = INTEGRATION_LINKS[slug];
+    return matches(name, category, description);
+  });
   const deploymentIntegrations = (
     Object.entries(DEPLOYMENT_INTEGRATIONS) as [
       Exclude<IntegrationType, "workos">,
@@ -81,13 +91,18 @@ export function TeamIntegrations({ team }: { team: TeamResponse }) {
           />
         </div>
       </div>
-      {showWorkOS && (
+      {(showWorkOS || integrationLinks.length > 0) && (
         <CatalogSection>
-          <WorkOSTeamIntegrationCard
-            teamId={team.id}
-            canConnect={isTeamAdmin || canConnectCustom === true}
-            canDisconnect={isTeamAdmin || canDisconnectCustom === true}
-          />
+          {showWorkOS && (
+            <WorkOSTeamIntegrationCard
+              teamId={team.id}
+              canConnect={isTeamAdmin || canConnectCustom === true}
+              canDisconnect={isTeamAdmin || canDisconnectCustom === true}
+            />
+          )}
+          {integrationLinks.map((slug) => (
+            <IntegrationLinkCard key={slug} slug={slug} />
+          ))}
         </CatalogSection>
       )}
       {deploymentIntegrations.length > 0 && (
@@ -105,11 +120,13 @@ export function TeamIntegrations({ team }: { team: TeamResponse }) {
           ))}
         </CatalogSection>
       )}
-      {!showWorkOS && deploymentIntegrations.length === 0 && (
-        <p className="text-content-secondary">
-          No integrations match &ldquo;{search.trim()}&rdquo;.
-        </p>
-      )}
+      {!showWorkOS &&
+        integrationLinks.length === 0 &&
+        deploymentIntegrations.length === 0 && (
+          <p className="text-content-secondary">
+            No integrations match &ldquo;{search.trim()}&rdquo;.
+          </p>
+        )}
     </div>
   );
 }

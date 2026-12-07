@@ -69,6 +69,18 @@ type Story = StoryObj<typeof meta>;
 
 export const Catalog: Story = {};
 
+export const WithIntegrationLinks: Story = {
+  beforeEach: () => {
+    mocked(useLaunchDarkly).mockReturnValue({
+      ...flagDefaults,
+      teamIntegrationsPage: true,
+      enableIntegrationLinks: {
+        enabled_integrations: ["daytona", "daytona-staging"],
+      },
+    });
+  },
+};
+
 export const DeploymentIntegrationDetails: Story = {
   play: async () => {
     await userEvent.click(

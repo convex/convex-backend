@@ -29,6 +29,7 @@ export const flagDefaults: {
   agentsPage: boolean;
   codemirrorEditors: boolean;
   fastClearTable: boolean;
+  enableIntegrationLinks: { enabled_integrations: string[] };
 } = {
   allowDefaultEnvRollout: false,
   commandPaletteDeleteProjects: false,
@@ -57,6 +58,7 @@ export const flagDefaults: {
   agentsPage: false,
   codemirrorEditors: false,
   fastClearTable: false,
+  enableIntegrationLinks: { enabled_integrations: [] },
 };
 
 export const flagDefaultsKebabCase = Object.entries(flagDefaults).reduce(
