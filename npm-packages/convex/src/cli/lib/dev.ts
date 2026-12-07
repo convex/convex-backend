@@ -167,6 +167,7 @@ export async function devAgainstDeployment(
         warnOnSlowSchemaValidation: true,
         message: null,
         agentDocsPointer: "write",
+        allowHumanWrite: true,
       },
       devOptions,
     ),

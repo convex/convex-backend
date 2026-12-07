@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/node";
 import path from "path";
 // eslint-disable-next-line no-restricted-imports
-import { promises as fs, writeSync } from "fs";
+import { constants as fsConstants, promises as fs, writeSync } from "fs";
 import { chalkStderr } from "chalk";
 import { logMessage, logVerbose } from "../../../bundler/log.js";
 import {
@@ -75,17 +75,24 @@ export function isCiOrBuildEnvironment(env: Env): boolean {
  * a key in the environment or one the command signed in with, which is how a
  * key from `--env-file` shows up. Opting out removes a block written earlier,
  * like Next.js's `agentRules: false`.
+ *
+ * `requireAgent` defaults to true so non-dev callers stay agent-only. `convex
+ * dev` passes `requireAgent: false` (matching Next.js 16.5), so a repo already
+ * has AGENTS.md when a human runs `convex dev` and an agent edits files
+ * separately.
  */
 export function decideAgentDocsPointer({
   env,
   agentName,
   aiFilesConfig,
   signedInWithDeployKey = false,
+  requireAgent = true,
 }: {
   env: Env;
   agentName: string | null;
   aiFilesConfig: AiFilesProjectConfig | undefined;
   signedInWithDeployKey?: boolean;
+  requireAgent?: boolean;
 }): AgentDocsPointerDecision {
   if (isCiOrBuildEnvironment(env)) return { kind: "skip", reason: "ci" };
   // `<ignore_deploy_key>` tells the CLI to act as if no key is set.
@@ -96,7 +103,8 @@ export function decideAgentDocsPointer({
   )
     return { kind: "skip", reason: "deploy-key" };
   if (isAiFilesDisabled(aiFilesConfig)) return { kind: "remove" };
-  if (agentName === null) return { kind: "skip", reason: "no-agent" };
+  if (requireAgent && agentName === null)
+    return { kind: "skip", reason: "no-agent" };
   return { kind: "write" };
 }
 
@@ -413,6 +421,23 @@ type FileChanges = {
   failed: string[];
 };
 
+async function writeFileNoFollow(
+  filePath: string,
+  content: string,
+): Promise<void> {
+  const flags =
+    fsConstants.O_WRONLY |
+    fsConstants.O_CREAT |
+    fsConstants.O_TRUNC |
+    (fsConstants.O_NOFOLLOW ?? 0);
+  const handle = await fs.open(filePath, flags, 0o666);
+  try {
+    await handle.writeFile(content, "utf8");
+  } finally {
+    await handle.close();
+  }
+}
+
 /**
  * Applies `edit` to `filePath`. A null result deletes the file, unless
  * `keepFile` (another name links to it), when it's emptied instead. Returns
@@ -424,7 +449,10 @@ async function applyEdit(
   filePath: string,
   existing: string | null,
   edit: BlockEdit,
-  { keepFile = false }: { keepFile?: boolean } = {},
+  {
+    keepFile = false,
+    unlinkPath = filePath,
+  }: { keepFile?: boolean; unlinkPath?: string } = {},
 ): Promise<boolean> {
   if (edit.kind === "unbalanced") {
     logUnbalancedMarkers(name, edit.marker);
@@ -433,8 +461,8 @@ async function applyEdit(
   }
   if (edit.content === existing) return true;
   try {
-    if (edit.content === null && !keepFile) await fs.unlink(filePath);
-    else await fs.writeFile(filePath, edit.content ?? "", "utf8");
+    if (edit.content === null && !keepFile) await fs.unlink(unlinkPath);
+    else await writeFileNoFollow(filePath, edit.content ?? "");
     changes.changed.push(name);
     return true;
   } catch (error) {
@@ -449,6 +477,72 @@ function recordFailure(changes: FileChanges, name: string, error: unknown) {
   captureUnexpectedFsError(error);
 }
 
+type SafeWritePath =
+  | { kind: "ok"; path: string }
+  | { kind: "unsafe" }
+  | { kind: "error"; error: unknown };
+
+/**
+ * Returns the concrete non-symlink path to read/write inside `projectDir`,
+ * `unsafe` if `filePath` is a symlink that is dangling, loops, or resolves
+ * outside `projectDir`, or `error` if an unexpected filesystem error (such as
+ * `EACCES` or I/O failure) prevented checking it.
+ */
+async function resolveSafeWritePath(
+  filePath: string,
+  projectDir: string,
+): Promise<SafeWritePath> {
+  let stat;
+  try {
+    stat = await fs.lstat(filePath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") {
+      return { kind: "ok", path: filePath };
+    }
+    return { kind: "error", error };
+  }
+  if (!stat.isSymbolicLink()) return { kind: "ok", path: filePath };
+  try {
+    const [projectReal, targetReal] = await Promise.all([
+      fs.realpath(projectDir),
+      fs.realpath(filePath),
+    ]);
+    const rel = path.relative(projectReal, targetReal);
+    if (
+      rel === ".." ||
+      rel.startsWith(".." + path.sep) ||
+      path.isAbsolute(rel)
+    ) {
+      return { kind: "unsafe" };
+    }
+    return { kind: "ok", path: targetReal };
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException | null)?.code;
+    if (code === "ENOENT" || code === "ELOOP" || code === "ENOTDIR") {
+      return { kind: "unsafe" };
+    }
+    return { kind: "error", error };
+  }
+}
+
+async function resolveSafePathOrRecord(
+  changes: FileChanges,
+  name: string,
+  filePath: string,
+  projectDir: string,
+): Promise<string | null> {
+  const resolved = await resolveSafeWritePath(filePath, projectDir);
+  if (resolved.kind === "ok") return resolved.path;
+  if (resolved.kind === "error") {
+    recordFailure(changes, name, resolved.error);
+  } else {
+    logVerbose(
+      `Skipped ${name} because it symlinks outside the project directory or is dangling.`,
+    );
+  }
+  return null;
+}
+
 /**
  * Writes the block to AGENTS.md and CLAUDE.md, creating a CLAUDE.md that
  * imports AGENTS.md when there's none.
@@ -461,13 +555,21 @@ async function writePointer(
   const changes: FileChanges = { changed: [], unbalanced: [], failed: [] };
 
   const agentsPath = agentsMdPath(projectDir);
-  const agentsMd = await readFileOrNull(agentsPath);
-  const agentsHasBlock = await applyEdit(
+  const safeAgentsPath = await resolveSafePathOrRecord(
     changes,
     "AGENTS.md",
     agentsPath,
+    projectDir,
+  );
+  if (safeAgentsPath === null) return changes;
+  const agentsMd = await readFileOrNull(safeAgentsPath);
+  const agentsHasBlock = await applyEdit(
+    changes,
+    "AGENTS.md",
+    safeAgentsPath,
     agentsMd,
     upsertAgentDocsBlock(agentsMd, block),
+    { unlinkPath: agentsPath },
   );
   // If AGENTS.md didn't get the block (broken markers, or the write failed),
   // leave CLAUDE.md as it is too, rather than take Claude Code's only copy
@@ -476,7 +578,14 @@ async function writePointer(
 
   const claudePath = claudeMdPath(projectDir);
   if (await sameFile(claudePath, agentsPath)) return changes;
-  const claudeMd = await readFileOrNull(claudePath);
+  const safeClaudePath = await resolveSafePathOrRecord(
+    changes,
+    "CLAUDE.md",
+    claudePath,
+    projectDir,
+  );
+  if (safeClaudePath === null) return changes;
+  const claudeMd = await readFileOrNull(safeClaudePath);
   let edit: BlockEdit;
   if (claudeMd === null || claudeMd.trim() === "") {
     // A CLAUDE.md created here only imports AGENTS.md.
@@ -498,7 +607,9 @@ async function writePointer(
     // Without the import, Claude Code would never see the block.
     edit = upsertAgentDocsBlock(claudeMd, block);
   }
-  await applyEdit(changes, "CLAUDE.md", claudePath, claudeMd, edit);
+  await applyEdit(changes, "CLAUDE.md", safeClaudePath, claudeMd, edit, {
+    unlinkPath: claudePath,
+  });
   return changes;
 }
 
@@ -507,29 +618,39 @@ async function removePointer(projectDir: string): Promise<FileChanges> {
   const agentsPath = agentsMdPath(projectDir);
   const claudePath = claudeMdPath(projectDir);
   const linked = await sameFile(claudePath, agentsPath);
+  let claudeSafePath: string | null = null;
 
   for (const [name, filePath] of [
     ["AGENTS.md", agentsPath],
     ["CLAUDE.md", claudePath],
   ] as const) {
     if (linked && name === "CLAUDE.md") continue;
-    const content = await readFileOrNull(filePath);
+    const safePath = await resolveSafePathOrRecord(
+      changes,
+      name,
+      filePath,
+      projectDir,
+    );
+    if (safePath === null) continue;
+    if (name === "CLAUDE.md") claudeSafePath = safePath;
+    const content = await readFileOrNull(safePath);
     if (content === null) continue;
     // Emptied rather than deleted when linked, so the link isn't left
     // pointing at nothing.
     await applyEdit(
       changes,
       name,
-      filePath,
+      safePath,
       content,
       removeAgentDocsBlock(content),
-      { keepFile: linked },
+      { keepFile: linked, unlinkPath: filePath },
     );
   }
 
   // The CLAUDE.md written by `writePointer` points at nothing once AGENTS.md
   // is gone. Only delete it if this run actually removed AGENTS.md.
-  const claudeMd = await readFileOrNull(claudePath);
+  if (linked || claudeSafePath === null) return changes;
+  const claudeMd = await readFileOrNull(claudeSafePath);
   if (
     !linked &&
     claudeMd !== null &&
@@ -599,14 +720,19 @@ export async function installAgentDocsPointer(
 }
 
 /**
- * Printed when the block is written. Agents usually see this before they see
- * AGENTS.md (Claude Code never loads a CLAUDE.md created mid-session), so it
- * names the page itself, ahead of the opt-out hint meant for humans.
+ * Printed when the block is written. When an agent is detected, it names the
+ * page ahead of the opt-out hint because agents usually see this before they
+ * read AGENTS.md (Claude Code never loads a CLAUDE.md created mid-session).
+ * For human runs, it prints a shorter confirmation.
  */
 export function agentDocsWrittenMessage(
   files: string[],
   docsDir: string,
+  { isAgent = true }: { isAgent?: boolean } = {},
 ): string {
+  if (!isAgent) {
+    return `${chalkStderr.green("✔")} Wrote ${files.join(" and ")} pointing coding agents at ${docsDir}${AGENT_DOCS_FIRST_PAGE}.`;
+  }
   return `${chalkStderr.green("✔")} Wrote ${files.join(" and ")}. AI agents: read ${docsDir}${AGENT_DOCS_FIRST_PAGE} before writing more Convex code. To turn this off, run npx convex ai-files disable.`;
 }
 
@@ -658,6 +784,7 @@ export async function agentDocsUpgradeNudge({
     agentName: await detectAgent(),
     aiFilesConfig,
     signedInWithDeployKey,
+    requireAgent: true,
   });
   if (decision.kind !== "write") return null;
   const docsDir = await findInstalledDocsDir(projectDir);
@@ -673,8 +800,8 @@ export async function agentDocsUpgradeNudge({
 export type AgentDocsPointerMode = "write" | "hint";
 
 export type AgentDocsPointerResult =
-  | { kind: "wrote"; files: string[]; message: string }
-  | { kind: "hinted"; message: string }
+  | { kind: "wrote"; files: string[]; message: string; repeatOnExit?: boolean }
+  | { kind: "hinted"; message: string; repeatOnExit?: boolean }
   | { kind: "removed"; files: string[] }
   | { kind: "unchanged" }
   | { kind: "skipped"; reason: string }
@@ -682,15 +809,16 @@ export type AgentDocsPointerResult =
 
 /**
  * Keep the docs pointer block in the project's AGENTS.md (and CLAUDE.md) up
- * to date when a coding agent pushes code, so the agent reads the docs that
- * ship with the installed convex package instead of relying on what it
- * learned in training. Runs on every `dev` and `dev --once`; `deploy` uses
- * `hint` mode, which only prints.
+ * to date on `dev` and `dev --once` (outside CI and without a deploy key), so
+ * agents read the docs that ship with the installed convex package whether the
+ * human or the agent runs `convex dev`. `deploy` uses `hint` mode, which only
+ * prints when a coding agent is detected.
  */
 export async function syncAgentDocsPointer({
   projectDir,
   aiFilesConfig,
   mode = "write",
+  allowHumanWrite = false,
   env = process.env,
   signedInWithDeployKey = false,
   detectAgent = detectAiAgentForWritingFiles,
@@ -698,17 +826,21 @@ export async function syncAgentDocsPointer({
   projectDir: string;
   aiFilesConfig: AiFilesProjectConfig | undefined;
   mode?: AgentDocsPointerMode;
+  /** Allow writing for human runs (used by `convex dev`, matching Next 16.5). */
+  allowHumanWrite?: boolean;
   env?: Env;
   /** The command uses a deploy key (see `commandUsesDeployKey`). */
   signedInWithDeployKey?: boolean;
   detectAgent?: () => Promise<string | null>;
 }): Promise<AgentDocsPointerResult> {
   const agentName = await detectAgent();
+  const isAgent = agentName !== null;
   const decision = decideAgentDocsPointer({
     env,
     agentName,
     aiFilesConfig,
     signedInWithDeployKey,
+    requireAgent: mode === "hint" || !allowHumanWrite,
   });
 
   if (decision.kind === "skip")
@@ -722,7 +854,7 @@ export async function syncAgentDocsPointer({
     if (await hasAgentDocsPointer(projectDir)) return { kind: "unchanged" };
     const message = agentDocsHintMessage(docsDir);
     logMessage(message);
-    return { kind: "hinted", message };
+    return { kind: "hinted", message, repeatOnExit: true };
   }
 
   if (decision.kind === "remove")
@@ -735,9 +867,9 @@ export async function syncAgentDocsPointer({
 
   const { changed, unbalanced } = await writePointer(projectDir, docsDir);
   if (changed.length > 0) {
-    const message = agentDocsWrittenMessage(changed, docsDir);
+    const message = agentDocsWrittenMessage(changed, docsDir, { isAgent });
     logMessage(message);
-    return { kind: "wrote", files: changed, message };
+    return { kind: "wrote", files: changed, message, repeatOnExit: isAgent };
   }
   if (unbalanced.length > 0) return { kind: "unbalanced", files: unbalanced };
   return { kind: "unchanged" };
@@ -799,7 +931,10 @@ export async function syncAgentDocsPointerOnce(
   try {
     const result = await syncAgentDocsPointer(args);
     logVerbose(`Convex docs pointer: ${JSON.stringify(result)}`);
-    if (result.kind === "wrote" || result.kind === "hinted") {
+    if (
+      (result.kind === "wrote" || result.kind === "hinted") &&
+      result.repeatOnExit !== false
+    ) {
       pendingReminder = result.message;
       process.once("exit", () => printAgentDocsReminder());
     }
