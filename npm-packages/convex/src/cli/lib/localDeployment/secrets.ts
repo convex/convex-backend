@@ -33,20 +33,8 @@ export async function generateLocalDevSecrets(
   instanceSecret: string;
   adminKey: string;
 }> {
-  logVerbose("Generating local dev secrets");
-
-  const instanceSecret = generateInstanceSecret();
-
-  let stdout: string;
   try {
-    ({ stdout } = await promisify(execFile)(latestBinaryPath, [
-      "keygen",
-      "admin-key",
-      "--instance-name",
-      deploymentName,
-      "--instance-secret",
-      instanceSecret,
-    ]));
+    return await generateSecretsWithBinary(deploymentName, latestBinaryPath);
   } catch (e) {
     const err = e as { stderr?: string; message: string };
     const detail = err.stderr ? err.stderr : err.message;
@@ -58,31 +46,53 @@ export async function generateLocalDevSecrets(
       errForSentry: new LocalDeploymentError(message),
     });
   }
-
-  const adminKey = stdout.trim();
-
-  return {
-    instanceSecret,
-    adminKey,
-  };
 }
 
-function generateInstanceSecret(): string {
-  return crypto.randomBytes(32).toString("hex");
+async function generateSecretsWithBinary(
+  deploymentName: string,
+  binaryPath: string,
+): Promise<{ instanceSecret: string; adminKey: string }> {
+  logVerbose("Generating local dev secrets");
+
+  const instanceSecret = crypto.randomBytes(32).toString("hex");
+  const { stdout } = await promisify(execFile)(binaryPath, [
+    "keygen",
+    "admin-key",
+    "--instance-name",
+    deploymentName,
+    "--instance-secret",
+    instanceSecret,
+  ]);
+
+  return { instanceSecret, adminKey: stdout.trim() };
 }
 
 /**
- * Similar to generateLocalDevSecrets, but can be called when we’re not confident
- * we have a binary that supports `keygen admin-key`
+ * Uses the latest binary when no preferred binary is available or key generation fails.
  */
 export async function generateLocalDevSecretsWithLatestBinary(
   ctx: Context,
   {
     deploymentName,
+    preferredBinaryPath,
   }: {
     deploymentName: string;
+    preferredBinaryPath?: string;
   },
 ) {
+  if (preferredBinaryPath !== undefined) {
+    try {
+      return await generateSecretsWithBinary(
+        deploymentName,
+        preferredBinaryPath,
+      );
+    } catch {
+      logVerbose(
+        "Could not generate local dev secrets with the selected backend",
+      );
+    }
+  }
+
   const { binaryPath: latestBinaryPath } = await ensureBackendBinaryDownloaded(
     ctx,
     {
