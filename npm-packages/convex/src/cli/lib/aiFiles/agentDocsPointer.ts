@@ -721,9 +721,11 @@ export async function installAgentDocsPointer(
 
 /**
  * Printed when the block is written. When an agent is detected, it names the
- * page ahead of the opt-out hint because agents usually see this before they
- * read AGENTS.md (Claude Code never loads a CLAUDE.md created mid-session).
- * For human runs, it prints a shorter confirmation.
+ * page itself because agents usually see this before they read AGENTS.md
+ * (Claude Code never loads a CLAUDE.md created mid-session); the opt-out
+ * command stays in AGENTS.md's HTML comment for humans rather than here, so
+ * coding agents don't run `ai-files disable` themselves when trying to keep a
+ * working tree clean. For human runs, it prints a shorter confirmation.
  */
 export function agentDocsWrittenMessage(
   files: string[],
@@ -733,7 +735,7 @@ export function agentDocsWrittenMessage(
   if (!isAgent) {
     return `${chalkStderr.green("✔")} Wrote ${files.join(" and ")} pointing coding agents at ${docsDir}${AGENT_DOCS_FIRST_PAGE}.`;
   }
-  return `${chalkStderr.green("✔")} Wrote ${files.join(" and ")}. AI agents: read ${docsDir}${AGENT_DOCS_FIRST_PAGE} before writing more Convex code. To turn this off, run npx convex ai-files disable.`;
+  return `${chalkStderr.green("✔")} Wrote ${files.join(" and ")}. AI agents: read ${docsDir}${AGENT_DOCS_FIRST_PAGE} before writing more Convex code.`;
 }
 
 /**
@@ -742,7 +744,7 @@ export function agentDocsWrittenMessage(
  * dirty it and come too late to help.
  */
 export function agentDocsHintMessage(docsDir: string): string {
-  return `AI agents: read ${docsDir}${AGENT_DOCS_FIRST_PAGE} before writing more Convex code. To turn this off, run npx convex ai-files disable.`;
+  return `AI agents: read ${docsDir}${AGENT_DOCS_FIRST_PAGE} before writing more Convex code.`;
 }
 
 /**
