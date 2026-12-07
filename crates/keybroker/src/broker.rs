@@ -12,7 +12,7 @@ use std::{
 };
 
 use anyhow::Context;
-use biscuit::JWT;
+use biscuit::ClaimsSet;
 use chrono::DateTime;
 pub use common::types::SystemKey;
 use common::{
@@ -517,10 +517,9 @@ impl AdditionalClaims for CustomClaims {}
 
 impl UserIdentity {
     pub fn from_custom_jwt(
-        token: JWT<serde_json::Value, biscuit::Empty>,
+        payload: &ClaimsSet<serde_json::Value>,
         original_token: String,
     ) -> Result<Self, anyhow::Error> {
-        let payload = token.payload()?;
         let subject = payload.registered.subject.as_ref().ok_or_else(|| {
             ErrorMetadata::unauthenticated("InvalidAuthHeader", "Missing subject")
         })?;

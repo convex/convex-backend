@@ -14,6 +14,8 @@ use serde::{
 };
 use url::Url;
 
+use crate::knobs::CUSTOM_JWT_ML_DSA;
+
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd)]
 pub enum AuthInfo {
     Oidc {
@@ -31,13 +33,21 @@ pub enum AuthInfo {
         issuer: IssuerUrl,
         /// The URL to fetch the JWKS (e.g. `https://auth.example.com/.well-known/jwks.json`)
         jwks: String,
-        /// The algorithm used to sign the JWT tokens. Convex currently only
-        /// supports RS256 and ES256.
+        /// The algorithm used to sign the JWT tokens: RS256, ES256, or an
+        /// ML-DSA algorithm where [`CUSTOM_JWT_ML_DSA`] allows it.
         algorithm: SignatureAlgorithm,
     },
 }
 
 impl AuthInfo {
+    /// The ML-DSA algorithm of a `customJwt` provider, if it uses one.
+    fn ml_dsa_algorithm(&self) -> Option<SignatureAlgorithm> {
+        match self {
+            AuthInfo::CustomJwt { algorithm, .. } if algorithm.is_ml_dsa() => Some(*algorithm),
+            AuthInfo::Oidc { .. } | AuthInfo::CustomJwt { .. } => None,
+        }
+    }
+
     pub fn domain(&self) -> &IssuerUrl {
         match self {
             AuthInfo::Oidc { domain, .. } => domain,
@@ -86,13 +96,34 @@ impl AuthInfo {
 pub enum SignatureAlgorithm {
     RS256,
     ES256,
+    /// ML-DSA, under the `alg` names RFC 9964 registers for JOSE.
+    #[serde(rename = "ML-DSA-44")]
+    MlDsa44,
+    #[serde(rename = "ML-DSA-65")]
+    MlDsa65,
+    #[serde(rename = "ML-DSA-87")]
+    MlDsa87,
 }
 
-impl From<SignatureAlgorithm> for biscuit::jwa::SignatureAlgorithm {
-    fn from(algorithm: SignatureAlgorithm) -> Self {
-        match algorithm {
-            SignatureAlgorithm::RS256 => biscuit::jwa::SignatureAlgorithm::RS256,
-            SignatureAlgorithm::ES256 => biscuit::jwa::SignatureAlgorithm::ES256,
+impl SignatureAlgorithm {
+    /// The JOSE `alg` name, as it appears in a token's header and in
+    /// `auth.config.ts`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SignatureAlgorithm::RS256 => "RS256",
+            SignatureAlgorithm::ES256 => "ES256",
+            SignatureAlgorithm::MlDsa44 => "ML-DSA-44",
+            SignatureAlgorithm::MlDsa65 => "ML-DSA-65",
+            SignatureAlgorithm::MlDsa87 => "ML-DSA-87",
+        }
+    }
+
+    pub fn is_ml_dsa(self) -> bool {
+        match self {
+            SignatureAlgorithm::RS256 | SignatureAlgorithm::ES256 => false,
+            SignatureAlgorithm::MlDsa44
+            | SignatureAlgorithm::MlDsa65
+            | SignatureAlgorithm::MlDsa87 => true,
         }
     }
 }
@@ -111,7 +142,10 @@ impl FromStr for SignatureAlgorithm {
         serde_json::from_str(s).with_context(|| {
             ErrorMetadata::bad_request(
                 "InvalidSignatureAlgorithm",
-                format!("Invalid signature algorithm (only RS256 and ES256 are supported): {s}"),
+                format!(
+                    "Invalid signature algorithm (only RS256, ES256, ML-DSA-44, ML-DSA-65 and \
+                     ML-DSA-87 are supported): {s}"
+                ),
             )
         })
     }
@@ -198,6 +232,64 @@ impl TryFrom<SerializedAuthInfo> for AuthInfo {
         };
         Ok(result)
     }
+}
+
+/// Refuses a set of providers that would give a deployment an ML-DSA
+/// `customJwt` algorithm it does not already use, unless the
+/// [`CUSTOM_JWT_ML_DSA`] knob is on.
+///
+/// `stored` is what the deployment has and `new` is what it is about to
+/// store. This runs wherever providers are stored, so it covers a push and
+/// also the re-evaluation of `auth.config.ts` after an environment variable
+/// or the canonical URL changes.
+///
+/// It compares algorithms, not whole providers. A re-evaluation often changes
+/// a provider's issuer or key set URL, and a deployment that already uses an
+/// ML-DSA algorithm must still be able to do that with the knob off. So the
+/// knob being off never stops a deployment from changing providers it has;
+/// it only stops one from starting to use an ML-DSA algorithm.
+pub fn refuse_new_ml_dsa_algorithms<'a>(
+    stored: impl IntoIterator<Item = &'a AuthInfo>,
+    new: impl IntoIterator<Item = &'a AuthInfo>,
+) -> anyhow::Result<()> {
+    refuse_new_ml_dsa_algorithms_unless(*CUSTOM_JWT_ML_DSA, stored, new)
+}
+
+/// [`refuse_new_ml_dsa_algorithms`] for a given setting of the knob, so tests
+/// can cover both.
+#[cfg(any(test, feature = "testing"))]
+pub fn refuse_new_ml_dsa_algorithms_with_knob<'a>(
+    ml_dsa_enabled: bool,
+    stored: impl IntoIterator<Item = &'a AuthInfo>,
+    new: impl IntoIterator<Item = &'a AuthInfo>,
+) -> anyhow::Result<()> {
+    refuse_new_ml_dsa_algorithms_unless(ml_dsa_enabled, stored, new)
+}
+
+fn refuse_new_ml_dsa_algorithms_unless<'a>(
+    ml_dsa_enabled: bool,
+    stored: impl IntoIterator<Item = &'a AuthInfo>,
+    new: impl IntoIterator<Item = &'a AuthInfo>,
+) -> anyhow::Result<()> {
+    if ml_dsa_enabled {
+        return Ok(());
+    }
+    let already_used: Vec<SignatureAlgorithm> = stored
+        .into_iter()
+        .filter_map(AuthInfo::ml_dsa_algorithm)
+        .collect();
+    for algorithm in new.into_iter().filter_map(AuthInfo::ml_dsa_algorithm) {
+        if !already_used.contains(&algorithm) {
+            anyhow::bail!(ErrorMetadata::bad_request(
+                "MlDsaNotEnabled",
+                format!(
+                    "This backend does not accept {} customJwt providers yet.",
+                    algorithm.as_str()
+                ),
+            ));
+        }
+    }
+    Ok(())
 }
 
 static PROTOCOL_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\w+://").unwrap());

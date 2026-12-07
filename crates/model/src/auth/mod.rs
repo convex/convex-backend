@@ -1,7 +1,10 @@
 use std::collections::BTreeSet;
 
 use common::{
-    auth::AuthInfo,
+    auth::{
+        refuse_new_ml_dsa_algorithms,
+        AuthInfo,
+    },
     document::{
         ParseDocument,
         ParsedDocument,
@@ -61,6 +64,10 @@ impl<'a, RT: Runtime> AuthInfoModel<'a, RT> {
         }
         // Read out existing info first so we can diff it.
         let existing: Vec<ParsedDocument<AuthInfo>> = self.get_inner().await?;
+        // Every way of storing providers comes through here: a push, and the
+        // re-evaluation of the auth config after an environment variable or
+        // the canonical URL changes.
+        refuse_new_ml_dsa_algorithms(existing.iter().map(|info| &**info), &auth_infos)?;
         // Put the new data into a BTreeSet.
         let mut new_set = auth_infos.into_iter().collect::<BTreeSet<_>>();
         let mut to_delete = vec![];

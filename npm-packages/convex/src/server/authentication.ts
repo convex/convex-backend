@@ -63,10 +63,15 @@ export type AuthProvider =
       jwks: string;
 
       /**
-       * The algorithm used to sign the JWT tokens. Convex currently only
-       * supports RS256 and ES256.
+       * The algorithm used to sign the JWT tokens: RS256, ES256, or one of
+       * the ML-DSA parameter sets of
+       * [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964) (ML-DSA-44,
+       * ML-DSA-65, ML-DSA-87).
+       *
+       * A deployment refuses an ML-DSA provider at deploy time until its
+       * backend has enabled them.
        */
-      algorithm: "RS256" | "ES256";
+      algorithm: "RS256" | "ES256" | "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87";
     };
 
 /**

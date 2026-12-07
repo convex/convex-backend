@@ -84,6 +84,8 @@ common = { workspace = true, features = ["testing"] }
 convex_macro = { workspace = true, features = ["testing"] }
 database = { workspace = true, features = ["testing"] }
 errors = { workspace = true, features = ["testing"] }
+governor = { workspace = true }
+indexing = { workspace = true }
 keybroker = { workspace = true, features = ["testing"] }
 metrics = { workspace = true, features = ["testing"] }
 migrations_model = { workspace = true, features = ["testing"] }
@@ -95,6 +97,7 @@ proptest-http = { workspace = true }
 runtime = { workspace = true, features = ["testing"] }
 search = { workspace = true, features = ["testing"] }
 search_index_workers = { workspace = true, features = ["testing"] }
+sqlite = { workspace = true }
 storage = { workspace = true, features = ["testing"] }
 sync_types = { workspace = true, features = [
     "testing",
