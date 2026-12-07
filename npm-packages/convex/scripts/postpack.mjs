@@ -78,6 +78,20 @@ try {
 
   auditInternal(tmpPackage);
 
+  // Add package-level AGENTS.md inside the packed tarball only when docs/
+  // are bundled, leaving the workspace checkout's own files untouched.
+  if (fs.existsSync(path.join(tmpPackage, "docs"))) {
+    const { AGENT_DOCS_FIRST_PAGE, packageAgentsMdBlock } =
+      await import("../dist/esm/cli/codegen_templates/agentDocsPointer.js");
+    if (fs.existsSync(path.join(tmpPackage, "docs", AGENT_DOCS_FIRST_PAGE))) {
+      fs.writeFileSync(
+        path.join(tmpPackage, "AGENTS.md"),
+        packageAgentsMdBlock(),
+        "utf-8",
+      );
+    }
+  }
+
   await tar.create(
     {
       gzip: true,
