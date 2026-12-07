@@ -302,6 +302,10 @@ export async function runSystemPaginatedQuery(
   return results;
 }
 
+/**
+ * Runs a system query once. If the query fails, the returned promise rejects
+ * with the query's error, or `ctx.crash` is called for a permission error.
+ */
 export async function runSystemQuery(
   ctx: Context,
   args: {
@@ -312,9 +316,10 @@ export async function runSystemQuery(
     args: Record<string, Value>;
   },
 ): Promise<Value> {
-  let onResult: (result: Value) => void;
-  const resultPromise = new Promise<Value>((resolve) => {
-    onResult = resolve;
+  type Outcome = { ok: true; result: Value } | { ok: false; error: Error };
+  let onOutcome: (outcome: Outcome) => void;
+  const outcomePromise = new Promise<Outcome>((resolve) => {
+    onOutcome = resolve;
   });
   const [donePromise, onDone] = waitUntilCalled();
   await subscribe(ctx, {
@@ -325,11 +330,30 @@ export async function runSystemQuery(
     callbacks: {
       onChange: (result) => {
         onDone();
-        onResult(result);
+        onOutcome({ ok: true, result });
+      },
+      onError: (error) => {
+        onDone();
+        onOutcome({ ok: false, error });
       },
     },
   });
-  return resultPromise;
+  const outcome = await outcomePromise;
+  if (outcome.ok) {
+    return outcome.result;
+  }
+  const permissionError = permissionDeniedErrorMessage(
+    outcome.error.toString(),
+  );
+  if (permissionError !== null) {
+    return await ctx.crash({
+      exitCode: 1,
+      errorType: "fatal",
+      printedMessage: chalkStderr.red(permissionError),
+    });
+  }
+  // eslint-disable-next-line no-restricted-syntax
+  throw outcome.error;
 }
 
 export function formatValue(value: Value) {
@@ -403,6 +427,11 @@ export async function subscribe(
       | {
           onStart?: () => void;
           onChange?: (result: Value) => void;
+          // `BaseConvexClient` reports query results from a WebSocket event
+          // handler, so an error thrown there can't be caught by the caller of
+          // `subscribe` and exits the process. Pass `onError` to receive the
+          // query's error instead.
+          onError?: (error: Error) => void;
           onStop?: () => void;
         }
       | undefined;
@@ -416,6 +445,10 @@ export async function subscribe(
         try {
           result = client.localQueryResultByToken(queryToken)!;
         } catch (err) {
+          if (args.callbacks?.onError) {
+            args.callbacks.onError(err as Error);
+            return;
+          }
           // A failed query (e.g. a permission error) throws here. Surface
           // permission errors cleanly instead of an uncaught stack trace, and
           // let any other error propagate as before.

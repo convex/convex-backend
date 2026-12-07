@@ -13,6 +13,9 @@
   `"metadataOnly"`) for each deployment. `readOnly` is now always present, and
   is true for production under `--cautiously-allow-production-pii`, since `run`
   and the environment variable tools still reject it there.
+- The MCP server now returns an error to the agent when a query it runs for a
+  tool call fails, such as `data` with an invalid cursor. Previously, the MCP
+  server exited.
 
 ## 1.51.1
 
