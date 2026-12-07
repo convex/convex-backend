@@ -1,6 +1,7 @@
 import { BusinessPlanSummary } from "components/billing/PlanSummary";
 import { useUsageByPricingPeriod } from "hooks/useUsageByPricingPeriod";
 import { useLaunchDarkly } from "hooks/useLaunchDarkly";
+import { usePostHog } from "hooks/usePostHog";
 import { Sheet } from "@ui/Sheet";
 import { Spinner } from "@ui/Spinner";
 import { Button } from "@ui/Button";
@@ -902,6 +903,7 @@ function FunctionBreakdownSection({
       componentPrefix,
     );
 
+  const { capture } = usePostHog();
   const [functionBreakdownTab, setFunctionBreakdownTab] = useState(
     FUNCTION_BREAKDOWN_TABS_[0].name,
   );
@@ -958,7 +960,12 @@ function FunctionBreakdownSection({
             <SegmentedControl
               options={functionBreakdownOptions}
               value={functionBreakdownTab}
-              onChange={setFunctionBreakdownTab}
+              onChange={(tab) => {
+                setFunctionBreakdownTab(tab);
+                capture("usage_function_breakdown_metric_changed", {
+                  metric: tab,
+                });
+              }}
             />
           </div>
 
@@ -976,7 +983,14 @@ function FunctionBreakdownSection({
                 <PaginationControls
                   currentPage={currentPage}
                   totalPages={totalPages}
-                  onPageChange={setCurrentPage}
+                  onPageChange={(page) => {
+                    setCurrentPage(page);
+                    capture("usage_function_breakdown_page_changed", {
+                      metric: metric.name,
+                      page,
+                      totalPages,
+                    });
+                  }}
                 />
               )}
             </div>

@@ -15,6 +15,7 @@ import {
   REST_OF_FUNCTIONS,
   UsageDeploymentType,
 } from "hooks/usageMetrics";
+import { usePostHog } from "hooks/usePostHog";
 import { rootComponentPath } from "api/usage";
 import Link from "next/link";
 import { ReactNode, useMemo, useState } from "react";
@@ -220,6 +221,7 @@ export function TeamUsageByFunctionChart({
   maxValue: number;
 }) {
   const [numShown, setNumShown] = useState(ITEMS_SHOWN_INITIALLY);
+  const { capture } = usePostHog();
 
   const orderedAndGroupedRows = useOrderedAndGroupedRows(
     rows,
@@ -260,9 +262,18 @@ export function TeamUsageByFunctionChart({
               <Button
                 className="-translate-x-1/2"
                 variant="neutral"
-                onClick={() =>
-                  setNumShown((n) => n + ITEMS_SHOW_MORE_INCREMENT)
-                }
+                onClick={() => {
+                  const shownCount = Math.min(
+                    numShown + ITEMS_SHOW_MORE_INCREMENT,
+                    nonZeroRows.length,
+                  );
+                  setNumShown(numShown + ITEMS_SHOW_MORE_INCREMENT);
+                  capture("usage_function_breakdown_show_more_clicked", {
+                    metric: metric.name,
+                    shownCount,
+                    totalCount: nonZeroRows.length,
+                  });
+                }}
                 icon={<ChevronDownIcon />}
                 inline
               >

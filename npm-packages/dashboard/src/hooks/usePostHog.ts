@@ -46,6 +46,20 @@ export type PostHogEventMap = {
     kind: string;
   };
   data_filters_applied: FiltersAppliedProperties;
+  usage_function_breakdown_metric_changed: {
+    metric: string;
+  };
+  usage_function_breakdown_page_changed: {
+    metric: string;
+    page: number;
+    totalPages: number;
+  };
+  usage_function_breakdown_show_more_clicked: {
+    metric: string;
+    // Number of function rows visible after the click.
+    shownCount: number;
+    totalCount: number;
+  };
 };
 
 export type PostHogEvent = keyof PostHogEventMap;
