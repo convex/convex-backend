@@ -18,7 +18,6 @@ import {
 import { createVideoModel, type GatewayVideoModel } from "./video-model.js";
 
 type Provider = ReturnType<typeof createOpenAICompatible>;
-type ChatModel = ReturnType<Provider>;
 type EmbeddingModel = ReturnType<typeof wrapEmbeddingModel>;
 type ProviderMetadata = NonNullable<
   Awaited<ReturnType<MetadataExtractor["extractMetadata"]>>
@@ -99,7 +98,10 @@ function createGatewayProvider(fetch = gatewayFetch): Provider {
     fetch,
     metadataExtractor: costMetadataExtractor,
     supportsStructuredOutputs: true,
-    supportedUrls: () => ({ "image/*": [/^https?:\/\/.*$/] }),
+    supportedUrls: () => ({
+      "image/*": [/^https?:\/\/.*$/],
+      "video/*": [/^https?:\/\/.*$/],
+    }),
   });
 }
 
@@ -120,9 +122,13 @@ function gatewayModelFetch(
   input: RequestInfo | URL,
   init?: RequestInit,
   options?: GatewayModelOptions,
+  embeddingInputType?: string,
 ): Promise<Response> {
   const body = JSON.parse(init?.body as string);
   body.model = gatewayModelId;
+  if (embeddingInputType !== undefined) {
+    body.input_type = embeddingInputType;
+  }
   if (options?.zdr !== undefined) {
     body.provider = { ...body.provider, zdr: options.zdr };
   }
@@ -152,10 +158,60 @@ function gatewayLanguageModel(
 function convexGateway(
   modelId: string,
   options?: GatewayModelOptions,
-): ChatModel {
-  return createGatewayProvider((input, init) =>
+): GatewayLanguageModel {
+  const model = createGatewayProvider((input, init) =>
     gatewayModelFetch(modelId, input, init, options),
   )(modelId);
+  return wrapLanguageModel({
+    model,
+    middleware: {
+      specificationVersion: "v4",
+      transformParams: async ({ params }) => ({
+        ...params,
+        prompt: params.prompt.map((message) => {
+          if (message.role !== "user") return message;
+          return {
+            ...message,
+            content: message.content.map((part) => {
+              if (
+                part.type !== "file" ||
+                !part.mediaType.startsWith("video/") ||
+                (part.data.type !== "url" && part.data.type !== "data")
+              ) {
+                return part;
+              }
+
+              const url =
+                part.data.type === "url"
+                  ? part.data.url
+                  : new URL(
+                      `data:${part.mediaType};base64,${
+                        typeof part.data.data === "string"
+                          ? part.data.data
+                          : Buffer.from(part.data.data).toString("base64")
+                      }`,
+                    );
+              // The compatible SDK merges part options into the serialized URL part.
+              return {
+                ...part,
+                mediaType: "image/*",
+                data: { type: "url", url },
+                providerOptions: {
+                  ...part.providerOptions,
+                  openaiCompatible: {
+                    ...part.providerOptions?.openaiCompatible,
+                    type: "video_url",
+                    image_url: undefined,
+                    video_url: { url: url.href },
+                  },
+                },
+              };
+            }),
+          };
+        }),
+      }),
+    },
+  });
 }
 
 function messages(
@@ -217,6 +273,16 @@ function embeddingModel(
     middleware: {
       specificationVersion: "v4",
       overrideMaxEmbeddingsPerCall: () => maxEmbeddingsPerCall,
+      async wrapEmbed({ doEmbed, params }) {
+        const inputType = params.providerOptions?.convexGateway?.input_type;
+        if (typeof inputType !== "string") return doEmbed();
+
+        // Capture the option per request so parallel embedding calls stay independent.
+        const model = createGatewayProvider((input, init) =>
+          gatewayModelFetch(modelId, input, init, options, inputType),
+        ).embeddingModel(modelId);
+        return wrapEmbeddingModel({ model, middleware: [] }).doEmbed(params);
+      },
     },
   });
 }
