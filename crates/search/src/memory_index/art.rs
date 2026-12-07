@@ -392,9 +392,19 @@ impl<V: Clone> ARTNode<V> {
         }
     }
 
-    // Large nodes can enumerate edge bytes in either direction. Small nodes use
-    // slot order.
-    fn iter_children<const REVERSE_LARGE: bool>(&self) -> impl Iterator<Item = (u8, SlabKey)> + '_ {
+    fn children_in_storage_order(&self) -> impl Iterator<Item = (u8, SlabKey)> + '_ {
+        self.iter_children(0..=255)
+    }
+
+    fn children_for_prefix_stack(&self) -> impl Iterator<Item = (u8, SlabKey)> + '_ {
+        self.iter_children((0..=255).rev())
+    }
+
+    // Small nodes use slot order. Large nodes use the requested edge byte order.
+    fn iter_children(
+        &self,
+        large_node_edges: impl Iterator<Item = usize>,
+    ) -> impl Iterator<Item = (u8, SlabKey)> {
         std::iter::from_coroutine(
             #[coroutine]
             move || match self {
@@ -414,8 +424,7 @@ impl<V: Clone> ARTNode<V> {
                     }
                 },
                 Self::Node48(n) => {
-                    for i in 0..=255 {
-                        let i = if REVERSE_LARGE { 255 - i } else { i };
+                    for i in large_node_edges {
                         if let Some(idx) = n.0.keys[i] {
                             yield (
                                 i as u8,
@@ -425,8 +434,7 @@ impl<V: Clone> ARTNode<V> {
                     }
                 },
                 Self::Node256(n) => {
-                    for i in 0..=255 {
-                        let i = if REVERSE_LARGE { 255 - i } else { i };
+                    for i in large_node_edges {
                         if let Some(key) = n.0.children[i] {
                             yield (i as u8, key)
                         }
@@ -888,7 +896,7 @@ impl<K: AsRef<[u8]>, V: Clone> ART<K, V> {
                         yield value;
                     }
 
-                    for (_, child_key) in curr_node.iter_children::<false>() {
+                    for (_, child_key) in curr_node.children_in_storage_order() {
                         stack.push(child_key);
                     }
                 }
@@ -958,7 +966,7 @@ impl<K: AsRef<[u8]>, V: Clone> ART<K, V> {
                     let start = stack.len();
                     let path_len = path.len();
                     stack.extend(
-                        node.iter_children::<true>()
+                        node.children_for_prefix_stack()
                             .map(|(byte, child_key)| (child_key, Some(byte), path_len)),
                     );
                     // Push siblings in descending byte order so the smallest is popped first.
