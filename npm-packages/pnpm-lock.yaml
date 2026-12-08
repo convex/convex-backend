@@ -25,6 +25,16 @@ overrides:
   rimraf@^6.0.0 <6.1.4>glob@^13.0.0: ^14.0.7
   sucrase@^3.0.0 <3.35.1>glob@^10.0.0: ^14.0.7
   sync-content@^2.0.0 <2.0.5>glob@^11.0.0: ^14.0.7
+  '@expo/fingerprint@^0.19.0>minimatch@^10.0.0': ^11.0.10
+  '@ts-morph/common@^0.28.0>minimatch@^10.0.0': ^11.0.10
+  '@typescript-eslint/typescript-estree@^7.0.0>minimatch@^9.0.0': ^11.0.10
+  '@typescript-eslint/typescript-estree@^8.0.0 <8.73.0>minimatch@^9.0.0': ^11.0.10
+  '@typescript-eslint/typescript-estree@^8.0.0 <8.73.0>minimatch@^10.0.0': ^11.0.10
+  '@vercel/python-analysis@^0.11.0>minimatch@^10.0.0': ^11.0.10
+  ignore-walk@^6.0.0>minimatch@^9.0.0: ^11.0.10
+  readdir-glob@^3.0.0>minimatch@^10.0.0: ^11.0.10
+  skott@^0.35.0>minimatch@^9.0.0: ^11.0.10
+  tshy@^3.0.0>minimatch@^10.0.0: ^11.0.10
   domain-browser: 4.22.0
   '@ai-sdk/provider-utils@>=3.0.0 <3.0.28': ^3.0.28
   '@babel/core@>=7.0.0 <7.29.6': ^7.29.6
@@ -33985,7 +33995,7 @@ snapshots:
       getenv: 2.0.0
       glob: 14.0.7
       ignore: 5.3.2
-      minimatch: 10.2.4
+      minimatch: 11.0.10
       resolve-from: 5.0.0
       semver: 7.8.5
     transitivePeerDependencies:
@@ -40930,7 +40940,7 @@ snapshots:
 
   '@ts-morph/common@0.28.1':
     dependencies:
-      minimatch: 10.2.4
+      minimatch: 11.0.10
       path-browserify: 1.0.1
       tinyglobby: 0.2.17
 
@@ -41898,7 +41908,7 @@ snapshots:
       debug: 4.4.3(supports-color@10.2.2)
       globby: 11.1.0
       is-glob: 4.0.3
-      minimatch: 9.0.9
+      minimatch: 11.0.10
       semver: 7.8.5
       ts-api-utils: 1.4.3(typescript@5.4.5)
     optionalDependencies:
@@ -41915,7 +41925,7 @@ snapshots:
       debug: 4.4.3(supports-color@10.2.2)
       fast-glob: 3.3.3
       is-glob: 4.0.3
-      minimatch: 9.0.9
+      minimatch: 11.0.10
       semver: 7.8.5
       ts-api-utils: 2.1.0(typescript@5.0.4)
       typescript: 5.0.4
@@ -41931,7 +41941,7 @@ snapshots:
       debug: 4.4.3(supports-color@10.2.2)
       fast-glob: 3.3.3
       is-glob: 4.0.3
-      minimatch: 9.0.9
+      minimatch: 11.0.10
       semver: 7.8.5
       ts-api-utils: 2.1.0(typescript@5.9.3)
       typescript: 5.9.3
@@ -41947,7 +41957,7 @@ snapshots:
       debug: 4.4.3(supports-color@10.2.2)
       fast-glob: 3.3.3
       is-glob: 4.0.3
-      minimatch: 9.0.9
+      minimatch: 11.0.10
       semver: 7.8.5
       ts-api-utils: 2.1.0(typescript@6.0.3)
       typescript: 6.0.3
@@ -41961,7 +41971,7 @@ snapshots:
       '@typescript-eslint/types': 8.57.2
       '@typescript-eslint/visitor-keys': 8.57.2
       debug: 4.4.3(supports-color@10.2.2)
-      minimatch: 10.2.4
+      minimatch: 11.0.10
       semver: 7.8.5
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.0.4)
@@ -41976,7 +41986,7 @@ snapshots:
       '@typescript-eslint/types': 8.57.2
       '@typescript-eslint/visitor-keys': 8.57.2
       debug: 4.4.3(supports-color@10.2.2)
-      minimatch: 10.2.4
+      minimatch: 11.0.10
       semver: 7.8.5
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3)
@@ -41991,7 +42001,7 @@ snapshots:
       '@typescript-eslint/types': 8.58.0
       '@typescript-eslint/visitor-keys': 8.58.0
       debug: 4.4.3(supports-color@10.2.2)
-      minimatch: 10.2.4
+      minimatch: 11.0.10
       semver: 7.8.5
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.0.4)
@@ -42006,7 +42016,7 @@ snapshots:
       '@typescript-eslint/types': 8.58.0
       '@typescript-eslint/visitor-keys': 8.58.0
       debug: 4.4.3(supports-color@10.2.2)
-      minimatch: 10.2.4
+      minimatch: 11.0.10
       semver: 7.8.5
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3)
@@ -42021,7 +42031,7 @@ snapshots:
       '@typescript-eslint/types': 8.58.2
       '@typescript-eslint/visitor-keys': 8.58.2
       debug: 4.4.3(supports-color@10.2.2)
-      minimatch: 10.2.4
+      minimatch: 11.0.10
       semver: 7.8.5
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.0.4)
@@ -42036,7 +42046,7 @@ snapshots:
       '@typescript-eslint/types': 8.58.2
       '@typescript-eslint/visitor-keys': 8.58.2
       debug: 4.4.3(supports-color@10.2.2)
-      minimatch: 10.2.4
+      minimatch: 11.0.10
       semver: 7.8.5
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3)
@@ -42667,7 +42677,7 @@ snapshots:
       '@renovatebot/pep440': 4.2.1
       fs-extra: 11.1.1
       js-yaml: 4.3.2
-      minimatch: 10.2.4
+      minimatch: 11.0.10
       smol-toml: 1.9.1
       zod: 3.22.4
 
@@ -49394,7 +49404,7 @@ snapshots:
 
   ignore-walk@6.0.5:
     dependencies:
-      minimatch: 9.0.9
+      minimatch: 11.0.10
 
   ignore@5.3.2: {}
 
@@ -55473,7 +55483,7 @@ snapshots:
 
   readdir-glob@3.0.0:
     dependencies:
-      minimatch: 10.2.4
+      minimatch: 11.0.10
 
   readdirp@3.6.0:
     dependencies:
@@ -56596,7 +56606,7 @@ snapshots:
       kleur: 4.1.5
       lodash-es: 4.18.1
       meriyah: 4.5.0
-      minimatch: 9.0.9
+      minimatch: 11.0.10
       nanospinner: 1.2.2
       parse-gitignore: 2.0.0
       polka: 0.5.2
@@ -57831,7 +57841,7 @@ snapshots:
       chalk: 5.6.2
       chokidar: 4.0.3
       foreground-child: 3.3.1
-      minimatch: 10.2.4
+      minimatch: 11.0.10
       mkdirp: 3.0.1
       polite-json: 5.0.0
       resolve-import: 2.1.0

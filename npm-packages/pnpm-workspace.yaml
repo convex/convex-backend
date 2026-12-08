@@ -338,6 +338,27 @@ overrides:
   "rimraf@^6.0.0 <6.1.4>glob@^13.0.0": ^14.0.7
   "sucrase@^3.0.0 <3.35.1>glob@^10.0.0": ^14.0.7
   "sync-content@^2.0.0 <2.0.5>glob@^11.0.0": ^14.0.7
+  # GHSA-c859-jr93-m5j4 and GHSA-g3hv-75wg-m249 are fixed only in minimatch
+  # 11, which removed makeRe(), Minimatch#regexp, matchOne() and the AST class,
+  # and keeps Minimatch.set only as strings and Matchers. Each package below
+  # only calls minimatch(), match(), or new Minimatch() with match() and
+  # negate. @typescript-eslint/typescript-estree 8.73.0, @ts-morph/common
+  # 0.29.1, readdir-glob 4, tshy 4 and ignore-walk 9.0.1 moved to minimatch 11
+  # upstream with the same call sites. Each override covers only the parent
+  # versions checked and the minimatch major that those versions request.
+  # minimatch stays on 7, 9 or 10 for @verdaccio/core and @verdaccio/utils
+  # (makeRe()), eslint-plugin-import-x 4.16 (makeRe()), typedoc 0.24
+  # (matchOne()) and depcheck (the default export, removed in minimatch 9).
+  "@expo/fingerprint@^0.19.0>minimatch@^10.0.0": ^11.0.10
+  "@ts-morph/common@^0.28.0>minimatch@^10.0.0": ^11.0.10
+  "@typescript-eslint/typescript-estree@^7.0.0>minimatch@^9.0.0": ^11.0.10
+  "@typescript-eslint/typescript-estree@^8.0.0 <8.73.0>minimatch@^9.0.0": ^11.0.10
+  "@typescript-eslint/typescript-estree@^8.0.0 <8.73.0>minimatch@^10.0.0": ^11.0.10
+  "@vercel/python-analysis@^0.11.0>minimatch@^10.0.0": ^11.0.10
+  "ignore-walk@^6.0.0>minimatch@^9.0.0": ^11.0.10
+  "readdir-glob@^3.0.0>minimatch@^10.0.0": ^11.0.10
+  "skott@^0.35.0>minimatch@^9.0.0": ^11.0.10
+  "tshy@^3.0.0>minimatch@^10.0.0": ^11.0.10
   # domain-browser switched away from MIT after 4.22.0 (was a Rush
   # preferredVersions pin in common-versions.json).
   domain-browser: 4.22.0
