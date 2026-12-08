@@ -10,6 +10,8 @@ import {
   useMemo,
   useRef,
   useState,
+  lazy,
+  Suspense,
 } from "react";
 import udfs from "@common/udfs";
 import { Uri } from "monaco-editor/esm/vs/editor/editor.api";
@@ -35,7 +37,13 @@ import {
   preamble,
 } from "@common/features/functionRunner/lib/queryEditorFiles";
 import { useCodeMirrorEnabled } from "@common/elements/CodeMirror/flag";
-import * as CodeMirror from "@common/features/functionRunner/components/CodeMirror/QueryEditor";
+const CodeMirrorQueryEditor = lazy(() =>
+  import("@common/features/functionRunner/components/CodeMirror/QueryEditor").then(
+    (module) => ({
+      default: module.QueryEditor,
+    }),
+  ),
+);
 
 function defaultCode(tableName: string) {
   return `export default query({
@@ -159,7 +167,9 @@ export function useFunctionEditor(
     try {
       let compiled: string;
       if (codeMirrorEnabled) {
-        compiled = await CodeMirror.compileQuery(code ?? "");
+        const { compileQuery } =
+          await import("@common/features/functionRunner/components/CodeMirror/QueryEditor");
+        compiled = await compileQuery(code ?? "");
       } else {
         const worker = await monaco!.languages.typescript.getTypeScriptWorker();
         const client = await worker(monacoModelUri!);
@@ -234,20 +244,22 @@ export function useFunctionEditor(
           key={runHistoryItem ? stringifyValue(runHistoryItem) : ""}
         >
           {codeMirrorEnabled ? (
-            <CodeMirror.QueryEditor
-              code={code}
-              onChange={(value) => {
-                if (value) {
-                  setCode(value);
-                }
-              }}
-              files={typeFiles}
-              onRun={() => {
-                if (!isInFlight) {
-                  void saveActionRef.current();
-                }
-              }}
-            />
+            <Suspense fallback={<Loading />}>
+              <CodeMirrorQueryEditor
+                code={code}
+                onChange={(value) => {
+                  if (value) {
+                    setCode(value);
+                  }
+                }}
+                files={typeFiles}
+                onRun={() => {
+                  if (!isInFlight) {
+                    void saveActionRef.current();
+                  }
+                }}
+              />
+            </Suspense>
           ) : (
             <Editor
               path="/queryEditor"

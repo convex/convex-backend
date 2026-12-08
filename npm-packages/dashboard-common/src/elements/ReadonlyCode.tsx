@@ -4,12 +4,24 @@ import Editor, {
   DiffEditorProps,
   EditorProps,
 } from "@monaco-editor/react";
-import { RefObject, useEffect, useRef, useState } from "react";
+import { lazy, RefObject, Suspense, useEffect, useRef, useState } from "react";
 import { editorOptions } from "@common/elements/ObjectEditor/ObjectEditor";
 import { useCurrentTheme } from "../lib/useCurrentTheme";
 import { useCodeMirrorEnabled } from "./CodeMirror/flag";
 import type { CodeLanguage } from "./CodeMirror/language";
-import * as CodeMirror from "./CodeMirror/ReadonlyCode";
+
+// The CodeMirror editors are loaded on first render so that CodeMirror, about
+// 180 kB gzipped, stays out of the `_app` chunk every page loads.
+const CodeMirrorReadonlyCode = lazy(() =>
+  import("./CodeMirror/ReadonlyCode").then((module) => ({
+    default: module.ReadonlyCode,
+  })),
+);
+const CodeMirrorReadonlyCodeDiff = lazy(() =>
+  import("./CodeMirror/ReadonlyCode").then((module) => ({
+    default: module.ReadonlyCodeDiff,
+  })),
+);
 
 // The editor will have a height of 100% and will scroll.
 type ParentHeight = {
@@ -114,7 +126,9 @@ export type ReadonlyCodeProps = {
 
 export function ReadonlyCode(props: ReadonlyCodeProps) {
   return useCodeMirrorEnabled() ? (
-    <CodeMirror.ReadonlyCode {...props} />
+    <Suspense fallback={null}>
+      <CodeMirrorReadonlyCode {...props} />
+    </Suspense>
   ) : (
     <MonacoReadonlyCode {...props} />
   );
@@ -210,7 +224,9 @@ export type ReadonlyCodeDiffProps = {
 
 export function ReadonlyCodeDiff(props: ReadonlyCodeDiffProps) {
   return useCodeMirrorEnabled() ? (
-    <CodeMirror.ReadonlyCodeDiff {...props} />
+    <Suspense fallback={null}>
+      <CodeMirrorReadonlyCodeDiff {...props} />
+    </Suspense>
   ) : (
     <MonacoReadonlyCodeDiff {...props} />
   );

@@ -5,6 +5,8 @@ import Editor, {
 } from "@monaco-editor/react";
 import { Value } from "convex/values";
 import React, {
+  lazy,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -21,7 +23,11 @@ import { ConvexValidationError } from "./ast/types";
 import { WalkAstOptions } from "./ast/walkAst";
 import { registerIdCommands, useIdDecorations } from "./useIdDecorations";
 import { PlainObjectEditor } from "./PlainObjectEditor";
-import * as CodeMirror from "./CodeMirror/ObjectEditor";
+const CodeMirrorObjectEditor = lazy(() =>
+  import("./CodeMirror/ObjectEditor").then((module) => ({
+    default: module.ObjectEditor,
+  })),
+);
 import {
   handleCodeChange,
   initialCursorPosition,
@@ -116,13 +122,15 @@ export function ObjectEditor(props: ObjectEditorProps) {
 
   if (codeMirrorEnabled) {
     return (
-      <CodeMirror.ObjectEditor
-        // The editor is seeded once, so a new `path` starts a new editor.
-        key={props.path}
-        {...props}
-        defaultValue={valueRef.current}
-        onChange={handleChange}
-      />
+      <Suspense fallback={null}>
+        <CodeMirrorObjectEditor
+          // The editor is seeded once, so a new `path` starts a new editor.
+          key={props.path}
+          {...props}
+          defaultValue={valueRef.current}
+          onChange={handleChange}
+        />
+      </Suspense>
     );
   }
 

@@ -15,7 +15,15 @@ import {
   DotsVerticalIcon,
   CheckCircledIcon,
 } from "@radix-ui/react-icons";
-import { KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  KeyboardEvent,
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useRouter } from "next/router";
 import { Link } from "@ui/Link";
 import { cn } from "@ui/cn";
@@ -41,7 +49,11 @@ import {
   CUSTOM_ROLE_TEMPLATES_BY_ID,
 } from "./customRoleTemplates";
 import { registerCustomRoleCompletions } from "./customRoleCompletions";
-import * as CodeMirror from "./CodeMirror/StatementsEditor";
+const CodeMirrorStatementsEditor = lazy(() =>
+  import("./CodeMirror/StatementsEditor").then((module) => ({
+    default: module.StatementsEditor,
+  })),
+);
 import {
   TABLE_CELL as CELL,
   TABLE_HEADER_CELL as HEADER_CELL,
@@ -359,7 +371,9 @@ function CustomRoleForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string>();
   const [nameError, setNameError] = useState<string>();
-  const [hasSchemaError, setHasSchemaError] = useState(false);
+  // `undefined` until the editor reports its first schema validation, which
+  // runs after the editor loads and mounts.
+  const [hasSchemaError, setHasSchemaError] = useState<boolean>();
   const [savedRoleName, setSavedRoleName] = useState<string>();
   // Tracks the id of a role created in this form instance so that a fast
   // second save after Create still routes through update, even if the SWR
@@ -434,9 +448,11 @@ function CustomRoleForm({
   }, [statementsText]);
   const saveBlockedReason = statementsValidationError
     ? statementsValidationError
-    : hasSchemaError
-      ? "Resolve the highlighted schema errors first."
-      : undefined;
+    : hasSchemaError === undefined
+      ? "Checking the statements…"
+      : hasSchemaError
+        ? "Resolve the highlighted schema errors first."
+        : undefined;
   const canSave = !isSubmitting && saveBlockedReason === undefined;
 
   const handleEditorBeforeMount: BeforeMount = (monaco) => {
@@ -645,17 +661,19 @@ function CustomRoleForm({
           </div>
           <div className="min-h-48 flex-1 overflow-hidden rounded-sm border">
             {codeMirrorEnabled && (
-              <CodeMirror.StatementsEditor
-                value={statementsText}
-                onChange={(v) => {
-                  setStatementsText(v);
-                  setSavedRoleName(undefined);
-                }}
-                onSave={() => handleSubmitRef.current()}
-                onHasErrorsChange={setHasSchemaError}
-                schema={statementsSchema}
-                readOnly={readOnly}
-              />
+              <Suspense fallback={null}>
+                <CodeMirrorStatementsEditor
+                  value={statementsText}
+                  onChange={(v) => {
+                    setStatementsText(v);
+                    setSavedRoleName(undefined);
+                  }}
+                  onSave={() => handleSubmitRef.current()}
+                  onHasErrorsChange={setHasSchemaError}
+                  schema={statementsSchema}
+                  readOnly={readOnly}
+                />
+              </Suspense>
             )}
             {!codeMirrorEnabled && overflowWidgetsNode && (
               <Editor
