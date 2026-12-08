@@ -2,8 +2,8 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      // .env* files are gitignored (pullEnv writes .env.local) but next build
-      // reads them, so they must be explicit inputs to invalidate the cache.
+      // .env* files such as .env.local are gitignored, but next build reads
+      // them, so they must be explicit inputs to invalidate the cache.
       "inputs": [
         "$TURBO_DEFAULT$",
         ".env*",
