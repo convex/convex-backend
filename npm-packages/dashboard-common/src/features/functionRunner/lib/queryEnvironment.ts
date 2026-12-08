@@ -169,3 +169,36 @@ export function quickInfoAt(
     documentation: ts.displayPartsToString(info.documentation),
   };
 }
+
+export type SignatureHelp = {
+  prefix: string;
+  parameters: string[];
+  separator: string;
+  suffix: string;
+  activeParameter: number;
+  documentation: string;
+};
+
+// The signature of the call `pos` is inside, with the argument at `pos`
+// marked active, like Monaco's parameter hints.
+export function signatureHelpAt(
+  env: VirtualTypeScriptEnvironment,
+  path: string,
+  pos: number,
+): SignatureHelp | null {
+  const help = env.languageService.getSignatureHelpItems(path, pos, {});
+  const item = help?.items[help.selectedItemIndex];
+  if (!help || !item) {
+    return null;
+  }
+  return {
+    prefix: ts.displayPartsToString(item.prefixDisplayParts),
+    parameters: item.parameters.map((p) =>
+      ts.displayPartsToString(p.displayParts),
+    ),
+    separator: ts.displayPartsToString(item.separatorDisplayParts),
+    suffix: ts.displayPartsToString(item.suffixDisplayParts),
+    activeParameter: help.argumentIndex,
+    documentation: ts.displayPartsToString(item.documentation),
+  };
+}

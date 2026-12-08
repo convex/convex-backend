@@ -27,6 +27,7 @@ import {
   editorTheme,
 } from "@common/elements/CodeMirror/theme";
 import { useCodeMirror } from "@common/elements/CodeMirror/useCodeMirror";
+import { signatureHelp } from "./signatureHelp";
 import { useCurrentTheme } from "@common/lib/useCurrentTheme";
 import type { QuickInfo } from "@common/features/functionRunner/lib/queryEnvironment";
 import {
@@ -111,6 +112,7 @@ function typescriptExtensions(worker: Worker, prefersDark: boolean) {
           worker.getAutocompletion({ path, pos, explicit }),
       ],
     }),
+    signatureHelp((pos) => worker.getSignatureHelp({ path, pos })),
     hoverTooltip(async (_view, pos) => {
       const info = await worker.getHover({ path, pos });
       return info

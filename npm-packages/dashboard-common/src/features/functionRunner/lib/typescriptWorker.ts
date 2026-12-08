@@ -7,6 +7,7 @@ import {
   lintsAt,
   quickInfoAt,
   setFile,
+  signatureHelpAt,
 } from "./queryEnvironment";
 
 let env: VirtualTypeScriptEnvironment | undefined;
@@ -41,6 +42,9 @@ const typescriptWorker = {
   },
   getHover({ path, pos }: { path: string; pos: number }) {
     return quickInfoAt(getEnv(), path, pos);
+  },
+  getSignatureHelp({ path, pos }: { path: string; pos: number }) {
+    return signatureHelpAt(getEnv(), path, pos);
   },
   compile(path: string) {
     return compileQueryFile(getEnv(), path);
