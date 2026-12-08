@@ -4,6 +4,7 @@ import {
   useHasCustomRolePermission,
   useIsCurrentMemberTeamAdmin,
 } from "api/roles";
+import { useStartIntegrationAuthorization } from "api/integrationLinks";
 import {
   useDisconnectWorkOSTeam,
   useTeamWorkOSIntegration,
@@ -61,6 +62,7 @@ const meta = {
       error: undefined,
     });
     mocked(useDisconnectWorkOSTeam).mockReturnValue(fn());
+    mocked(useStartIntegrationAuthorization).mockReturnValue(fn());
   },
 } satisfies Meta<typeof TeamIntegrations>;
 

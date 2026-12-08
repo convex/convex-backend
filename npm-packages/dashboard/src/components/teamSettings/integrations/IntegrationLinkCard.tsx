@@ -1,7 +1,9 @@
+import { MenuItem } from "@ui/Menu";
 import { useCurrentTheme } from "@common/lib/useCurrentTheme";
+import { useStartIntegrationAuthorization } from "api/integrationLinks";
 import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 import Image from "next/image";
-import { CatalogCard } from "./CatalogCard";
+import { CatalogCard, CatalogMenu } from "./CatalogCard";
 
 const DAYTONA_DESCRIPTION = "Create and manage isolated Daytona sandboxes.";
 const DAYTONA_LOGO = {
@@ -45,9 +47,18 @@ export function useEnabledIntegrationLinks(): IntegrationLinkSlug[] {
   );
 }
 
-export function IntegrationLinkCard({ slug }: { slug: IntegrationLinkSlug }) {
+export function IntegrationLinkCard({
+  slug,
+  teamId,
+  canConnect,
+}: {
+  slug: IntegrationLinkSlug;
+  teamId: number;
+  canConnect: boolean;
+}) {
   const { name, category, description, logo } = INTEGRATION_LINKS[slug];
   const currentTheme = useCurrentTheme();
+  const startAuthorization = useStartIntegrationAuthorization(teamId, slug);
   return (
     <CatalogCard
       logo={
@@ -62,7 +73,22 @@ export function IntegrationLinkCard({ slug }: { slug: IntegrationLinkSlug }) {
       name={name}
       category={category}
       description={description}
-      menu={null}
+      menu={
+        <CatalogMenu name={name}>
+          <MenuItem
+            action={startAuthorization}
+            disabled={!canConnect}
+            tip={
+              canConnect
+                ? undefined
+                : `Only team admins and members with integration access can connect ${name}.`
+            }
+            tipSide="left"
+          >
+            Connect {name}
+          </MenuItem>
+        </CatalogMenu>
+      }
     />
   );
 }

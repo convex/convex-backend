@@ -101,7 +101,12 @@ export function TeamIntegrations({ team }: { team: TeamResponse }) {
             />
           )}
           {integrationLinks.map((slug) => (
-            <IntegrationLinkCard key={slug} slug={slug} />
+            <IntegrationLinkCard
+              key={slug}
+              slug={slug}
+              teamId={team.id}
+              canConnect={isTeamAdmin || canConnectCustom === true}
+            />
           ))}
         </CatalogSection>
       )}
