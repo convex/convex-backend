@@ -220,7 +220,7 @@ export function ObjectEditor(props: ObjectEditorProps) {
       className={cn(
         // Setting a min-h makes sure the editor is able to properly resize when the
         // parent is resized.
-        "relative size-full min-h-4 max-w-full rounded-sm border",
+        "relative flex size-full min-h-4 max-w-full flex-col rounded-sm border",
         className,
         disabled && "cursor-not-allowed bg-background-tertiary",
         numLines > 2 && multilineClasses,
@@ -248,7 +248,9 @@ export function ObjectEditor(props: ObjectEditorProps) {
       <div
         ref={parentRef}
         className={cn(
-          "size-full",
+          // Grows to fill the container instead of taking its full height, so
+          // `mt-px` doesn't push the editor over the container's bottom border.
+          "min-h-0 w-full flex-1",
           padding && "pt-2",
           editorClassname,
           size === "sm" && "mt-px",
