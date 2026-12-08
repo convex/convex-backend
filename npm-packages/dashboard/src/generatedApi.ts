@@ -788,6 +788,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/integrations/{integration}/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["complete_integration_authorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/delete_access_token": {
         parameters: {
             query?: never;
@@ -2175,6 +2191,16 @@ export interface components {
          *
          *     test-tall-sheep-123  # Prefix of test for internal testing */
         CloudDeploymentName: string;
+        CompleteIntegrationAuthorizationArgs: {
+            code: string;
+            state: string;
+            sessionBinding: string;
+        };
+        CompleteIntegrationAuthorizationResponse: {
+            teamId: components["schemas"]["TeamId"];
+            teamSlug: components["schemas"]["TeamSlug"];
+            accountName: string;
+        };
         ConfigurePeriodicBackupArgs: {
             cronspec: string;
             /** Format: int64 */
@@ -3293,6 +3319,8 @@ export type CheckProjectEnvironmentHealthRequest = components['schemas']['CheckP
 export type CloudBackupId = components['schemas']['CloudBackupId'];
 export type CloudBackupResponse = components['schemas']['CloudBackupResponse'];
 export type CloudDeploymentName = components['schemas']['CloudDeploymentName'];
+export type CompleteIntegrationAuthorizationArgs = components['schemas']['CompleteIntegrationAuthorizationArgs'];
+export type CompleteIntegrationAuthorizationResponse = components['schemas']['CompleteIntegrationAuthorizationResponse'];
 export type ConfigurePeriodicBackupArgs = components['schemas']['ConfigurePeriodicBackupArgs'];
 export type CreateProjectArgs = components['schemas']['CreateProjectArgs'];
 export type CreateProjectResponse = components['schemas']['CreateProjectResponse'];
@@ -4580,6 +4608,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StartIntegrationAuthorizationResponse"];
+                };
+            };
+        };
+    };
+    complete_integration_authorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Integration slug, e.g. `daytona` */
+                integration: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteIntegrationAuthorizationArgs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompleteIntegrationAuthorizationResponse"];
                 };
             };
         };

@@ -1339,6 +1339,44 @@
         }
       }
     },
+    "/integrations/{integration}/callback": {
+      "post": {
+        "operationId": "complete_integration_authorization",
+        "parameters": [
+          {
+            "name": "integration",
+            "in": "path",
+            "description": "Integration slug, e.g. `daytona`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteIntegrationAuthorizationArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompleteIntegrationAuthorizationResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/delete_access_token": {
       "post": {
         "operationId": "delete_access_token",
@@ -4265,6 +4303,45 @@
       "CloudDeploymentName": {
         "type": "string",
         "description": "Example instance names:\n\ntall-sheep-123\n\ntest-tall-sheep-123  # Prefix of test for internal testing"
+      },
+      "CompleteIntegrationAuthorizationArgs": {
+        "type": "object",
+        "required": [
+          "code",
+          "state",
+          "sessionBinding"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "sessionBinding": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CompleteIntegrationAuthorizationResponse": {
+        "type": "object",
+        "required": [
+          "teamId",
+          "teamSlug",
+          "accountName"
+        ],
+        "properties": {
+          "teamId": {
+            "$ref": "#/components/schemas/TeamId"
+          },
+          "teamSlug": {
+            "$ref": "#/components/schemas/TeamSlug"
+          },
+          "accountName": {
+            "type": "string"
+          }
+        }
       },
       "ConfigurePeriodicBackupArgs": {
         "type": "object",
