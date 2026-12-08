@@ -884,8 +884,8 @@ importers:
         specifier: ~0.35.4
         version: 0.35.6(supports-color@10.2.2)
       tar:
-        specifier: ^7.5.24
-        version: 7.5.24
+        specifier: ^8.0.2
+        version: 8.0.4
       tsx:
         specifier: ^4.19.4
         version: 4.20.6
@@ -26972,6 +26972,10 @@ packages:
   tar@7.5.24:
     resolution: {integrity: sha512-to/OxuCk5DeVONcjjODT7aeoRq5NIPPlfPc0tNML+wLlnf6u5BcJz97Uukv3pT3jzorkFhUevylkAiBr+ZmV2w==}
     engines: {node: '>=18'}
+
+  tar@8.0.4:
+    resolution: {integrity: sha512-efl2GHJOnqAV5jVrxbM8T3KrLyCAdcwtqF7tJOEJAe1S8rUJSkGrPu6nSZLJP6/KE7U2hDpMcktnKLx3iPwcZQ==}
+    engines: {node: '>=22'}
 
   temp@0.8.4:
     resolution: {integrity: sha512-s0ZZzd0BzYv5tLSptZooSjK8oj6C+c19p7Vqta9+6NPOf7r+fxq0cJe6/oN4LTC79sy5NY8ucOJNgwsKCSbfqg==}
@@ -56964,6 +56968,8 @@ snapshots:
       minipass: 7.1.3
       minizlib: 3.1.0
       yallist: 5.0.0
+
+  tar@8.0.4: {}
 
   temp@0.8.4:
     dependencies:

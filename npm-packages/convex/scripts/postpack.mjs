@@ -20,8 +20,8 @@ try {
   fs.rmSync(tmpDir, { force: true, recursive: true });
   fs.mkdirSync(tmpDir);
 
+  // tar 8 detects gzip from the archive; `gzip` is only an option of create().
   await tar.extract({
-    gzip: true,
     file: tarball,
     cwd: tmpDir,
     strict: true,
