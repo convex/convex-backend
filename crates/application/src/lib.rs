@@ -442,6 +442,7 @@ pub mod application_function_runner;
 mod audit_log_config;
 pub mod audit_logging;
 mod backend_info;
+mod backup_schedule_worker;
 mod cache;
 pub mod cron_jobs;
 pub mod deploy_config;
@@ -963,6 +964,15 @@ impl<RT: Runtime> Application<RT> {
             runtime.spawn("export_worker", export_worker),
         )));
 
+        let backup_schedule_worker = Arc::new(Mutex::new(runtime.spawn(
+            "backup_schedule_worker",
+            backup_schedule_worker::run(
+                runtime.clone(),
+                database.clone(),
+                log_manager_client.clone(),
+            ),
+        )));
+
         let snapshot_import_worker = SnapshotImportWorker::start(
             runtime.clone(),
             database.clone(),
@@ -1004,6 +1014,7 @@ impl<RT: Runtime> Application<RT> {
             schema_worker,
             snapshot_import_worker,
             export_worker,
+            backup_schedule_worker,
             s3_export_worker,
             system_table_cleanup_worker,
             migration_worker,
@@ -3556,6 +3567,27 @@ impl<RT: Runtime> Application<RT> {
     /// while retaining their system identity for authorization.
     pub async fn commit_with_audit_log_events_with_member_override(
         &self,
+        transaction: Transaction<RT>,
+        events: Vec<DeploymentAuditLogEvent>,
+        member_id_override: Option<MemberId>,
+        request_metadata: RequestMetadata,
+        write_source: impl Into<WriteSource>,
+    ) -> anyhow::Result<Timestamp> {
+        Self::commit_audit_events(
+            &self.database,
+            &self.log_manager_client,
+            transaction,
+            events,
+            member_id_override,
+            request_metadata,
+            write_source,
+        )
+        .await
+    }
+
+    async fn commit_audit_events(
+        database: &Database<RT>,
+        log_sender: &dyn LogSender,
         mut transaction: Transaction<RT>,
         events: Vec<DeploymentAuditLogEvent>,
         member_id_override: Option<MemberId>,
@@ -3571,7 +3603,7 @@ impl<RT: Runtime> Application<RT> {
         DeploymentAuditLogModel::new(&mut transaction)
             .insert_with_member_override(events.clone(), member_id_override, &request_metadata)
             .await?;
-        let ts = self.commit(transaction, write_source).await?;
+        let ts = database.commit(transaction, write_source).await?;
         let logs = events
             .into_iter()
             .map(|event| {
@@ -3579,7 +3611,7 @@ impl<RT: Runtime> Application<RT> {
             })
             .try_collect()?;
 
-        self.log_manager_client.send_logs(logs);
+        log_sender.send_logs(logs);
         Ok(ts)
     }
 
