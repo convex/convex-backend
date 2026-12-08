@@ -277,10 +277,6 @@ opt-level = 3
 overflow-checks = true
 panic = "abort"
 
-[profile.slim-release]
-inherits = "release"
-strip = "debuginfo"
-
 [patch.crates-io]
 v8 = { git = "https://github.com/convex/rusty_v8", rev = "105b32c50433c4cf6eb77fe6a79e93b8637b20e2" }
 prometheus = { git = "https://github.com/convex/rust-prometheus", rev = "89a17d8d6185120517bddda124a494d6960c8515" }

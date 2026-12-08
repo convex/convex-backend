@@ -1,6 +1,6 @@
 # Tool versions for Convex local dev + CI, managed by mise (https://mise.jdx.dev).
 # Node is NOT here -- it stays in .nvmrc (via idiomatic_version_file in [settings]),
-# the shared source of truth for the builder image, copybara, and the OSS repo.
+# the shared source of truth for the release images, copybara, and the OSS repo.
 # Rust (rustup), Python (uv), and pnpm/Turbo manage themselves. Pins are exact and
 # checksum-locked in mise.lock; Renovate proposes bumps.
 
