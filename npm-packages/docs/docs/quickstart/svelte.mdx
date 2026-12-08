@@ -7,6 +7,7 @@ sidebar_position: 350
 ---
 
 import sampleData from "!!raw-loader!@site/../private-demos/quickstarts/sveltekit/sampleData.jsonl";
+import env from "!!raw-loader!@site/../private-demos/quickstarts/sveltekit/src/env.ts";
 import layout from "!!raw-loader!@site/../private-demos/quickstarts/sveltekit/src/routes/+layout.svelte";
 import tasks from "!!raw-loader!@site/../private-demos/quickstarts/sveltekit/src/convex/tasks.ts";
 import page from "!!raw-loader!@site/../private-demos/quickstarts/sveltekit/src/routes/+page.svelte";
@@ -95,6 +96,18 @@ Learn how to query data from Convex in a Svelte app.
     <Snippet
       source={tasks}
       title="src/convex/tasks.ts"
+    />
+
+  </Step>
+
+  <Step title="Declare the Convex URL environment variable">
+    `npx convex dev` saved your deployment URL to `.env.local` as
+    `PUBLIC_CONVEX_URL`. Create `src/env.ts` to expose it to the browser
+    through `$app/env/public`.
+
+    <Snippet
+      source={env}
+      title="src/env.ts"
     />
 
   </Step>

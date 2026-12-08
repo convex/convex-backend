@@ -15,9 +15,9 @@
 		"@convex-dev/eslint-plugin": "workspace:*",
 		"@eslint/eslintrc": "^3",
 		"@eslint/js": "~9.39.0",
-		"@sveltejs/adapter-auto": "^6.0.0",
-		"@sveltejs/kit": "^2.70.4",
-		"@sveltejs/vite-plugin-svelte": "^6.0.0",
+		"@sveltejs/adapter-auto": "^9.0.0",
+		"@sveltejs/kit": "^3.4.1",
+		"@sveltejs/vite-plugin-svelte": "^7.3.2",
 		"@types/eslint": "~9.6.1",
 		"@typescript-eslint/eslint-plugin": "^8.0.0",
 		"@typescript-eslint/parser": "^8.0.0",
@@ -27,11 +27,11 @@
 		"globals": "~17.4.0",
 		"prettier": "3.8.1",
 		"prettier-plugin-svelte": "^3.1.2",
-		"svelte": "^5.55.7",
+		"svelte": "^5.57.1",
 		"svelte-check": "^4.0.0",
 		"tslib": "^2.4.1",
-		"typescript": "^5.9.2",
-		"vite": "^7.3.7"
+		"typescript": "^6.0.3",
+		"vite": "^8.4.0"
 	},
 	"type": "module",
 	"dependencies": {
