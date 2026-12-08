@@ -32,7 +32,7 @@ pub enum AuthInfo {
         /// The URL to fetch the JWKS (e.g. `https://auth.example.com/.well-known/jwks.json`)
         jwks: String,
         /// The algorithm used to sign the JWT tokens. Convex currently only
-        /// supports RS256 and ES256.
+        /// supports RS256 (with RSA keys from 2048 to 8192 bits) and ES256.
         algorithm: SignatureAlgorithm,
     },
 }

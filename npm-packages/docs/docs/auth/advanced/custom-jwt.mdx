@@ -62,7 +62,8 @@ export default {
   provider. If you'd like to avoid hitting an external service you may use a
   data URI, e.g. `"data:text/plain;charset=utf-8;base64,ey..."`
 - `algorithm`: The algorithm used to sign the JWT. Only RS256 and ES256 are
-  currently supported. See
+  currently supported. RS256 accepts RSA keys from 2048 to 8192 bits, e.g.
+  RSA-3072. See
   [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518#section-3.1) for more
   details.
 
