@@ -9,7 +9,7 @@
     "convex": "workspace:*",
     "react": "^18.0.0",
     "react-dom": "^18.0.0",
-    "react-router-dom": "^6.30.6"
+    "react-router": "^7.18.7"
   },
   "devDependencies": {
     "@types/babel__core": "^7.20.0",
