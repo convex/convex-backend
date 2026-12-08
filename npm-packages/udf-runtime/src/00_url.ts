@@ -42,7 +42,7 @@ type Update =
 // WebIDL's USVString conversion: a template literal rather than `String()` so
 // that a Symbol throws a `TypeError`, and lone surrogates become U+FFFD, which
 // the URL ops' UTF-8 arguments could not carry anyway.
-const toUSVString = (value: unknown) => `${value}`.toWellFormed();
+export const toUSVString = (value: unknown) => `${value}`.toWellFormed();
 
 // Private symbols for URL to poke at the internals of URLSearchParams
 const _searchParamPairs = Symbol("_searchParamPairs");

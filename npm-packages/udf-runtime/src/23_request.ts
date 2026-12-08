@@ -1,4 +1,5 @@
 import { throwNotImplementedMethodError } from "./helpers.js";
+import { toUSVString } from "./00_url.js";
 import { Blob } from "./09_file.js";
 import { BodyInit, convertBodyInit, extractBody } from "./22_body.js";
 import inspect from "object-inspect";
@@ -37,7 +38,7 @@ export interface RequestInit {
   /** A string indicating whether request follows redirects, results in an error upon encountering a redirect, or returns the redirect (in an opaque fashion). Sets request's redirect. */
   redirect?: RequestRedirect;
   /** A string whose value is a same-origin URL, "about:client", or the empty string, to set request's referrer. */
-  //referrer?: string;
+  referrer?: string;
   /** A referrer policy to set request's referrerPolicy. */
   //referrerPolicy?: ReferrerPolicy;
   /** A cryptographic hash of the resource to be fetched by request. Sets request's integrity. */
@@ -68,6 +69,34 @@ const convertRedirect = (value: unknown): RequestRedirect => {
   return s as RequestRedirect;
 };
 
+// A request's referrer: no referrer, the environment's default ("client"), or
+// a serialized URL.
+type Referrer = "no-referrer" | "client" | { url: string };
+
+// The `referrer` steps of the `Request` constructor, for an `init.referrer`
+// already converted to a USVString.
+// https://fetch.spec.whatwg.org/#dom-request
+const parseReferrer = (value: string): Referrer => {
+  if (value === "") {
+    return "no-referrer";
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new TypeError(
+      `Failed to construct 'Request': Referrer '${value}' is not a valid URL.`,
+    );
+  }
+  // The spec also falls back to "client" for a URL on another origin than the
+  // environment's. Convex functions have no origin, so, as in Node.js, any
+  // other URL is kept.
+  if (parsed.protocol === "about:" && parsed.pathname === "client") {
+    return "client";
+  }
+  return { url: parsed.href };
+};
+
 const validateURL = (s: string | URL) => {
   const url = new URL(s);
   const protocol = url.protocol;
@@ -87,6 +116,7 @@ export class Request {
   private _bodyUsed = false;
   private _signal: AbortSignal;
   private readonly _redirect: RequestRedirect;
+  private _referrer: Referrer;
   [_contentLength]: number | null;
 
   constructor(input: string | URL | Request, options?: RequestInit) {
@@ -98,17 +128,44 @@ export class Request {
     // lexicographic order, reading each exactly once, since `init` may have
     // getters that observe the order or return a different value each time.
     const inputUrl = input instanceof Request ? null : `${input}`;
+    // Convex ignores some `init` members, but each one present still makes
+    // `init` non-empty, so they are read (for presence only) in their place
+    // in the order. Every name is read: no short-circuiting. A `Request` used
+    // as `init` is skipped: its getters for these members throw uncatchable
+    // "not implemented" errors, and its `headers` and `method` already make
+    // `init` non-empty.
+    const hasIgnoredMember = (names: string[]) =>
+      options instanceof Request
+        ? false
+        : names
+            .map((name) => (options as any)?.[name] !== undefined)
+            .includes(true);
     const rawBody = options?.body;
     const initBody =
       rawBody === undefined || rawBody === null
         ? null
         : convertBodyInit(rawBody);
+    let ignoredMemberPresent = hasIgnoredMember([
+      "cache",
+      "credentials",
+      "duplex",
+    ]);
     const initHeaders = options?.headers;
+    ignoredMemberPresent =
+      hasIgnoredMember(["integrity", "keepalive"]) || ignoredMemberPresent;
     const initMethod = options?.method;
+    ignoredMemberPresent =
+      hasIgnoredMember(["mode", "priority"]) || ignoredMemberPresent;
     const rawRedirect = options?.redirect;
     const initRedirect =
       rawRedirect === undefined ? undefined : convertRedirect(rawRedirect);
+    const rawReferrer = options?.referrer;
+    const initReferrer =
+      rawReferrer === undefined ? undefined : toUSVString(rawReferrer);
+    ignoredMemberPresent =
+      hasIgnoredMember(["referrerPolicy"]) || ignoredMemberPresent;
     const initSignal = options?.signal;
+    ignoredMemberPresent = hasIgnoredMember(["window"]) || ignoredMemberPresent;
 
     this[_contentLength] = null;
     // By default, the signal never aborts.
@@ -120,18 +177,34 @@ export class Request {
       this._headers = new Headers(input.headers);
       this._signal = input.signal;
       this._redirect = input._redirect;
-      // TODO(presley): https://developer.mozilla.org/en-US/docs/Web/API/Request/Request
-      // * If this object exists on another origin to the constructor call, the Request.referrer is stripped out.
-      // * If this object has a Request.mode of navigate, the mode value is converted to same-origin.
+      this._referrer = input._referrer;
     } else {
       this._url = validateURL(inputUrl!);
       // Use default values.
       this._method = "GET";
       this._headers = new Headers([]);
       this._redirect = "follow";
+      this._referrer = "client";
+    }
+    // A non-empty `init` makes the request a new one rather than a copy, so it
+    // goes back to the default referrer before `init.referrer` applies. An
+    // explicit `body: null` counts: WebIDL treats only `undefined` as absent.
+    if (
+      rawBody !== undefined ||
+      initHeaders !== undefined ||
+      initMethod !== undefined ||
+      initRedirect !== undefined ||
+      initReferrer !== undefined ||
+      initSignal !== undefined ||
+      ignoredMemberPresent
+    ) {
+      this._referrer = "client";
     }
     if (initRedirect !== undefined) {
       this._redirect = initRedirect;
+    }
+    if (initReferrer !== undefined) {
+      this._referrer = parseReferrer(initReferrer);
     }
 
     if (typeof initMethod === "string") {
@@ -219,6 +292,17 @@ export class Request {
     return this._method;
   }
 
+  get referrer() {
+    const referrer = this._referrer;
+    if (referrer === "no-referrer") {
+      return "";
+    }
+    if (referrer === "client") {
+      return "about:client";
+    }
+    return referrer.url;
+  }
+
   get bodyUsed() {
     return this._bodyUsed;
   }
@@ -272,6 +356,7 @@ export class Request {
       headers: clonedHeaderPairs,
       redirect: this._redirect,
     });
+    clonedRequest._referrer = this._referrer;
     clonedRequest._bodyStream = bodyStreamB;
     this._bodyStream = bodyStreamA;
     return clonedRequest;
@@ -297,10 +382,6 @@ export class Request {
 
   get destination() {
     return throwNotImplementedMethodError("get destination", "Request");
-  }
-
-  get referrer() {
-    return throwNotImplementedMethodError("get referrer", "Request");
   }
 
   get referrerPolicy() {
