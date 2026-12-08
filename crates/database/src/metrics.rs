@@ -410,6 +410,19 @@ pub fn commit_persistence_write_timer() -> StatusTimer {
 }
 
 register_convex_histogram!(
+    DATABASE_COMMIT_WRITE_BATCH_WAIT_SECONDS,
+    "Time per commit from submission to the write batcher until its batch's first persistence \
+     write attempt starts. Includes channel wait, write-slot admission and batching delay; \
+     excludes persistence I/O and retry backoff"
+);
+pub fn log_commit_write_batch_wait(wait: Duration) {
+    log_distribution(
+        &DATABASE_COMMIT_WRITE_BATCH_WAIT_SECONDS,
+        wait.as_secs_f64(),
+    );
+}
+
+register_convex_histogram!(
     DATABASE_WRITE_BATCH_COMMITS,
     "Number of commits combined into one batched persistence write"
 );

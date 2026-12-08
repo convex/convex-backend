@@ -38,9 +38,12 @@ use futures::{
     select_biased,
     FutureExt,
 };
-use tokio::sync::{
-    mpsc,
-    oneshot,
+use tokio::{
+    sync::{
+        mpsc,
+        oneshot,
+    },
+    time::Instant,
 };
 use tokio_util::task::AbortOnDropHandle;
 
@@ -48,10 +51,11 @@ use crate::metrics;
 
 /// One commit's rows, waiting to be written to persistence as part of a batch.
 struct WriteRequest {
+    submitted_at: Instant,
     documents: Vec<DocumentLogEntry>,
     indexes: Vec<PersistenceIndexEntry>,
     size_bytes: u64,
-    ack: oneshot::Sender<anyhow::Result<()>>,
+    ack: oneshot::Sender<anyhow::Result<Duration>>,
 }
 
 #[derive(Clone, Copy)]
@@ -107,15 +111,18 @@ impl WriteBatcher {
         (Self { tx }, handle)
     }
 
+    /// Returns the wait from submission until the first persistence write
+    /// attempt.
     pub async fn write(
         &self,
         documents: Vec<DocumentLogEntry>,
         indexes: Vec<PersistenceIndexEntry>,
         size_bytes: u64,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<Duration> {
         let (ack, ack_rx) = oneshot::channel();
         self.tx
             .send(WriteRequest {
+                submitted_at: Instant::now(),
                 documents,
                 indexes,
                 size_bytes,
@@ -132,7 +139,7 @@ struct Batch {
     documents: Vec<DocumentLogEntry>,
     indexes: Vec<PersistenceIndexEntry>,
     size_bytes: u64,
-    acks: Vec<oneshot::Sender<anyhow::Result<()>>>,
+    acks: Vec<(Instant, oneshot::Sender<anyhow::Result<Duration>>)>,
 }
 
 impl Batch {
@@ -151,7 +158,7 @@ impl Batch {
         self.documents.extend(request.documents);
         self.indexes.extend(request.indexes);
         self.size_bytes += request.size_bytes;
-        self.acks.push(request.ack);
+        self.acks.push((request.submitted_at, request.ack));
     }
 
     fn is_full(&self, config: &WriteBatcherConfig) -> bool {
@@ -215,6 +222,15 @@ async fn write_batch<RT: Runtime>(runtime: RT, persistence: Arc<dyn Persistence>
         *INITIAL_PERSISTENCE_WRITES_BACKOFF,
         *MAX_PERSISTENCE_WRITES_BACKOFF,
     );
+    let started_at = Instant::now();
+    let acks: Vec<_> = acks
+        .into_iter()
+        .map(|(submitted_at, ack)| {
+            let wait = started_at - submitted_at;
+            metrics::log_commit_write_batch_wait(wait);
+            (wait, ack)
+        })
+        .collect();
     let result = loop {
         let timer = metrics::commit_persistence_write_timer();
         match persistence
@@ -240,12 +256,12 @@ async fn write_batch<RT: Runtime>(runtime: RT, persistence: Arc<dyn Persistence>
     };
     match result {
         Ok(()) => {
-            for ack in acks {
-                let _ = ack.send(Ok(()));
+            for (wait, ack) in acks {
+                let _ = ack.send(Ok(wait));
             }
         },
         Err(e) => {
-            for ack in acks {
+            for (_, ack) in acks {
                 let _ = ack.send(Err(recapture_stacktrace_noreport(&e)));
             }
         },
