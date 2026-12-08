@@ -71,3 +71,31 @@ Beyond the port, it adds:
   [`nuxt-security`](https://nuxt-security.vercel.app)
 
 Maintained by [Slava Razum](https://github.com/slavarazum).
+
+## nuxt-convex
+
+The [`nuxt-convex`](https://www.npmjs.com/package/nuxt-convex) npm package
+provides integration of Convex with the Nuxt 4 ecosystem. It's built on
+[vue-convex](./overview.mdx#vue-convex).
+
+See the
+[installation guide](https://nuxt-convex.onmax.me/getting-started/installation)
+to get started, the [nuxt-convex docs](https://nuxt-convex.onmax.me) for more
+documentation, or its [GitHub page](https://github.com/onmax/nuxt-convex) for
+issues.
+
+It adds:
+
+- [Server rendering](https://nuxt-convex.onmax.me/nuxt-module/ssr-and-hydration):
+  awaiting `useConvexQuery` fetches the query on the server, and the browser
+  picks it up over the WebSocket without fetching again
+- [Authenticated SSR](https://nuxt-convex.onmax.me/nuxt-module/authenticated-ssr):
+  the module resolves the user's Convex token on the server for each request, so
+  server-rendered queries run as that user and the token stays out of the page
+- [Server route helpers](https://nuxt-convex.onmax.me/nuxt-module/server-routes)
+  that call Convex as the signed-in user from Nitro
+- A [Better Auth](https://nuxt-convex.onmax.me/integrations/better-auth)
+  integration and [Cloudflare R2](https://nuxt-convex.onmax.me/integrations/r2)
+  uploads
+
+Maintained by [Max](https://github.com/onmax).
