@@ -138,6 +138,8 @@ impl ToV8 for JsCryptoKey {
             CryptoKeyKind::MlDsaPublic { algorithm, .. } => algorithm.to_v8(scope)?,
             CryptoKeyKind::MlKemPrivate { algorithm, .. } => algorithm.to_v8(scope)?,
             CryptoKeyKind::MlKemPublic { algorithm, .. } => algorithm.to_v8(scope)?,
+            CryptoKeyKind::HybridKemPrivate { algorithm, .. } => algorithm.to_v8(scope)?,
+            CryptoKeyKind::HybridKemPublic { algorithm, .. } => algorithm.to_v8(scope)?,
         };
         anyhow::ensure!(
             object.define_own_property(

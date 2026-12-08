@@ -121,6 +121,9 @@ impl FromV8 for JsImportKeyAlgorithm {
             name @ ("ml-kem-512" | "ml-kem-768" | "ml-kem-1024") => {
                 Ok(ImportKeyAlgorithm::MlKem(name.parse()?))
             },
+            name @ ("mlkem768-p256" | "mlkem768-x25519" | "mlkem1024-p384") => {
+                Ok(ImportKeyAlgorithm::HybridKem(name.parse()?))
+            },
             name => anyhow::bail!(DOMException::new(
                 format!("Unrecognized or invalid algorithm {name}"),
                 DOMExceptionName::NotSupportedError
@@ -329,6 +332,9 @@ impl FromV8 for JsKeyGenParams {
             },
             name @ ("ml-kem-512" | "ml-kem-768" | "ml-kem-1024") => {
                 Ok(KeyGenParams::MlKem(name.parse()?))
+            },
+            name @ ("mlkem768-p256" | "mlkem768-x25519" | "mlkem1024-p384") => {
+                Ok(KeyGenParams::HybridKem(name.parse()?))
             },
             name => anyhow::bail!(DOMException::new(
                 format!("Unrecognized or invalid algorithm {name}"),
@@ -552,6 +558,9 @@ impl FromV8 for JsEncapsulateAlgorithm {
         match get_name(scope, input)?.as_str() {
             name @ ("ml-kem-512" | "ml-kem-768" | "ml-kem-1024") => {
                 Ok(EncapsulateAlgorithm::MlKem(name.parse()?))
+            },
+            name @ ("mlkem768-p256" | "mlkem768-x25519" | "mlkem1024-p384") => {
+                Ok(EncapsulateAlgorithm::HybridKem(name.parse()?))
             },
             name => anyhow::bail!(DOMException::new(
                 format!("Unrecognized or invalid algorithm {name}"),

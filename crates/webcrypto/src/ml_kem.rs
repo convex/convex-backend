@@ -66,10 +66,12 @@ use super::{
 
 /// Seed length in bytes: FIPS 203 `ML-KEM.KeyGen_internal`'s `d` followed by
 /// `z`, 32 bytes each.
-const SEED_LEN: usize = 64;
+pub(crate) const SEED_LEN: usize = 64;
 
-const ENCAPSULATION_USAGES: [KeyUsage; 2] = [KeyUsage::EncapsulateKey, KeyUsage::EncapsulateBits];
-const DECAPSULATION_USAGES: [KeyUsage; 2] = [KeyUsage::DecapsulateKey, KeyUsage::DecapsulateBits];
+pub(crate) const ENCAPSULATION_USAGES: [KeyUsage; 2] =
+    [KeyUsage::EncapsulateKey, KeyUsage::EncapsulateBits];
+pub(crate) const DECAPSULATION_USAGES: [KeyUsage; 2] =
+    [KeyUsage::DecapsulateKey, KeyUsage::DecapsulateBits];
 
 #[derive(Serialize, Copy, Clone, Eq, PartialEq, Debug, Display, EnumString)]
 #[strum(ascii_case_insensitive)]
@@ -99,6 +101,24 @@ impl MlKemAlgorithm {
             MlKemAlgorithm::MlKem512 => aws_lc_sys::NID_MLKEM512,
             MlKemAlgorithm::MlKem768 => aws_lc_sys::NID_MLKEM768,
             MlKemAlgorithm::MlKem1024 => aws_lc_sys::NID_MLKEM1024,
+        }
+    }
+
+    /// Encoded encapsulation key (`ek`) size in bytes, from FIPS 203 Table 3.
+    pub(crate) fn public_key_len(self) -> usize {
+        match self {
+            MlKemAlgorithm::MlKem512 => 800,
+            MlKemAlgorithm::MlKem768 => 1184,
+            MlKemAlgorithm::MlKem1024 => 1568,
+        }
+    }
+
+    /// Ciphertext size in bytes, from FIPS 203 Table 3.
+    pub(crate) fn ciphertext_len(self) -> usize {
+        match self {
+            MlKemAlgorithm::MlKem512 => 768,
+            MlKemAlgorithm::MlKem768 => 1088,
+            MlKemAlgorithm::MlKem1024 => 1568,
         }
     }
 
@@ -148,7 +168,7 @@ fn data_error(message: &'static str) -> Error {
 
 impl MlKemPrivateKey {
     /// Expands `seed` via FIPS 203 `ML-KEM.KeyGen_internal`.
-    fn from_seed(algorithm: MlKemAlgorithm, seed: [u8; SEED_LEN]) -> Result<Self> {
+    pub(crate) fn from_seed(algorithm: MlKemAlgorithm, seed: [u8; SEED_LEN]) -> Result<Self> {
         // SAFETY: A null engine selects the built-in KEM implementation.
         let ctx =
             unsafe { aws_lc_sys::EVP_PKEY_CTX_new_id(aws_lc_sys::EVP_PKEY_KEM, ptr::null_mut()) };
@@ -189,6 +209,11 @@ impl MlKemPrivateKey {
 
     fn public_key(&self, algorithm: MlKemAlgorithm) -> Result<MlKemPublicKey> {
         MlKemPublicKey::from_bytes(algorithm, &self.public_key)
+    }
+
+    /// Encoded encapsulation key (`ek`).
+    pub(crate) fn public_key_bytes(&self) -> &[u8] {
+        &self.public_key
     }
 
     /// FIPS 203 `ML-KEM.Decaps`.
@@ -244,7 +269,7 @@ impl MlKemPrivateKey {
 }
 
 impl MlKemPublicKey {
-    fn from_bytes(algorithm: MlKemAlgorithm, bytes: &[u8]) -> Result<Self> {
+    pub(crate) fn from_bytes(algorithm: MlKemAlgorithm, bytes: &[u8]) -> Result<Self> {
         let key = kem::EncapsulationKey::new(algorithm.aws_lc(), bytes)
             .map_err(|_| data_error("ML-KEM public key has the wrong length"))?;
         Ok(Self { key })
