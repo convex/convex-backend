@@ -6,6 +6,7 @@ use std::{
     sync::Arc,
 };
 
+use anyhow::Context;
 use convex_sync_types::{
     AuthenticationToken,
     UdfPath,
@@ -31,6 +32,7 @@ use crate::SubscriberId;
 use crate::{
     base_client::{
         BaseConvexClient,
+        OptimisticLocalStore,
         QueryResults,
     },
     client::{
@@ -204,7 +206,7 @@ impl ConvexClient {
         let udf_path = name.parse()?;
         let request = SubscribeRequest { udf_path, args };
 
-        self.request_sender.send(ClientRequest::Subscribe(
+        self.send_request(ClientRequest::Subscribe(
             request,
             tx,
             self.request_sender.clone(),
@@ -270,12 +272,85 @@ impl ConvexClient {
         let (tx, rx) = oneshot::channel();
 
         let udf_path: UdfPath = name.parse()?;
-        let request = MutationRequest { udf_path, args };
+        let request = MutationRequest {
+            udf_path,
+            args,
+            optimistic_update: None,
+        };
 
-        self.request_sender
-            .send(ClientRequest::Mutation(request, tx))?;
+        self.send_request(ClientRequest::Mutation(request, tx))?;
 
-        let res = rx.await?;
+        let res = rx.await??;
+        Ok(res.await?)
+    }
+
+    /// Perform a mutation `name` with `args`, applying `optimistic_update` to
+    /// local query results while the mutation is in flight, and return a
+    /// future containing the return value of the mutation once it completes.
+    ///
+    /// The update is rolled back once the mutation's result is reflected in
+    /// query results from the server, or when the mutation fails. It may be
+    /// called multiple times: if new query results arrive while the mutation
+    /// is in flight, the update is replayed on top of them.
+    ///
+    /// If the update returns an error on its first run, its writes are undone,
+    /// the mutation isn't sent, and its error is returned. If it fails when
+    /// replayed, it's dropped. The client doesn't catch panics. A panicking
+    /// update is a bug: it ends the client's worker task, so this client and
+    /// its clones stop working. The update runs on the client's
+    /// background task, so it must be fast, must not block, and must not call
+    /// back into the client. See [`OptimisticUpdate`](crate::OptimisticUpdate).
+    ///
+    /// An update can set a query to loading with
+    /// [`set_query(…, None)`](OptimisticLocalStore::set_query). A
+    /// [`QuerySubscription`] polled as a stream of results yields nothing
+    /// for that. To be told, consume the subscription through
+    /// [`QuerySubscription::states`], which yields
+    /// [`QueryState::Loading`](crate::QueryState::Loading).
+    ///
+    /// ```no_run
+    /// # use convex::{ConvexClient, Value};
+    /// # #[tokio::main]
+    /// # async fn main() -> anyhow::Result<()> {
+    /// let mut client = ConvexClient::new("https://cool-music-123.convex.cloud").await?;
+    /// let result = client
+    ///     .mutation_with_optimistic_update(
+    ///         "counter:increment",
+    ///         maplit::btreemap! {},
+    ///         |store| {
+    ///             let path = "counter:get".parse()?;
+    ///             let args = maplit::btreemap! {};
+    ///             if let Some(&Value::Float64(count)) = store.get_query(&path, &args) {
+    ///                 store.set_query(&path, &args, Some((count + 1.0).into()));
+    ///             }
+    ///             Ok(())
+    ///         },
+    ///     )
+    ///     .await?;
+    /// println!("{result:?}");
+    /// # Ok(())
+    /// # }
+    pub async fn mutation_with_optimistic_update<F>(
+        &mut self,
+        name: &str,
+        args: BTreeMap<String, Value>,
+        optimistic_update: F,
+    ) -> anyhow::Result<FunctionResult>
+    where
+        F: Fn(&mut OptimisticLocalStore) -> anyhow::Result<()> + Send + Sync + 'static,
+    {
+        let (tx, rx) = oneshot::channel();
+
+        let udf_path: UdfPath = name.parse()?;
+        let request = MutationRequest {
+            udf_path,
+            args,
+            optimistic_update: Some(Box::new(optimistic_update)),
+        };
+
+        self.send_request(ClientRequest::Mutation(request, tx))?;
+
+        let res = rx.await??;
         Ok(res.await?)
     }
 
@@ -305,8 +380,7 @@ impl ConvexClient {
         let udf_path: UdfPath = name.parse()?;
         let request = ActionRequest { udf_path, args };
 
-        self.request_sender
-            .send(ClientRequest::Action(request, tx))?;
+        self.send_request(ClientRequest::Action(request, tx))?;
 
         let res = rx.await?;
         Ok(res.await?)
@@ -344,6 +418,15 @@ impl ConvexClient {
     /// # }
     pub fn watch_all(&self) -> QuerySetSubscription {
         QuerySetSubscription::new(BroadcastStream::new(self.watch_receiver.resubscribe()))
+    }
+
+    /// Like `request_sender.send`, but the error doesn't hold the request,
+    /// which isn't `Sync` and so can't be in an [`anyhow::Error`].
+    fn send_request(&self, request: ClientRequest) -> anyhow::Result<()> {
+        self.request_sender
+            .send(request)
+            .ok()
+            .context("Convex client worker stopped")
     }
 
     /// Set auth for use when calling Convex functions.

@@ -20,6 +20,8 @@ use crate::{
     base_client::{
         AuthTokenFetcher,
         BaseConvexClient,
+        OptimisticUpdate,
+        StartedMutation,
         SubscriberId,
     },
     client::{
@@ -40,9 +42,11 @@ const INITIAL_BACKOFF: Duration = Duration::from_millis(100);
 const MAX_BACKOFF: Duration = Duration::from_secs(15);
 
 pub enum ClientRequest {
+    /// Replies with the optimistic update's error if it fails, in which case
+    /// the mutation isn't sent.
     Mutation(
         MutationRequest,
-        oneshot::Sender<oneshot::Receiver<FunctionResult>>,
+        oneshot::Sender<anyhow::Result<oneshot::Receiver<FunctionResult>>>,
     ),
     Action(
         ActionRequest,
@@ -60,6 +64,7 @@ pub enum ClientRequest {
 pub struct MutationRequest {
     pub udf_path: UdfPath,
     pub args: BTreeMap<String, Value>,
+    pub optimistic_update: Option<OptimisticUpdate>,
 }
 
 pub struct ActionRequest {
@@ -124,7 +129,10 @@ pub async fn worker<T: SyncProtocol>(
                 break;
             }
         }
-        base_client.resend_ongoing_queries_mutations().await;
+        // Notify watchers of rolled back optimistic updates.
+        if let Some(results) = base_client.resend_ongoing_queries_mutations().await {
+            let _ = watch_sender.send(results);
+        }
         // We'll flush messages from base_client inside the next call to
         // `_worker_once`.
     }
@@ -173,7 +181,8 @@ async fn _worker_once<T: SyncProtocol>(
                         subscriber_id,
                         request_sender,
                         watch,
-                        initial: base_client.latest_results().get(&subscriber_id).cloned(),
+                        current: base_client.latest_results().get(&subscriber_id).cloned(),
+                        yield_initial: true,
                     };
                     let _ = tx.send(subscription);
                 },
@@ -181,9 +190,24 @@ async fn _worker_once<T: SyncProtocol>(
                     let MutationRequest {
                         udf_path,
                         args,
+                        optimistic_update,
                     } = mutation;
-                    let result_receiver = base_client
-                        .mutation(udf_path, args);
+                    let StartedMutation {
+                        result_receiver,
+                        optimistic_results,
+                    } = match base_client
+                        .start_mutation(udf_path, args, optimistic_update)
+                    {
+                        Ok(started) => started,
+                        Err(e) => {
+                            let _ = tx.send(Err(e));
+                            return Ok(());
+                        },
+                    };
+                    if let Some(optimistic_results) = optimistic_results {
+                        // Notify watchers of the optimistic query results
+                        let _ = watch_sender.send(optimistic_results);
+                    }
                         communicate(
                             base_client,
                             protocol_response_receiver,
@@ -191,7 +215,7 @@ async fn _worker_once<T: SyncProtocol>(
                             protocol_manager,
                         )
                         .await?;
-                    let _ = tx.send(result_receiver);
+                    let _ = tx.send(Ok(result_receiver));
                 },
                 ClientRequest::Action(action, tx) => {
                     let ActionRequest {
@@ -211,7 +235,9 @@ async fn _worker_once<T: SyncProtocol>(
                 },
                 ClientRequest::Unsubscribe(unsubscribe) => {
                     let UnsubscribeRequest {subscriber_id} = unsubscribe;
-                    base_client.unsubscribe(subscriber_id);
+                    if let Some(results) = base_client.unsubscribe(subscriber_id) {
+                        let _ = watch_sender.send(results);
+                    }
                     communicate(
                         base_client,
                         protocol_response_receiver,

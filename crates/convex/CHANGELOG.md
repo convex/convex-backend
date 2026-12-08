@@ -1,3 +1,24 @@
+# Unreleased
+
+- Optimistic updates: `ConvexClient::mutation_with_optimistic_update` applies
+  local changes to query results while a mutation is in flight and rolls them
+  back once the server's results reflect the mutation, or when it fails. The
+  update reads and writes query results through `OptimisticLocalStore`
+  (`get_query`, `get_all_queries` returning `OptimisticQuery`, and `set_query`).
+  Updates are `OptimisticUpdate` closures and must be `Send + Sync`, so
+  `BaseConvexClient` and `ConvexClient` stay `Send + Sync`.
+- `QuerySubscription::states()` turns a subscription into a `QueryStateStream`,
+  a stream of `QueryState` (`Loading` or `Result(FunctionResult)`) that also
+  yields when a query loses its result, as when an optimistic update sets it to
+  loading. `QuerySubscription` as a stream of `FunctionResult` behaves as
+  before, but is deprecated and will be removed in a future release. Use
+  `states()` instead.
+- `BaseConvexClient::mutation_with_optimistic_update` returns a
+  `StartedMutation` with the mutation's result receiver and the optimistic query
+  results to publish.
+- `BaseConvexClient::unsubscribe` and `resend_ongoing_queries_mutations` return
+  `Option<QueryResults>`: the results to publish if the call changed them.
+
 # 0.11.1
 
 - Fix for testing infra issue in 0.11.0

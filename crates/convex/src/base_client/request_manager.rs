@@ -179,7 +179,8 @@ impl RequestManager {
         }
     }
 
-    /// Returns the messages to resend after a reconnect, in request order.
+    /// Returns the messages to resend after a reconnect, in request order,
+    /// and any requests that should be treated as failed.
     ///
     /// Mutations are resent even if they completed, so the server transitions
     /// the client past their timestamps; the server runs each mutation only
@@ -187,7 +188,10 @@ impl RequestManager {
     /// than risk running twice, as in the JS client's `request_manager.ts`.
     /// Incomplete requests made before `auth_changed_at` fail too, so they
     /// aren't resent as a different user than the one who made them.
-    pub fn restart(&mut self, auth_changed_at: RequestId) -> VecDeque<ClientMessage> {
+    pub fn restart(
+        &mut self,
+        auth_changed_at: RequestId,
+    ) -> (VecDeque<ClientMessage>, BTreeSet<RequestId>) {
         let failed: Vec<(RequestId, &str)> = self
             .ongoing_requests
             .iter()
@@ -201,19 +205,21 @@ impl RequestManager {
                 }
             })
             .collect();
-        for (id, error_message) in failed {
+        for (id, error_message) in &failed {
             let (_, sender) = self
                 .ongoing_requests
-                .remove(&id)
+                .remove(id)
                 .expect("INTERNAL BUG: request_id must be present");
             let _ = sender.send(FunctionResult::ErrorMessage(error_message.to_string()));
         }
-        self.ongoing_requests
+        let messages = self
+            .ongoing_requests
             .values_mut()
             .map(|(request, _)| {
                 request.sent = false;
                 request.message.clone()
             })
-            .collect()
+            .collect();
+        (messages, failed.into_iter().map(|(id, _)| id).collect())
     }
 }

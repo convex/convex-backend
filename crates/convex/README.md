@@ -27,9 +27,9 @@ convex = "*"
 
 ```rust
 let mut client = ConvexClient::new(DEPLOYMENT_URL).await?;
-let mut subscription = client.subscribe("getCounter", vec![]).await?;
-while let Some(new_val) = subscription.next().await {
-    println!("Counter updated to {new_val:?}");
+let mut states = client.subscribe("getCounter", vec![]).await?.states();
+while let Some(state) = states.next().await {
+    println!("Counter is now {state:?}");
 }
 ```
 

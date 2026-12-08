@@ -23,9 +23,9 @@
 //!         "body".into() => "Let it be.".into(),
 //!         "author".into() => "The Beatles".into(),
 //!     }).await?;
-//!     let mut sub = client.subscribe("listMessages", maplit::btreemap!{}).await?;
-//!     while let Some(result) = sub.next().await {
-//!         println!("{result:?}");
+//!     let mut states = client.subscribe("listMessages", maplit::btreemap!{}).await?.states();
+//!     while let Some(state) = states.next().await {
+//!         println!("{state:?}");
 //!     }
 //!     Ok(())
 //! }
@@ -51,6 +51,8 @@ mod client;
 pub use client::{
     subscription::{
         QuerySetSubscription,
+        QueryState,
+        QueryStateStream,
         QuerySubscription,
     },
     ConvexClient,
@@ -63,7 +65,11 @@ pub mod base_client;
 pub use base_client::{
     AuthTokenFetcher,
     FunctionResult,
+    OptimisticLocalStore,
+    OptimisticQuery,
+    OptimisticUpdate,
     QueryResults,
+    StartedMutation,
     SubscriberId,
 };
 pub use convex_sync_types::AuthenticationToken;

@@ -54,6 +54,17 @@ pub use query_result::{
     FunctionResult,
     QueryResults,
 };
+mod optimistic_updates;
+pub use optimistic_updates::{
+    OptimisticLocalStore,
+    OptimisticQuery,
+    OptimisticUpdate,
+};
+use optimistic_updates::{
+    OptimisticQueryResults,
+    Query,
+    QueryResultsMap,
+};
 
 use self::request_manager::RequestType;
 
@@ -81,13 +92,6 @@ struct LocalQuery {
     subscription_index: usize,
 }
 
-#[derive(Clone, Debug)]
-struct Query {
-    result: FunctionResult,
-    _udf_path: CanonicalizedUdfPath,
-    _args: BTreeMap<String, Value>,
-}
-
 /// An identifier for a single subscriber to a query.
 #[derive(Copy, Clone, Debug, Default, Eq, PartialEq, PartialOrd, Ord, Hash)]
 pub struct SubscriberId(QueryId, usize);
@@ -95,12 +99,17 @@ pub struct SubscriberId(QueryId, usize);
 impl SubscriberId {
 }
 
-fn serialize_path_and_args(udf_path: UdfPath, args: BTreeMap<String, Value>) -> QueryToken {
-    let json_path: String = udf_path.canonicalize().into();
-    let json_args: serde_json::Value = Value::Array(vec![Value::Object(args)]).into();
+fn serialize_path_and_args(
+    udf_path: &CanonicalizedUdfPath,
+    args: &BTreeMap<String, Value>,
+) -> QueryToken {
+    let json_args: serde_json::Map<String, serde_json::Value> = args
+        .iter()
+        .map(|(key, value)| (key.clone(), value.into()))
+        .collect();
     let json = json!({
-        "udfPath": json_path,
-        "args": json_args,
+        "udfPath": udf_path.to_string(),
+        "args": [json_args],
     });
     QueryToken(json.to_string())
 }
@@ -125,7 +134,7 @@ impl LocalSyncState {
         args: BTreeMap<String, Value>,
     ) -> (Option<ClientMessage>, SubscriberId) {
         let canonicalized_udf_path = udf_path.clone().canonicalize();
-        let query_token = serialize_path_and_args(udf_path.clone(), args.clone());
+        let query_token = serialize_path_and_args(&canonicalized_udf_path, &args);
 
         if let Some(existing_entry) = self.query_set.get_mut(&query_token) {
             // This is a new subscription to an existing query.
@@ -173,7 +182,12 @@ impl LocalSyncState {
         (Some(message), subscription)
     }
 
-    fn remove_subscriber(&mut self, subscriber_id: SubscriberId) -> Option<ClientMessage> {
+    /// Remove a subscriber. If it was its query's last one, remove the query
+    /// and return its token and the message that tells the server.
+    fn remove_subscriber(
+        &mut self,
+        subscriber_id: SubscriberId,
+    ) -> Option<(QueryToken, ClientMessage)> {
         let query_id = self
             .latest_results
             .subscribers
@@ -202,33 +216,16 @@ impl LocalSyncState {
         let new_version = self.query_set_version.incr();
 
         let remove = QuerySetModification::Remove { query_id };
-        Some(ClientMessage::ModifyQuerySet {
+        let message = ClientMessage::ModifyQuerySet {
             base_version,
             new_version,
             modifications: vec![remove],
-        })
+        };
+        Some((query_token, message))
     }
 
     fn query_token(&self, query_id: QueryId) -> Option<QueryToken> {
         self.query_id_to_token.get(&query_id).cloned()
-    }
-
-    fn query_args(&self, query_id: QueryId) -> Option<BTreeMap<String, Value>> {
-        Some(
-            self.query_set
-                .get(&self.query_token(query_id)?)?
-                .args
-                .clone(),
-        )
-    }
-
-    fn query_path(&self, query_id: QueryId) -> Option<CanonicalizedUdfPath> {
-        Some(
-            self.query_set
-                .get(&self.query_token(query_id)?)?
-                .canonicalized_udf_path
-                .clone(),
-        )
     }
 
     fn authenticate(&mut self, token: AuthenticationToken) -> ClientMessage {
@@ -309,6 +306,15 @@ impl RemoteQuerySet {
         }
     }
 
+    /// Start over at the initial version for a new connection, keeping the
+    /// last results of queries matching `keep`. The server resends every
+    /// query in its first transition on the new connection, so until then
+    /// these stand in rather than the queries appearing to have no result.
+    fn restart(&mut self, keep: impl Fn(QueryId) -> bool) {
+        self.version = StateVersion::initial();
+        self.remote_query_set.retain(|query_id, _| keep(*query_id));
+    }
+
     fn transition(&mut self, transition: ServerMessage) -> Result<(), ReconnectProtocolReason> {
         let ServerMessage::Transition {
             start_version,
@@ -372,37 +378,14 @@ impl RemoteQuerySet {
     }
 }
 
-#[derive(Default, Debug)]
-struct OptimisticQueryResults {
-    query_results: BTreeMap<QueryId, Query>,
-}
-
-impl OptimisticQueryResults {
-    fn ingest_query_results_from_server(
-        &mut self,
-        server_query_results: BTreeMap<QueryId, Query>,
-        _optimistic_updates_to_drop: BTreeSet<RequestId>,
-    ) -> BTreeMap<QueryId, FunctionResult> {
-        // TODO: use optimistic_updates_to_drop
-        let old_query_results = self.query_results.clone();
-        self.query_results = server_query_results;
-        let mut changed_queries = BTreeMap::new();
-        for (query_id, query) in self.query_results.iter() {
-            let old_query = old_query_results.get(query_id);
-            if match old_query {
-                Some(old_query) => old_query.result != query.result,
-                None => true,
-            } {
-                let result = query.result.clone();
-                changed_queries.insert(*query_id, result);
-            }
-        }
-        changed_queries
-    }
-
-    fn query_result(&self, query_id: QueryId) -> Option<FunctionResult> {
-        self.query_results.get(&query_id).map(|q| q.result.clone())
-    }
+/// A mutation started by
+/// [`BaseConvexClient::mutation_with_optimistic_update`].
+pub struct StartedMutation {
+    /// Receives the mutation's result once it's reflected in query results.
+    pub result_receiver: oneshot::Receiver<FunctionResult>,
+    /// The query results with the optimistic update applied, if it changed
+    /// any subscribed query.
+    pub optimistic_results: Option<QueryResults>,
 }
 
 /// The synchronous state machine for the `ConvexClient`. It's recommended to
@@ -525,21 +508,38 @@ impl BaseConvexClient {
         if let Some(modification) = modification {
             self.outgoing_message_queue.push_back(modification);
         }
+        // A new query may already have a value set by an optimistic update.
+        if let Some(query_token) = self.state.query_token(subscription.0) {
+            self.update_latest_results(BTreeSet::from([query_token]));
+        }
         subscription
     }
 
     /// Update state to be unsubscribed to a query and add unsubscription
     /// request to the outgoing message queue.
     ///
+    /// Returns the new [`QueryResults`] if this changed the result of another
+    /// subscribed query, which happens when a pending optimistic update read
+    /// the unsubscribed query.
+    ///
     /// After calling this, it is highly recommended to loop on
     /// [`pop_next_message`](Self::pop_next_message()) to flush websocket
     /// messages to the server.
-    pub fn unsubscribe(&mut self, subscriber_id: SubscriberId) {
-        let unsubscribe_message = self.state.remove_subscriber(subscriber_id);
-
-        if let Some(message) = unsubscribe_message {
-            self.outgoing_message_queue.push_back(message);
+    #[must_use = "publish the returned results to subscribers"]
+    pub fn unsubscribe(&mut self, subscriber_id: SubscriberId) -> Option<QueryResults> {
+        let (query_token, message) = self.state.remove_subscriber(subscriber_id)?;
+        self.outgoing_message_queue.push_back(message);
+        // The query's server result won't be kept up to date, so it mustn't be
+        // given to a later subscription to the same query.
+        if !self.optimistic_query_results.has_updates() {
+            self.optimistic_query_results.remove_query(&query_token);
+            return None;
         }
+        // Pending optimistic updates run again without it, so a value they set
+        // is still there, as for a query never subscribed to. An update that
+        // read this query can then set other queries differently.
+        self.on_query_result_changes(BTreeSet::new())
+            .then(|| self.state.latest_results.clone())
     }
 
     /// Return the local value of a query.
@@ -557,7 +557,58 @@ impl BaseConvexClient {
         udf_path: UdfPath,
         args: BTreeMap<String, Value>,
     ) -> oneshot::Receiver<FunctionResult> {
+        self.start_mutation(udf_path, args, None)
+            .expect("INTERNAL BUG: Mutation without an optimistic update failed")
+            .result_receiver
+    }
+
+    /// Like [`mutation`](Self::mutation()), but also applies an
+    /// [`OptimisticUpdate`] to local query results while the mutation is in
+    /// flight.
+    ///
+    /// The update is rolled back once the mutation's result is reflected in
+    /// query results from the server, or when the mutation fails.
+    ///
+    /// If the update changed any subscribed query's result, the new
+    /// [`QueryResults`] are returned in
+    /// [`StartedMutation::optimistic_results`] so they can be published to
+    /// subscribers.
+    ///
+    /// If the update fails (see [`OptimisticUpdate`]), its error is returned
+    /// and the client is left as if this was never called: the mutation isn't
+    /// sent.
+    ///
+    /// After calling this, it is highly recommended to loop on
+    /// [`pop_next_message`](Self::pop_next_message()) to flush websocket
+    /// messages to the server.
+    pub fn mutation_with_optimistic_update(
+        &mut self,
+        udf_path: UdfPath,
+        args: BTreeMap<String, Value>,
+        optimistic_update: OptimisticUpdate,
+    ) -> anyhow::Result<StartedMutation> {
+        self.start_mutation(udf_path, args, Some(optimistic_update))
+    }
+
+    /// The shared body of [`mutation`](Self::mutation()) and
+    /// [`mutation_with_optimistic_update`](Self::mutation_with_optimistic_update()).
+    /// Only fails if `optimistic_update` does.
+    pub(crate) fn start_mutation(
+        &mut self,
+        udf_path: UdfPath,
+        args: BTreeMap<String, Value>,
+        optimistic_update: Option<OptimisticUpdate>,
+    ) -> anyhow::Result<StartedMutation> {
         let request_id = self.next_request_id;
+        let mut optimistic_results = None;
+        if let Some(update) = optimistic_update {
+            let changed_query_tokens = self
+                .optimistic_query_results
+                .apply_optimistic_update(update, RequestId::new(request_id))?;
+            if self.update_latest_results(changed_query_tokens) {
+                optimistic_results = Some(self.state.latest_results.clone());
+            }
+        }
         self.next_request_id = request_id + 1;
         tracing::info!("Starting mutation {udf_path} with id {request_id}");
         let message = ClientMessage::Mutation {
@@ -574,7 +625,10 @@ impl BaseConvexClient {
             RequestType::Mutation,
         );
         self.outgoing_message_queue.push_back(message);
-        result_receiver
+        Ok(StartedMutation {
+            result_receiver,
+            optimistic_results,
+        })
     }
 
     /// Track action and add action request to the outgoing message queue.
@@ -691,10 +745,7 @@ impl BaseConvexClient {
                 let completed_requests = self
                     .request_manager
                     .remove_and_notify_completed(end_version.ts);
-                let changed_query_ids = self.on_query_result_changes(completed_requests)?;
-                for (id, result) in changed_query_ids {
-                    self.state.latest_results.results.insert(id, result);
-                }
+                self.on_query_result_changes(completed_requests);
                 return Ok(Some(self.state.latest_results.clone()));
             },
             ServerMessage::MutationResponse {
@@ -717,14 +768,23 @@ impl BaseConvexClient {
                     result.into(),
                     ts,
                 )?;
-                // A successful mutation may commit at a timestamp the client
-                // has already seen a transition for, since the server doesn't
-                // order responses before transitions. Usually the response
-                // arrives first, and this does nothing: the mutation completes
-                // when the transition at its timestamp arrives.
-                if !completed {
+                // Failed mutations complete immediately. A successful one
+                // usually completes when the transition at its timestamp
+                // arrives, but it may commit at a timestamp the client has
+                // already seen a transition for, since the server doesn't
+                // order responses before transitions. Roll back the optimistic
+                // updates of any mutations that completed now rather than on
+                // the next transition.
+                let completed_requests = if completed {
+                    BTreeSet::from([request_id])
+                } else {
                     self.request_manager
-                        .remove_and_notify_completed(self.remote_query_set.version.ts);
+                        .remove_and_notify_completed(self.remote_query_set.version.ts)
+                };
+                if !completed_requests.is_empty()
+                    && self.on_query_result_changes(completed_requests)
+                {
+                    return Ok(Some(self.state.latest_results.clone()));
                 }
             },
             ServerMessage::AuthError {
@@ -779,7 +839,12 @@ impl BaseConvexClient {
 
     /// Resend all subscribed queries and ongoing mutations. Should be used once
     /// the websocket closes and reconnects.
-    pub async fn resend_ongoing_queries_mutations(&mut self) {
+    ///
+    /// Returns the new [`QueryResults`] if rolling back the optimistic updates
+    /// of mutations that failed instead of being resent changed any subscribed
+    /// query's result.
+    #[must_use = "publish the returned results to subscribers"]
+    pub async fn resend_ongoing_queries_mutations(&mut self) -> Option<QueryResults> {
         // Clear any stale messages from the queue. During reconnection
         // retries, messages can accumulate from previous failed attempts
         // or from subscription changes made while disconnected. Since
@@ -789,50 +854,88 @@ impl BaseConvexClient {
         self.outgoing_message_queue.clear();
 
         let state_restart_messages = self.state.restart().await;
-        let mut ongoing_mutation_messages = self
+        let (mut ongoing_mutation_messages, failed_requests) = self
             .request_manager
             .restart(RequestId::new(self.auth_changed_at));
 
-        self.remote_query_set = RemoteQuerySet::new();
+        let state = &self.state;
+        self.remote_query_set
+            .restart(|query_id| state.query_token(query_id).is_some());
+        // Roll back the optimistic updates of mutations that failed rather
+        // than being resent.
+        let rolled_back_results = (!failed_requests.is_empty()
+            && self.on_query_result_changes(failed_requests))
+        .then(|| self.state.latest_results.clone());
         for state_restart_message in state_restart_messages {
             self.outgoing_message_queue.push_back(state_restart_message);
         }
         self.outgoing_message_queue
             .append(&mut ongoing_mutation_messages);
+        rolled_back_results
     }
 
-    fn on_query_result_changes(
-        &mut self,
-        completed_requests: BTreeSet<RequestId>,
-    ) -> Result<BTreeMap<QueryId, FunctionResult>, ReconnectProtocolReason> {
+    /// Recompute local query results from the server's results and the
+    /// optimistic updates that are still pending, dropping the updates of
+    /// `completed_requests`.
+    ///
+    /// Returns whether any subscribed query's result changed.
+    fn on_query_result_changes(&mut self, completed_requests: BTreeSet<RequestId>) -> bool {
         let remote_query_results = &self.remote_query_set.remote_query_set;
-        let mut query_id_to_value = BTreeMap::new();
+        let mut query_token_to_value = QueryResultsMap::new();
         for (query_id, result) in remote_query_results.iter() {
-            let Some(_udf_path) = self.state.query_path(*query_id) else {
-                // It's possible that we've already unsubscribed to this query but
-                // the server hasn't learned about that yet. If so, ignore this one.
+            // It's possible that we've already unsubscribed to this query but
+            // the server hasn't learned about that yet. If so, ignore this one.
+            let Some(query_token) = self.state.query_token(*query_id) else {
                 continue;
             };
-            let _args = self
+            let local_query = self
                 .state
-                .query_args(*query_id)
-                .expect("INTERNAL BUG: Query args exist, but not query path.");
-            query_id_to_value.insert(
-                *query_id,
+                .query_set
+                .get(&query_token)
+                .expect("INTERNAL BUG: Query token exists, but not query.");
+            query_token_to_value.insert(
+                query_token,
                 Query {
-                    result: result.clone(),
-                    _udf_path,
-                    _args,
+                    result: Some(result.clone()),
+                    udf_path: local_query.canonicalized_udf_path.clone(),
+                    args: local_query.args.clone(),
                 },
             );
         }
-        Ok(self
+        let changed_query_tokens = self
             .optimistic_query_results
-            .ingest_query_results_from_server(query_id_to_value, completed_requests))
+            .ingest_query_results_from_server(query_token_to_value, &completed_requests);
+        self.update_latest_results(changed_query_tokens)
+    }
+
+    /// Copy the local results of the given queries into `latest_results`,
+    /// skipping queries without subscribers.
+    ///
+    /// Returns whether any subscribed query's result changed.
+    fn update_latest_results(&mut self, changed_query_tokens: BTreeSet<QueryToken>) -> bool {
+        let mut changed = false;
+        for query_token in changed_query_tokens {
+            let Some(local_query) = self.state.query_set.get(&query_token) else {
+                continue;
+            };
+            let query_id = local_query.id;
+            let result = self.optimistic_query_results.query_result(&query_token);
+            if self.state.latest_results.results.get(&query_id) == result.as_ref() {
+                continue;
+            }
+            let latest_results = &mut self.state.latest_results.results;
+            match result {
+                Some(result) => latest_results.insert(query_id, result),
+                None => latest_results.remove(&query_id),
+            };
+            changed = true;
+        }
+        changed
     }
 
     fn local_query_result(&self, query_id: QueryId) -> Option<FunctionResult> {
-        self.optimistic_query_results.query_result(query_id)
+        self.optimistic_query_results
+            .query_result(&self.state.query_token(query_id)?)
     }
 }
 

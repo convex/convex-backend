@@ -18,6 +18,7 @@ use colored::Colorize;
 use convex::{
     ConvexClient,
     FunctionResult,
+    QueryState,
     Value,
 };
 use futures::{
@@ -75,17 +76,22 @@ async fn main() -> anyhow::Result<()> {
     // Thread listening for new messages (use_query demo)
     let (cancel_sender, cancel_receiver) = oneshot::channel::<()>();
     let handle = tokio::spawn(async move {
-        let mut subscription = client
+        let mut states = client
             .subscribe("messages:list", btreemap! {})
             .await
-            .unwrap();
+            .unwrap()
+            .states();
 
         let cancel_fut = cancel_receiver.fuse();
         pin_mut!(cancel_fut);
         loop {
             select_biased! {
-                new_val = subscription.next().fuse() => {
-                    let new_val = new_val.expect("Client dropped prematurely");
+                state = states.next().fuse() => {
+                    let state = state.expect("Client dropped prematurely");
+                    // Nothing to print while the query is loading.
+                    let QueryState::Result(new_val) = state else {
+                        continue;
+                    };
                     println!(
                         "{}",
                         "---------------- Message History ----------------".to_string().yellow()

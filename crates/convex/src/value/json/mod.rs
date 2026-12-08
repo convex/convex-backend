@@ -23,7 +23,15 @@ fn is_negative_zero(n: f64) -> bool {
 
 impl From<Value> for JsonValue {
     fn from(value: Value) -> JsonValue {
-        match value {
+        JsonValue::from(&value)
+    }
+}
+
+/// Encodes without consuming the value, e.g. to build a query's token from
+/// arguments an optimistic update only borrows.
+impl From<&Value> for JsonValue {
+    fn from(value: &Value) -> JsonValue {
+        match *value {
             Value::Null => JsonValue::Null,
             Value::Int64(n) => json!({ "$integer": integer::JsonInteger::encode(n) }),
             Value::Float64(n) => {
@@ -39,10 +47,13 @@ impl From<Value> for JsonValue {
                 }
             },
             Value::Boolean(b) => json!(b),
-            Value::String(s) => json!(s),
-            Value::Bytes(b) => json!({ "$bytes": bytes::JsonBytes::encode(&b) }),
-            Value::Array(a) => JsonValue::from(a),
-            Value::Object(o) => o.into_iter().collect(),
+            Value::String(ref s) => json!(s),
+            Value::Bytes(ref b) => json!({ "$bytes": bytes::JsonBytes::encode(b) }),
+            Value::Array(ref a) => a.iter().map(JsonValue::from).collect(),
+            Value::Object(ref o) => o
+                .iter()
+                .map(|(key, value)| (key.clone(), JsonValue::from(value)))
+                .collect(),
         }
     }
 }

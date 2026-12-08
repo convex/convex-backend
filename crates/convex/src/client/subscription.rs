@@ -28,12 +28,18 @@ use crate::{
 #[cfg(doc)]
 use crate::{
     ConvexClient,
+    OptimisticLocalStore,
     Value,
 };
 
 /// This structure represents a single subscription to a query with args.
 /// For convenience, [`QuerySubscription`] also implements
 /// [`Stream`]<[`FunctionResult`]>, giving a stream of results to the query.
+///
+/// **That stream is deprecated and will be removed in a future release.** It
+/// only yields results, so it can't say that the query went back to having
+/// none, as when an optimistic update sets it to loading. Use
+/// [`states`](Self::states()) instead.
 ///
 /// It is returned by [`ConvexClient::subscribe`]. The subscription lives
 /// in the active query set for as long as this token stays in scope.
@@ -44,7 +50,13 @@ pub struct QuerySubscription {
     pub(super) subscriber_id: SubscriberId,
     pub(super) request_sender: mpsc::UnboundedSender<ClientRequest>,
     pub(super) watch: BroadcastStream<QueryResults>,
-    pub(super) initial: Option<FunctionResult>,
+    /// This subscriber's result in the newest [`QueryResults`] read from
+    /// `watch`, or when [`ConvexClient::subscribe`] returned if none was read
+    /// yet. `None` means the query is loading.
+    pub(super) current: Option<FunctionResult>,
+    /// Whether the [`Stream`]<[`FunctionResult`]> has yet to yield the result
+    /// the subscription started with.
+    pub(super) yield_initial: bool,
 }
 impl QuerySubscription {
     /// Returns an identifier for this subscription based on its query and args.
@@ -52,6 +64,58 @@ impl QuerySubscription {
     /// [`QuerySetSubscription`] as returned by [`ConvexClient::watch_all()`]
     pub fn id(&self) -> &SubscriberId {
         &self.subscriber_id
+    }
+
+    /// Turns this subscription into a [`Stream`]<[`QueryState`]>, which also
+    /// says when the query has no result.
+    ///
+    /// The stream first yields the query's state now, and then yields each
+    /// time the state changes: [`QueryState::Loading`] when the query loses
+    /// its result, and [`QueryState::Result`] for each result that differs
+    /// from the one before.
+    ///
+    /// ```no_run
+    /// # use convex::{ConvexClient, QueryState};
+    /// # use futures::StreamExt;
+    /// # #[tokio::main]
+    /// # async fn main() -> anyhow::Result<()> {
+    /// let mut client = ConvexClient::new("https://cool-music-123.convex.cloud").await?;
+    /// let mut states = client
+    ///     .subscribe("listMessages", maplit::btreemap! {})
+    ///     .await?
+    ///     .states();
+    /// while let Some(state) = states.next().await {
+    ///     match state {
+    ///         QueryState::Loading => println!("loading"),
+    ///         QueryState::Result(result) => println!("{result:?}"),
+    ///     }
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn states(self) -> QueryStateStream {
+        QueryStateStream {
+            subscription: self,
+            last_yielded: None,
+        }
+    }
+
+    /// Reads the next [`QueryResults`] from `watch` into `current`. Returns
+    /// `Ready(None)` once the client has shut down.
+    fn poll_current(&mut self, cx: &mut task::Context<'_>) -> task::Poll<Option<()>> {
+        loop {
+            return match self.watch.poll_next_unpin(cx) {
+                // Ok to be lagged (skip intermediate values) - since Convex
+                // only guarantees a newer value than the previous value.
+                task::Poll::Ready(Some(Err(BroadcastStreamRecvError::Lagged(_amt)))) => continue,
+                task::Poll::Ready(Some(Ok(map))) => {
+                    self.current = map.get(&self.subscriber_id).cloned();
+                    task::Poll::Ready(Some(()))
+                },
+                task::Poll::Ready(None) => task::Poll::Ready(None),
+                task::Poll::Pending => task::Poll::Pending,
+            };
+        }
     }
 }
 impl std::fmt::Debug for QuerySubscription {
@@ -84,24 +148,88 @@ impl Stream for QuerySubscription {
         mut self: Pin<&mut Self>,
         cx: &mut task::Context<'_>,
     ) -> task::Poll<Option<Self::Item>> {
-        if let Some(initial) = self.initial.take() {
-            return task::Poll::Ready(Some(initial));
+        if std::mem::take(&mut self.yield_initial) {
+            if let Some(initial) = self.current.clone() {
+                return task::Poll::Ready(Some(initial));
+            }
         }
         loop {
-            return match self.watch.poll_next_unpin(cx) {
-                // Ok to be lagged (skip intermediate values) - since Convex
-                // only guarantees a newer value than the previous value.
-                task::Poll::Ready(Some(Err(BroadcastStreamRecvError::Lagged(_amt)))) => continue,
-                task::Poll::Ready(Some(Ok(map))) => {
-                    let Some(value) = map.get(self.id()) else {
-                        // No result yet in the query result set. Keep polling.
-                        continue;
-                    };
-                    task::Poll::Ready(Some(value.clone()))
+            match std::task::ready!(self.poll_current(cx)) {
+                Some(()) => {
+                    // While the query has no result, keep polling.
+                    if let Some(value) = self.current.clone() {
+                        return task::Poll::Ready(Some(value));
+                    }
                 },
-                task::Poll::Ready(None) => task::Poll::Ready(None),
-                task::Poll::Pending => task::Poll::Pending,
-            };
+                None => return task::Poll::Ready(None),
+            }
+        }
+    }
+}
+
+/// What a subscription to a query has to show: a result, or nothing yet.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum QueryState {
+    /// The query has no result. The server hasn't sent one yet, or an
+    /// optimistic update set the query to loading with
+    /// [`OptimisticLocalStore::set_query`].
+    Loading,
+    /// The query's latest result: a value or an error, from the server or
+    /// from an optimistic update.
+    Result(FunctionResult),
+}
+
+/// A [`Stream`]<[`QueryState`]> of one query subscription, returned by
+/// [`QuerySubscription::states`].
+///
+/// It yields the query's state when first polled and then each change of it,
+/// including from a result back to [`QueryState::Loading`]. It never yields
+/// the same state twice in a row.
+///
+/// Like [`QuerySubscription`], it keeps the query subscribed until dropped.
+#[derive(Debug)]
+pub struct QueryStateStream {
+    subscription: QuerySubscription,
+    /// The state this stream last yielded, or `None` before the first.
+    last_yielded: Option<QueryState>,
+}
+impl QueryStateStream {
+    /// Returns an identifier for this subscription based on its query and
+    /// args, like [`QuerySubscription::id`].
+    pub fn id(&self) -> &SubscriberId {
+        self.subscription.id()
+    }
+
+    /// Yields the subscription's state if it differs from the last one
+    /// yielded.
+    fn changed_state(&mut self) -> Option<QueryState> {
+        let state = match &self.subscription.current {
+            Some(result) => QueryState::Result(result.clone()),
+            None => QueryState::Loading,
+        };
+        if self.last_yielded.as_ref() == Some(&state) {
+            return None;
+        }
+        self.last_yielded = Some(state.clone());
+        Some(state)
+    }
+}
+impl Stream for QueryStateStream {
+    type Item = QueryState;
+
+    fn poll_next(
+        mut self: Pin<&mut Self>,
+        cx: &mut task::Context<'_>,
+    ) -> task::Poll<Option<Self::Item>> {
+        loop {
+            // On the first poll this yields the state `subscribe` returned
+            // with, before anything is read from the client's worker.
+            if let Some(state) = self.changed_state() {
+                return task::Poll::Ready(Some(state));
+            }
+            if std::task::ready!(self.subscription.poll_current(cx)).is_none() {
+                return task::Poll::Ready(None);
+            }
         }
     }
 }
