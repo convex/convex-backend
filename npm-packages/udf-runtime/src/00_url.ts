@@ -1,4 +1,3 @@
-import { throwNotImplementedMethodError } from "./helpers.js";
 import { performOp } from "udf-syscall-ffi";
 import inspect from "object-inspect";
 
@@ -8,6 +7,9 @@ import inspect from "object-inspect";
 type Update =
   | {
       hash: string;
+    }
+  | {
+      host: string;
     }
   | {
       hostname: string;
@@ -350,8 +352,10 @@ class URL {
     return this.#urlInfo.host;
   }
 
-  set host(_host: string) {
-    throwNotImplementedMethodError("set host", "URL");
+  set host(host: string) {
+    this.#updateUrl({
+      host: toUSVString(host),
+    });
   }
 
   get hostname() {

@@ -116,6 +116,7 @@ pub fn op_url_stringify_url_search_params<'b, P: V8OpProvider<'b>>(
 #[serde(rename_all = "camelCase")]
 enum UrlInfoUpdate {
     Hash(String),
+    Host(String),
     Hostname(String),
     Href(String),
     Password(String),
@@ -149,6 +150,9 @@ pub fn op_url_update_url_info<'b, P: V8OpProvider<'b>>(
                     .finish();
                 parsed_url.set_search(Some(&search))
             }
+        },
+        UrlInfoUpdate::Host(value) => {
+            _ = parsed_url.set_host(Some(&value));
         },
         UrlInfoUpdate::Hostname(value) => {
             _ = parsed_url.set_hostname(Some(&value));
