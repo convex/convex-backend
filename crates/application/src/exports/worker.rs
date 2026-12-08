@@ -43,6 +43,7 @@ use model::exports::{
     ExportsModel,
 };
 use storage::Storage;
+use usage_gauges_tracking_worker::UsageGaugesTrackingWorker;
 use usage_tracking::{
     CallType,
     FunctionUsageTracker,
@@ -52,6 +53,7 @@ use usage_tracking::{
 use value::ResolvedDocumentId;
 
 use crate::{
+    ensure_export_file_storage_within_limit,
     exports::metrics::log_export_failed,
     metrics::log_worker_starting,
 };
@@ -72,6 +74,7 @@ pub struct ExportWorker<RT: Runtime> {
     pub(super) backoff: Backoff,
     pub(super) usage_tracking: UsageCounter,
     pub(super) deployment_name: String,
+    usage_gauges: UsageGaugesTrackingWorker,
 }
 
 impl<RT: Runtime> ExportWorker<RT> {
@@ -84,6 +87,7 @@ impl<RT: Runtime> ExportWorker<RT> {
         export_provider: Arc<dyn ExportProvider<RT>>,
         usage_tracking: UsageCounter,
         deployment_name: String,
+        usage_gauges: UsageGaugesTrackingWorker,
     ) -> impl Future<Output = ()> + Send {
         let mut worker = Self {
             runtime,
@@ -94,6 +98,7 @@ impl<RT: Runtime> ExportWorker<RT> {
             backoff: Backoff::new(INITIAL_BACKOFF, MAX_BACKOFF),
             usage_tracking,
             deployment_name,
+            usage_gauges,
         };
         async move {
             loop {
@@ -118,9 +123,6 @@ impl<RT: Runtime> ExportWorker<RT> {
         }
     }
 
-    // Subscribe to the export table. If there is a requested export, start
-    // an export and mark as in_progress. If there's an export job that didn't
-    // finish (it's in_progress), restart that export.
     pub async fn run(&mut self) -> anyhow::Result<Option<Token>> {
         let mut tx = self.database.begin(Identity::system()).await?;
         let mut exports_model = ExportsModel::new(&mut tx);
@@ -130,22 +132,32 @@ impl<RT: Runtime> ExportWorker<RT> {
             (Some(_), Some(_)) => {
                 anyhow::bail!("Can only have one export requested or in progress at once.")
             },
-            (Some(export), None) => {
+            (Some(requested), None) => {
                 tracing::info!("Export requested.");
-                let _status = log_worker_starting("ExportWorker");
-                let ts = self.database.now_ts_for_reads();
-                let in_progress_export = (*export).clone().in_progress(*ts)?;
-                let in_progress_export_doc = SystemMetadataModel::new_global(&mut tx)
-                    .replace(
-                        export.id().to_owned(),
-                        in_progress_export.clone().try_into()?,
-                    )
+                let ts = *self.database.now_ts_for_reads();
+                let id = requested.id().to_owned();
+                let in_progress = requested.into_value().in_progress(ts)?;
+                let export = if let Err(error) = ensure_export_file_storage_within_limit(
+                    in_progress.format(),
+                    self.usage_gauges.latest_file_storage_size(),
+                ) {
+                    log_export_failed(&error);
+                    tracing::warn!(%error, "Export {id} failed before starting");
+                    in_progress.failed(ts, ts)?
+                } else {
+                    in_progress
+                };
+                let export: ParsedDocument<Export> = SystemMetadataModel::new_global(&mut tx)
+                    .replace(id, export.try_into()?)
                     .await?
                     .parse()?;
                 self.database
                     .commit(tx, "export_worker_export_requested")
                     .await?;
-                self.export(in_progress_export_doc).await?;
+                if matches!(*export, Export::InProgress { .. }) {
+                    let _status = log_worker_starting("ExportWorker");
+                    self.export(export).await?;
+                }
                 return Ok(None);
             },
             (None, Some(export)) => {

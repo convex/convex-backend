@@ -22,8 +22,8 @@ use value::codegen_convex_serialization;
 ///   the first time
 /// - InProgress -> Completed: the export worker finished and created a zip
 ///   object
-/// - InProgress -> Failed: not currently possible, but could be used in the
-///   future if the export worker encounters an unrecoverable error
+/// - Requested -> Failed: the export worker rejected the export on pickup
+/// - InProgress -> Failed: the export worker encountered an unrecoverable error
 /// - Requested,InProgress -> Canceled: an admin canceled the export, which may
 ///   or may not have started.
 ///
@@ -64,7 +64,7 @@ pub enum Export {
         size: u64,
     },
     Failed {
-        /// Timestamp for the failed (final) attempt at Export.
+        /// Timestamp when the worker rejected or started the failed attempt.
         start_ts: Timestamp,
         /// Timestamp when the Export failed
         failed_ts: Timestamp,

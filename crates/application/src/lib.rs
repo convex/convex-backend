@@ -951,6 +951,14 @@ impl<RT: Runtime> Application<RT> {
             runtime.spawn("s3_export_worker", s3_export_worker.run()),
         )));
 
+        let usage_gauges_tracking_worker = UsageGaugesTrackingWorker::start(
+            runtime.clone(),
+            database.clone(),
+            usage_event_logger.clone(),
+            Arc::new(log_manager_client.clone()),
+            deployment_name.clone(),
+        )?;
+
         let export_worker = ExportWorker::new(
             runtime.clone(),
             database.clone(),
@@ -959,6 +967,7 @@ impl<RT: Runtime> Application<RT> {
             export_provider,
             usage_counter.clone(),
             deployment_name.clone(),
+            usage_gauges_tracking_worker.clone(),
         );
         let export_worker = Arc::new(Mutex::new(Some(
             runtime.spawn("export_worker", export_worker),
@@ -993,14 +1002,6 @@ impl<RT: Runtime> Application<RT> {
         let migration_worker = Arc::new(Mutex::new(Some(
             runtime.spawn("migration_worker", Box::pin(migration_worker.go())),
         )));
-
-        let usage_gauges_tracking_worker = UsageGaugesTrackingWorker::start(
-            runtime.clone(),
-            database.clone(),
-            usage_event_logger.clone(),
-            Arc::new(log_manager_client.clone()),
-            deployment_name.clone(),
-        )?;
 
         let workers = WorkerHandles {
             usage_gauges_tracking_worker,

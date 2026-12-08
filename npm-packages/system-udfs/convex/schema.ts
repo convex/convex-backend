@@ -658,9 +658,6 @@ export default defineSchema({
     v.union(
       completedExport,
       v.object({
-        // "failed" state is unused for new exports, because there are no
-        // developer-error failure scenarios, so the export is retried until
-        // success.
         state: v.literal("failed"),
         start_ts: v.int64(),
         failed_ts: v.int64(),
