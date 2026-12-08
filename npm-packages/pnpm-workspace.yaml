@@ -309,6 +309,35 @@ overrides:
   # on v18. Its only consumers (the dashboards) use React 19 types.
   "@types/react-window>@types/react": ^19.0.0
   "@types/react-window-infinite-loader>@types/react": ^19.0.0
+  # GHSA-c6wh-w8c3-cv3g, GHSA-qxr8-q827-836c and GHSA-3g3m-2fjr-6pw4 are
+  # fixed only in glob 14. Each package below calls glob(), globSync(),
+  # glob.sync() or globStream(), which glob 14 keeps, and passes only
+  # relative ignore patterns or absolute ones without `root`, whose meaning
+  # glob 14 keeps. rimraf 6.1.4, resolve-import 2.4.1, sync-content 2.0.5 and
+  # @vercel/nft 1.11.11 moved to glob 14 upstream with the same call sites,
+  # and @sentry/bundler-plugins did in 11.x. Each override covers only the
+  # parent versions checked (up to where the parent moved to glob 14 itself)
+  # and the glob major that those versions request.
+  # glob 7 (rimraf 2/3, shelljs, test-exclude, copyfiles) stays: glob 14 has no
+  # callback API.
+  "@expo/cli@^56.0.0>glob@^13.0.0": ^14.0.7
+  "@expo/config@^56.0.0>glob@^13.0.0": ^14.0.7
+  "@expo/config-plugins@^56.0.0>glob@^13.0.0": ^14.0.7
+  "@expo/fingerprint@^0.19.0>glob@^13.0.0": ^14.0.7
+  "@expo/metro-config@^56.0.0>glob@^13.0.0": ^14.0.7
+  "@jest/reporters@^30.0.0>glob@^10.0.0": ^14.0.7
+  "@joshwooding/vite-plugin-react-docgen-typescript@^0.7.0>glob@^13.0.0": ^14.0.7
+  "@sentry/bundler-plugins@^10.0.0>glob@^13.0.0": ^14.0.7
+  "@vercel/nft@^0.30.0>glob@^10.0.0": ^14.0.7
+  "@vercel/nft@^1.0.0 <1.11.11>glob@^13.0.0": ^14.0.7
+  "archiver-utils@^5.0.0>glob@^10.0.0": ^14.0.7
+  "jest-config@^30.0.0>glob@^10.0.0": ^14.0.7
+  "jest-runtime@^30.0.0>glob@^10.0.0": ^14.0.7
+  "resolve-import@^2.0.0 <2.4.1>glob@^11.0.0": ^14.0.7
+  "rimraf@^5.0.0>glob@^10.0.0": ^14.0.7
+  "rimraf@^6.0.0 <6.1.4>glob@^13.0.0": ^14.0.7
+  "sucrase@^3.0.0 <3.35.1>glob@^10.0.0": ^14.0.7
+  "sync-content@^2.0.0 <2.0.5>glob@^11.0.0": ^14.0.7
   # domain-browser switched away from MIT after 4.22.0 (was a Rush
   # preferredVersions pin in common-versions.json).
   domain-browser: 4.22.0
