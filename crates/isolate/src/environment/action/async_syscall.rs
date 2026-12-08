@@ -89,6 +89,7 @@ impl<RT: Runtime> TaskExecutor<RT> {
                 "1.0/getDeploymentMetadata" => self.async_syscall_getDeploymentMetadata()?.into(),
                 "1.0/getRequestMetadata" => self.async_syscall_getRequestMetadata()?.into(),
                 "1.0/getUserIdentity" => self.async_syscall_getUserIdentity(args).await?.into(),
+                "1.0/signJwt" => self.async_syscall_signJwt(args)?.into(),
                 "1.0/getDeploymentJwks" => self.async_syscall_getDeploymentJwks()?.into(),
                 "1.0/storageDelete" => self.async_syscall_storageDelete(args).await?.into(),
                 "1.0/storageGetMetadata" => {
@@ -460,6 +461,19 @@ impl<RT: Runtime> TaskExecutor<RT> {
     #[convex_macro::instrument_future]
     async fn async_syscall_getUserIdentity(&self, _args: JsonValue) -> anyhow::Result<JsonValue> {
         self.user_identity()
+    }
+
+    /// Signs a JWT at wall-clock time.
+    fn async_syscall_signJwt(&self, args: JsonValue) -> anyhow::Result<JsonValue> {
+        let origin = self.convex_origin()?;
+        let token = udf::deployment_jwt::mint(
+            self.key_broker.deployment_jwt_keys()?,
+            origin.as_str(),
+            self.component_path.clone(),
+            args,
+            self.rt.system_time(),
+        )?;
+        Ok(JsonValue::String(token))
     }
 
     fn async_syscall_getDeploymentJwks(&self) -> anyhow::Result<JsonValue> {

@@ -1187,10 +1187,13 @@ async fn sign_deployment_jwt<RT: Runtime>(
 ) -> anyhow::Result<Box<RawValue>> {
     match provider.udf_type {
         UdfType::Mutation | UdfType::Init => {},
+        // Only `Query` reaches this arm: actions and HTTP actions run in
+        // `ActionEnvironment`, which handles `1.0/signJwt` itself.
         UdfType::Query | UdfType::Action | UdfType::HttpAction => {
             anyhow::bail!(ErrorMetadata::bad_request(
                 "JwtSignInQuery",
-                "ctx.auth.signJwt() can't be called from a query. Call it from a mutation.",
+                "ctx.auth.signJwt() can't be called from a query. Call it from a mutation or \
+                 action.",
             ));
         },
     }
