@@ -11,7 +11,7 @@ import { Bar, Rectangle, ReferenceArea } from "recharts";
 import { useProjectById } from "api/projects";
 import { UsageNoDataError } from "./TeamUsageError";
 import { QuantityType, formatQuantity } from "./lib/formatQuantity";
-import { DailyChart } from "./DailyChart";
+import { DailyChart, useChartDays } from "./DailyChart";
 
 // When there is only a data point, we have to set the bar width manually to make it appear (https://github.com/recharts/recharts/issues/3640).
 // This value has been measured manually on a desktop screen size, but it should also look good in other contexts where there is only one bar.
@@ -206,6 +206,7 @@ export function UsageByProjectChart({
   selectedDate: number | null;
   setSelectedDate: (date: number | null) => void;
 }) {
+  const { days, firstDataDay, lastDataDay } = useChartDays(rows);
   const { chartData, projectIds, totalByProject } = useMemo(() => {
     // Helper to get the total value from a row (handles both data types)
     const getRowTotal = (
@@ -248,15 +249,13 @@ export function UsageByProjectChart({
       })
       .map((p) => p.projectId);
 
-    const filledData = [];
-    const dateSet = new Set(rows.map(({ ds }) => toNumericUTC(ds)));
+    const filledData: any[] = [];
 
-    // Find the range of dates
-    const minDate = Math.min(...Array.from(dateSet));
-    const maxDate = Math.max(...Array.from(dateSet));
-
-    // Fill in the missing dates
-    for (let date = minDate; date <= maxDate; date += MS_IN_DAY) {
+    for (const date of days) {
+      if (date < firstDataDay || date > lastDataDay) {
+        filledData.push({ dateNumeric: date });
+        continue;
+      }
       const dayRows = rows.filter(({ ds }) => toNumericUTC(ds) === date);
       const dataPoint: any = {
         dateNumeric: date,
@@ -278,8 +277,10 @@ export function UsageByProjectChart({
 
     // For gauge metrics, compute totals from the most recent day
     let displayTotals = totals;
-    if (isGauge && filledData.length > 0) {
-      const lastDay = filledData[filledData.length - 1];
+    const lastDay = filledData.find(
+      ({ dateNumeric }) => dateNumeric === lastDataDay,
+    );
+    if (isGauge && lastDay) {
       displayTotals = Object.fromEntries(
         stackProjectIds.map((projectId) => [
           projectId,
@@ -293,7 +294,7 @@ export function UsageByProjectChart({
       projectIds: stackProjectIds,
       totalByProject: displayTotals,
     };
-  }, [rows, isGauge]);
+  }, [rows, isGauge, days, firstDataDay, lastDataDay]);
 
   const colorMap = useMemo(() => {
     const map = new Map<string, string>();

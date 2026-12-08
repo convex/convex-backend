@@ -1,9 +1,25 @@
-import { useMemo, useRef, useState, useEffect } from "react";
+import {
+  createContext,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  useEffect,
+} from "react";
 import { createPortal } from "react-dom";
-import { BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import type { TooltipContentProps } from "recharts";
 import { useMeasure } from "react-use";
 import { ChartTooltip } from "@common/elements/ChartTooltip";
+import { toNumericUTC } from "@common/lib/format";
+import type { DateRange } from "api/usage";
 import {
   QuantityType,
   formatQuantity,
@@ -14,6 +30,36 @@ import {
 const MIN_DAY_SPAN = 6;
 
 const MS_IN_DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * The period being viewed. Usage charts inside it span every day of the
+ * period, even the days that have no data yet.
+ */
+export const UsageChartPeriodContext = createContext<DateRange | null>(null);
+
+/**
+ * The days a usage chart shows: the viewed period, widened to include any day
+ * with data. Days outside `firstDataDay`..`lastDataDay` are placeholders.
+ */
+export function useChartDays(rows: { ds: string }[]) {
+  const period = useContext(UsageChartPeriodContext);
+  return useMemo(() => {
+    const dataDays = rows.map(({ ds }) => toNumericUTC(ds));
+    const firstDataDay = Math.min(...dataDays);
+    const lastDataDay = Math.max(...dataDays);
+    const firstDay = period
+      ? Math.min(toNumericUTC(period.from), firstDataDay)
+      : firstDataDay;
+    const lastDay = period
+      ? Math.max(toNumericUTC(period.to), lastDataDay)
+      : lastDataDay;
+    const days = [];
+    for (let day = firstDay; day <= lastDay; day += MS_IN_DAY) {
+      days.push(day);
+    }
+    return { days, firstDataDay, lastDataDay };
+  }, [rows, period]);
+}
 
 function PortalTooltip({
   active,
@@ -144,6 +190,12 @@ export function DailyChart({
       <div ref={chartRef} style={{ width: "100%", height: "100%" }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} className="text-xs text-content-primary">
+            <CartesianGrid
+              className="stroke-content-tertiary/30"
+              vertical={false}
+              strokeWidth={1}
+              syncWithTicks
+            />
             <XAxis
               scale="time"
               type="number"

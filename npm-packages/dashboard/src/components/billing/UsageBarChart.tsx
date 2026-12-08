@@ -7,7 +7,7 @@ import sumBy from "lodash/sumBy";
 import { toNumericUTC } from "@common/lib/format";
 import { QuantityType } from "./lib/formatQuantity";
 import { UsageNoDataError } from "./TeamUsageError";
-import { DailyChart } from "./DailyChart";
+import { DailyChart, useChartDays } from "./DailyChart";
 import { InlineDetailList, InlineDetailItem } from "./InlineDetailList";
 
 // When there is only a data point, we have to set the bar width manually to make it appear (https://github.com/recharts/recharts/issues/3640).
@@ -49,16 +49,15 @@ export function UsageStackedBarChart({
   setSelectedDate: (date: number | null) => void;
   note?: ReactNode;
 }) {
+  const { days, firstDataDay, lastDataDay } = useChartDays(rows);
   const chartData = useMemo(() => {
-    const filledData = [];
-    const dateSet = new Set(rows.map(({ ds }) => toNumericUTC(ds)));
+    const filledData: any[] = [];
 
-    // Find the range of dates
-    const minDate = Math.min(...Array.from(dateSet));
-    const maxDate = Math.max(...Array.from(dateSet));
-
-    // Fill in the missing dates
-    for (let date = minDate; date <= maxDate; date += MS_IN_DAY) {
+    for (const date of days) {
+      if (date < firstDataDay || date > lastDataDay) {
+        filledData.push({ dateNumeric: date });
+        continue;
+      }
       const row = rows.find(({ ds }) => toNumericUTC(ds) === date);
       filledData.push({
         dateNumeric: date,
@@ -85,12 +84,14 @@ export function UsageStackedBarChart({
     }
 
     return filledData;
-  }, [rows, categoryRenames, categories]);
+  }, [rows, categoryRenames, categories, days, firstDataDay, lastDataDay]);
 
   const totalByTag = useMemo(() => {
     if (isGauge) {
       // For gauge metrics (like storage), show the most recent day's value
-      const lastDay = chartData[chartData.length - 1];
+      const lastDay = chartData.find(
+        ({ dateNumeric }) => dateNumeric === lastDataDay,
+      );
       if (lastDay) {
         return Object.fromEntries(
           Object.keys(categories).map((tag) => [
@@ -108,7 +109,7 @@ export function UsageStackedBarChart({
         ),
       ).map(([tag, entries]) => [tag, sumBy(entries, (entry) => entry.value)]),
     );
-  }, [rows, categoryRenames, isGauge, chartData, categories]);
+  }, [rows, categoryRenames, isGauge, chartData, categories, lastDataDay]);
 
   // Items for the inline list: show per-category breakdown if multiple categories, single total otherwise
   const detailItems = useMemo((): InlineDetailItem[] => {
@@ -244,17 +245,16 @@ export function UsageBarChart({
   entity: string;
   quantityType?: QuantityType;
 }) {
+  const { days, firstDataDay, lastDataDay } = useChartDays(rows);
   // Sort rows and convert date to numeric values
   const chartData = useMemo(() => {
-    const filledData = [];
-    const dateSet = new Set(rows.map(({ ds }) => toNumericUTC(ds)));
+    const filledData: any[] = [];
 
-    // Find the range of dates
-    const minDate = Math.min(...Array.from(dateSet));
-    const maxDate = Math.max(...Array.from(dateSet));
-
-    // Fill in the missing dates
-    for (let date = minDate; date <= maxDate; date += MS_IN_DAY) {
+    for (const date of days) {
+      if (date < firstDataDay || date > lastDataDay) {
+        filledData.push({ dateNumeric: date });
+        continue;
+      }
       const row = rows.find(({ ds }) => toNumericUTC(ds) === date);
       filledData.push({
         dateNumeric: date,
@@ -263,7 +263,7 @@ export function UsageBarChart({
     }
 
     return filledData;
-  }, [rows]);
+  }, [rows, days, firstDataDay, lastDataDay]);
 
   if (!rows.some(({ value }) => value > 0)) {
     return <UsageNoDataError />;

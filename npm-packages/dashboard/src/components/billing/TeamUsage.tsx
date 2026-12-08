@@ -58,6 +58,7 @@ import {
   TeamUsageByFunctionChart,
 } from "./TeamUsageByFunctionChart";
 import { UsageBarChart, UsageStackedBarChart } from "./UsageBarChart";
+import { UsageChartPeriodContext } from "./DailyChart";
 import { UsageByProjectChart } from "./UsageByProjectChart";
 import { UsageByTableChart } from "./UsageByTableChart";
 import {
@@ -207,9 +208,15 @@ function TeamUsageContents({ team }: { team: TeamResponse }) {
         } as const)
       : selectedBillingPeriod;
 
-  const billingPeriodRange = shownBillingPeriod
-    ? { from: shownBillingPeriod.from, to: shownBillingPeriod.to }
-    : null;
+  const shownFrom = shownBillingPeriod?.from;
+  const shownTo = shownBillingPeriod?.to;
+  const billingPeriodRange = useMemo(
+    () =>
+      shownFrom !== undefined && shownTo !== undefined
+        ? { from: shownFrom, to: shownTo }
+        : null,
+    [shownFrom, shownTo],
+  );
   const isCurrentBillingPeriod = isCurrentBillingPeriodRange(
     billingPeriodRange,
     currentBillingPeriod,
@@ -318,7 +325,7 @@ function TeamUsageContents({ team }: { team: TeamResponse }) {
       </div>
 
       {currentBillingPeriod !== undefined && shownBillingPeriod !== null && (
-        <>
+        <UsageChartPeriodContext.Provider value={billingPeriodRange}>
           <TeamUsageToolbar
             {...{
               shownBillingPeriod,
@@ -497,7 +504,7 @@ function TeamUsageContents({ team }: { team: TeamResponse }) {
               </div>
             </div>
           </div>
-        </>
+        </UsageChartPeriodContext.Provider>
       )}
     </div>
   );
@@ -686,34 +693,6 @@ function DeploymentCountUsage({
       onwards.
     </p>
   );
-  // Anchor the x-axis at the start of the viewed period with an empty day so
-  // the status chart spans the same range as the other deployment views; the
-  // chart gap-fills the pre-cutoff days as empty bars, avoiding the axis (and
-  // bar widths) shifting when toggling to the status breakdown.
-  const deploymentCountByStatusChartRows = useMemo(() => {
-    if (
-      deploymentCountByStatus === undefined ||
-      deploymentCountByStatus.length === 0 ||
-      !statusRangeBeforeCutoff
-    ) {
-      return deploymentCountByStatus;
-    }
-    return [
-      {
-        ds: shownBillingPeriod.from,
-        metrics: [
-          { tag: "active", value: 0 },
-          { tag: "paused", value: 0 },
-        ],
-      },
-      ...deploymentCountByStatus,
-    ];
-  }, [
-    deploymentCountByStatus,
-    statusRangeBeforeCutoff,
-    shownBillingPeriod.from,
-  ]);
-
   const { data: deploymentCountByType, error: deploymentCountByTypeError } =
     useUsageTeamDeploymentCountByType(
       team.id,
@@ -851,7 +830,7 @@ function DeploymentCountUsage({
                 </>
               ) : (
                 <UsageStackedBarChart
-                  rows={deploymentCountByStatusChartRows!}
+                  rows={deploymentCountByStatus}
                   categories={DEPLOYMENT_STATUS_CATEGORIES}
                   selectedDate={selectedDate}
                   setSelectedDate={setSelectedDate}

@@ -3,6 +3,7 @@ import { DailyPerTagMetrics } from "hooks/usageMetrics";
 import { Sheet } from "@ui/Sheet";
 import { useState } from "react";
 import { UsageStackedBarChart } from "./UsageBarChart";
+import { UsageChartPeriodContext } from "./DailyChart";
 
 function UsageStackedBarChartWrapper(
   args: Omit<
@@ -102,4 +103,19 @@ export const ActionCompute: Story = {
     rows,
     quantityType: "actionCompute",
   },
+};
+
+export const PartialPeriod: Story = {
+  args: {
+    rows: rows.slice(10, 20),
+  },
+  decorators: [
+    (Story) => (
+      <UsageChartPeriodContext.Provider
+        value={{ from: "2023-07-01", to: "2023-07-31" }}
+      >
+        <Story />
+      </UsageChartPeriodContext.Provider>
+    ),
+  ],
 };
