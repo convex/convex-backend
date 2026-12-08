@@ -791,7 +791,7 @@ importers:
         specifier: ^1.2.5
         version: 1.2.5
       '@vitest/eslint-plugin':
-        specifier: ~1.6.0
+        specifier: 1.6.6
         version: 1.6.6(eslint@9.39.1(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@5.0.4)(vitest@4.1.12)
       adm-zip:
         specifier: ^0.6.1
