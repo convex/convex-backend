@@ -145,7 +145,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             binutils build-essential ca-certificates cmake curl g++-12 gcc-12 \
-            git libclang-dev libsnappy-dev libsodium-dev libssl-dev pkg-config \
+            git libclang-dev libsnappy-dev libssl-dev pkg-config \
             python3 sudo unzip wget xz-utils zip
           # ada-url needs C++20 support beyond jammy's default gcc 11.
           echo "CC=gcc-12" >> "$GITHUB_ENV"
@@ -227,7 +227,6 @@ jobs:
         run: |
           set -ex
           unset ROCKSDB_LIB_DIR
-          unset SODIUM_USE_PKG_CONFIG
           unset SNAPPY_LIB_DIR
           export AWS_LC_SYS_PREBUILT_NASM=1
           # Ninja avoids cmake-rs's MSVC-generator autodetect, which panics

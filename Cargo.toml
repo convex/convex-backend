@@ -96,6 +96,7 @@ futures = "0.3"
 futures-async-stream = "0.2.11"
 futures-util = "0.3.30"
 fxhash = "0.2.1"
+getrandom = "0.3"
 governor = "0.10.0"
 hashlink = "0.12"
 hdrhistogram = "7.5.4"
@@ -125,7 +126,6 @@ json_trait = { path = "crates/json_trait" }
 jsonschema = { version = "0.33", default-features = false }
 keybroker = { path = "crates/keybroker" }
 libc = "0.2"
-libsodium-sys-stable = { version = "1.24.6", features = [ "minimal" ] }
 log_interleaver = { path = "crates/log_interleaver" }
 lru = "0.18.0"
 lz4_flex = "0.14"
@@ -217,6 +217,7 @@ storage = { path = "crates/storage" }
 storage_zip_reader = { path = "crates/storage_zip_reader" }
 streaming_export = { path = "crates/streaming_export" }
 strum = { version = "0.28", features = [ "derive" ] }
+subtle = { version = "2" }
 sucds = { version = "0.8.1", features = [ "intrinsics" ] }
 syn = { version = "3.0", features = [ "full" ] }
 sync = { path = "crates/sync" }

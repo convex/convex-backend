@@ -36,7 +36,7 @@ jobs:
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
             --no-install-recommends g++-12 gcc-12 libclang-dev libsnappy-dev \
-            libsodium-dev libssl-dev pkg-config
+            libssl-dev pkg-config
           echo "CC=gcc-12" >> "$GITHUB_ENV"
           echo "CXX=g++-12" >> "$GITHUB_ENV"
 

@@ -6,7 +6,8 @@ edition = "2024"
 license = "LicenseRef-FSL-1.1-Apache-2.0"
 
 [dependencies]
-libsodium-sys-stable = { workspace = true }
+getrandom = { workspace = true }
+subtle = { workspace = true }
 
 [lints]
 workspace = true

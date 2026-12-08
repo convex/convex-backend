@@ -26,8 +26,7 @@ cargo-binstall = "1.20.0"
 # Build hints for the native -sys crates, primarily for LOCAL dev -- CI Linux gets
 # these (plus SNAPPY_LIB_DIR) from .github/actions/setup-rust, which also covers the
 # jobs that don't run mise. Windows has neither pkg-config nor these prebuilt libs,
-# so the -sys crates build from bundled sources -- windows.yml unsets both before cargo.
-SODIUM_USE_PKG_CONFIG = "1"
+# so the -sys crates build from bundled sources.
 # Resolve the rocksdb lib dir per-OS via mise's os(); Windows falls through to
 # empty (and windows.yml unsets it before cargo regardless).
 ROCKSDB_LIB_DIR = "{% if os() == 'macos' %}/opt/homebrew/lib{% elif os() == 'linux' %}/usr/lib{% endif %}"
@@ -54,7 +53,6 @@ lockfile = true
 # bindgen loads libclang at runtime and needs clang's builtin headers; clang depends on both.
 "apt:clang" = "latest"
 "apt:libssl-dev" = "latest"
-"apt:libsodium-dev" = "latest"
 # librocksdb-dev (not librocksdb8.9): the -dev package exists on every Ubuntu (8.x on
 # 24.04, 6.x on 22.04) with the headers + unversioned .so linking needs. 22.04's 6.x is
 # ABI-incompatible, so ROCKSDB_COMPILE forces the bundled build there.
@@ -63,7 +61,6 @@ lockfile = true
 # os = "macos": mise pours bottles itself, so unfiltered brew entries install on Linux too.
 "brew:pkgconf" = { version = "latest", os = "macos" }
 "brew:openssl@3" = { version = "latest", os = "macos" }
-"brew:libsodium" = { version = "latest", os = "macos" }
 "brew:snappy" = { version = "latest", os = "macos" }
 # GNU diff3 for copybara pull merges (Apple's diff3 silently corrupts them)
 "brew:diffutils" = { version = "latest", os = "macos" }
