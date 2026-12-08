@@ -36,6 +36,10 @@ import {
   getBuildEnvironment,
   loadProjectEnvironmentVariables,
 } from "./envvars.js";
+import {
+  CONVEX_DEPLOY_CONFIG_ENV_VAR_NAME,
+  deployKeyFromVercelOidcToken,
+} from "./vercelOidc.js";
 import { readGlobalConfig } from "./utils/globalConfig.js";
 import {
   getAccountSelection,
@@ -175,7 +179,7 @@ export async function initializeBigBrainAuth(
     return;
   }
   loadProjectEnvironmentVariables();
-  const rawDeployKey = readDeployKeyFromEnv((name) => process.env[name]);
+  const rawDeployKey = await readOrMintDeployKey(ctx);
   const deployKey = await processDeployKeyValue(ctx, rawDeployKey);
   if (deployKey !== undefined) {
     const bigBrainAuth = await getBigBrainAuth(ctx, {
@@ -194,6 +198,33 @@ export async function initializeBigBrainAuth(
     }),
   );
   return;
+}
+
+/**
+ * Reads the deploy key from the environment, or mints a short-lived one when
+ * the environment can provide it and has no other credentials.
+ */
+async function readOrMintDeployKey(ctx: Context): Promise<string | undefined> {
+  const deployKey = readDeployKeyFromEnv((name) => process.env[name]);
+  if (
+    deployKey !== undefined ||
+    process.env[CONVEX_SELF_HOSTED_URL_VAR_NAME] ||
+    process.env.CONVEX_OVERRIDE_ACCESS_TOKEN
+  ) {
+    return deployKey;
+  }
+  const deployConfig = process.env[CONVEX_DEPLOY_CONFIG_ENV_VAR_NAME];
+  const oidcToken = process.env.VERCEL_OIDC_TOKEN;
+  if (!deployConfig || !oidcToken) return undefined;
+  // A Vercel build of a project connected to the Convex integration: exchange
+  // the build's OIDC token for short-lived credentials.
+  const mintedKey = await deployKeyFromVercelOidcToken(ctx, {
+    oidcToken,
+    deployConfig,
+  });
+  // Later deployment selection and `--cmd` read the key from the environment.
+  process.env[CONVEX_DEPLOY_KEY_ENV_VAR_NAME] = mintedKey;
+  return mintedKey;
 }
 
 export async function updateBigBrainAuthAfterLogin(
