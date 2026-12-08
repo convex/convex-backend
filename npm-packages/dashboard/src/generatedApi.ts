@@ -772,6 +772,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{team_id}/integrations/{integration}/start_authorization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["start_integration_authorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/delete_access_token": {
         parameters: {
             query?: never;
@@ -3044,6 +3060,10 @@ export interface components {
             role: components["schemas"]["Role"];
             customRoles?: components["schemas"]["TeamMemberCustomRole"][];
         };
+        StartIntegrationAuthorizationResponse: {
+            authorizeUrl: string;
+            sessionBinding: string;
+        };
         TaxIdArgs: {
             type: components["schemas"]["TaxIdType"];
             value: string;
@@ -3417,6 +3437,7 @@ export type StagedDirectoryGroupResponse = components['schemas']['StagedDirector
 export type StagedDirectoryMemberResponse = components['schemas']['StagedDirectoryMemberResponse'];
 export type StagedDirectoryUserResponse = components['schemas']['StagedDirectoryUserResponse'];
 export type StagedMemberResponse = components['schemas']['StagedMemberResponse'];
+export type StartIntegrationAuthorizationResponse = components['schemas']['StartIntegrationAuthorizationResponse'];
 export type TaxIdArgs = components['schemas']['TaxIdArgs'];
 export type TaxIdResponse = components['schemas']['TaxIdResponse'];
 export type TaxIdType = components['schemas']['TaxIdType'];
@@ -4536,6 +4557,30 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    start_integration_authorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Team to connect */
+                team_id: number;
+                /** @description Integration slug, e.g. `daytona` */
+                integration: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartIntegrationAuthorizationResponse"];
+                };
             };
         };
     };

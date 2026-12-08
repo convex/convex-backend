@@ -1300,6 +1300,45 @@
         }
       }
     },
+    "/teams/{team_id}/integrations/{integration}/start_authorization": {
+      "post": {
+        "operationId": "start_integration_authorization",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Team to connect",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "integration",
+            "in": "path",
+            "description": "Integration slug, e.g. `daytona`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartIntegrationAuthorizationResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/delete_access_token": {
       "post": {
         "operationId": "delete_access_token",
@@ -7335,6 +7374,21 @@
             "items": {
               "$ref": "#/components/schemas/TeamMemberCustomRole"
             }
+          }
+        }
+      },
+      "StartIntegrationAuthorizationResponse": {
+        "type": "object",
+        "required": [
+          "authorizeUrl",
+          "sessionBinding"
+        ],
+        "properties": {
+          "authorizeUrl": {
+            "type": "string"
+          },
+          "sessionBinding": {
+            "type": "string"
           }
         }
       },
