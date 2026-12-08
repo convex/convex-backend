@@ -1078,6 +1078,17 @@ impl<RT: Runtime> Application<RT> {
             .await
     }
 
+    pub async fn sign_deployment_jwt(
+        &self,
+        identity: Identity,
+        component: ComponentId,
+        args: serde_json::Value,
+    ) -> anyhow::Result<String> {
+        self.runner
+            .sign_deployment_jwt(identity, component, args)
+            .await
+    }
+
     /// Served at `/.well-known/jwks.json`.
     pub async fn deployment_jwks(&self) -> anyhow::Result<serde_json::Value> {
         Ok(serde_json::to_value(

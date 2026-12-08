@@ -1,4 +1,4 @@
-//! The `ctx.auth.signJwt` syscall, available in mutations.
+//! The `ctx.auth.signJwt` syscall, available in mutations and actions.
 
 use std::{
     collections::BTreeMap,

@@ -144,6 +144,28 @@ pub async fn create_service_token(
     Ok(Json(CreateServiceTokenResponse { token }))
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignJwtResponse {
+    pub token: String,
+}
+
+/// Takes the `ctx.auth.signJwt` arguments (`claims`, `expiresInSeconds`).
+pub async fn sign_jwt(
+    MtState(st): MtState<LocalAppState>,
+    ExtractActionIdentity {
+        identity,
+        component_id,
+    }: ExtractActionIdentity,
+    Json(args): Json<JsonValue>,
+) -> Result<impl IntoResponse, HttpResponseError> {
+    let token = st
+        .application
+        .sign_deployment_jwt(identity, component_id, args)
+        .await?;
+    Ok(Json(SignJwtResponse { token }))
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GetServiceUrlResponse {

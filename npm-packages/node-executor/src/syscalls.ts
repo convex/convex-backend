@@ -189,6 +189,18 @@ const createServiceTokenReturn = z.object({
   token: z.string(),
 });
 
+// The backend validates `claims` and `expiresInSeconds`, so its error messages
+// match the ones mutations and V8 actions report.
+const signJwtSchema = z.object({
+  version: z.string(),
+  claims: z.unknown(),
+  expiresInSeconds: z.unknown(),
+});
+
+const signJwtReturn = z.object({
+  token: z.string(),
+});
+
 const getServiceUrlSchema = z.object({
   service: z.literal("ai-gateway"),
   version: z.string(),
@@ -549,6 +561,8 @@ export class SyscallsImpl {
         case "1.0/createServiceToken": {
           return JSON.stringify(await this.syscallCreateServiceToken(jsonArgs));
         }
+        case "1.0/signJwt":
+          return JSON.stringify(await this.syscallSignJwt(jsonArgs));
         case "1.0/getServiceUrl": {
           return JSON.stringify(await this.syscallGetServiceUrl(jsonArgs));
         }
@@ -841,6 +855,23 @@ export class SyscallsImpl {
         this.aiGatewayTokenRefreshPromise = undefined;
       }
     }
+  }
+
+  async syscallSignJwt(rawArgs: string): Promise<string> {
+    const operationName = "sign JWT";
+    const args = this.validateArgs(rawArgs, signJwtSchema, operationName);
+    const { token } = await this.actionCallback({
+      version: args.version,
+      body: {
+        claims: args.claims,
+        expiresInSeconds: args.expiresInSeconds,
+      },
+      path: "/api/actions/sign_jwt",
+      operationName,
+      responseValidator: signJwtReturn,
+      retryTransient: true,
+    });
+    return token;
   }
 
   async syscallGetServiceUrl(rawArgs: string): Promise<string> {

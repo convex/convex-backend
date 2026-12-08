@@ -894,6 +894,28 @@ impl<RT: Runtime> ApplicationFunctionRunner<RT> {
             .await
     }
 
+    /// Signs a `ctx.auth.signJwt` token for `component` at wall-clock time.
+    /// The issuer is the deployment's `CONVEX_CLOUD_URL`, with any canonical
+    /// URL applied.
+    pub async fn sign_deployment_jwt(
+        &self,
+        identity: Identity,
+        component: ComponentId,
+        args: JsonValue,
+    ) -> anyhow::Result<String> {
+        let mut tx = self.database.begin(identity).await?;
+        let origin =
+            udf::deployment_jwt::deployment_origin(&mut tx, &self.default_system_env_vars).await?;
+        let signer = tx.must_component_path(component)?;
+        udf::deployment_jwt::mint(
+            self.key_broker.deployment_jwt_keys(),
+            &origin,
+            signer,
+            args,
+            self.runtime.system_time(),
+        )
+    }
+
     pub(crate) async fn shutdown(&self) -> anyhow::Result<()> {
         self.node_actions.shutdown();
         Ok(())

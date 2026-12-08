@@ -104,6 +104,7 @@ use crate::{
         internal_mutation_post,
         internal_query_post,
         schedule_job,
+        sign_jwt,
         storage_delete,
         storage_generate_upload_url,
         storage_get_metadata,
@@ -463,6 +464,7 @@ where
         .route("/action", post(internal_action_post))
         .route("/create_service_token", post(create_service_token))
         .route("/get_service_url", post(get_service_url))
+        .route("/sign_jwt", post(sign_jwt))
         .route("/schedule_job", post(schedule_job))
         .route("/vector_search", post(vector_search))
         .route("/cancel_job", post(cancel_developer_job))
