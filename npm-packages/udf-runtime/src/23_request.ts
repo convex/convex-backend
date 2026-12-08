@@ -44,7 +44,7 @@ export interface RequestInit {
   /** A cryptographic hash of the resource to be fetched by request. Sets request's integrity. */
   //integrity?: string;
   /** A boolean to set request's keepalive. */
-  //keepalive?: boolean;
+  keepalive?: boolean;
   /** An AbortSignal to set request's signal. */
   signal?: AbortSignal | null;
   //priority?: "high" | "low" | "auto";
@@ -114,9 +114,14 @@ export class Request {
   private readonly _method: string;
   private _bodyStream: ReadableStream | null = null;
   private _bodyUsed = false;
-  private _signal: AbortSignal;
-  private readonly _redirect: RequestRedirect;
+  // `#` fields make the getters below throw a TypeError when `this` isn't a
+  // Request, as WebIDL requires.
+  #signal: AbortSignal;
+  readonly #redirect: RequestRedirect;
   private _referrer: Referrer;
+  // Only reported by the getter: a function's outgoing requests end with the
+  // function, so `fetch` has nothing to keep alive.
+  readonly #keepalive: boolean;
   [_contentLength]: number | null;
 
   constructor(input: string | URL | Request, options?: RequestInit) {
@@ -152,7 +157,10 @@ export class Request {
     ]);
     const initHeaders = options?.headers;
     ignoredMemberPresent =
-      hasIgnoredMember(["integrity", "keepalive"]) || ignoredMemberPresent;
+      hasIgnoredMember(["integrity"]) || ignoredMemberPresent;
+    const rawKeepalive = options?.keepalive;
+    const initKeepalive =
+      rawKeepalive === undefined ? undefined : !!rawKeepalive;
     const initMethod = options?.method;
     ignoredMemberPresent =
       hasIgnoredMember(["mode", "priority"]) || ignoredMemberPresent;
@@ -169,22 +177,24 @@ export class Request {
 
     this[_contentLength] = null;
     // By default, the signal never aborts.
-    this._signal = new AbortSignal();
+    this.#signal = new AbortSignal();
     if (input instanceof Request) {
       // Copy initial values from the request. Options can still override them.
       this._url = validateURL(input.url);
       this._method = input.method;
       this._headers = new Headers(input.headers);
-      this._signal = input.signal;
-      this._redirect = input._redirect;
+      this.#signal = input.signal;
+      this.#redirect = input.#redirect;
       this._referrer = input._referrer;
+      this.#keepalive = input.#keepalive;
     } else {
       this._url = validateURL(inputUrl!);
       // Use default values.
       this._method = "GET";
       this._headers = new Headers([]);
-      this._redirect = "follow";
+      this.#redirect = "follow";
       this._referrer = "client";
+      this.#keepalive = false;
     }
     // A non-empty `init` makes the request a new one rather than a copy, so it
     // goes back to the default referrer before `init.referrer` applies. An
@@ -192,6 +202,7 @@ export class Request {
     if (
       rawBody !== undefined ||
       initHeaders !== undefined ||
+      initKeepalive !== undefined ||
       initMethod !== undefined ||
       initRedirect !== undefined ||
       initReferrer !== undefined ||
@@ -201,10 +212,13 @@ export class Request {
       this._referrer = "client";
     }
     if (initRedirect !== undefined) {
-      this._redirect = initRedirect;
+      this.#redirect = initRedirect;
     }
     if (initReferrer !== undefined) {
       this._referrer = parseReferrer(initReferrer);
+    }
+    if (initKeepalive !== undefined) {
+      this.#keepalive = initKeepalive;
     }
 
     if (typeof initMethod === "string") {
@@ -218,13 +232,18 @@ export class Request {
       this._headers = new Headers(initHeaders);
     }
     if (initSignal !== undefined && initSignal !== null) {
-      this._signal = initSignal;
+      this.#signal = initSignal;
     }
 
     if (initBody !== null) {
       if (this._method === "GET" || this._method === "HEAD") {
         throw new TypeError(
           "Failed to construct 'Request': Request with GET/HEAD method cannot have body.",
+        );
+      }
+      if (this.#keepalive && initBody instanceof ReadableStream) {
+        throw new TypeError(
+          "Failed to construct 'Request': keepalive cannot be used with a ReadableStream body.",
         );
       }
 
@@ -338,6 +357,18 @@ export class Request {
     return parseFormData(blob, this._headers.get("content-type"));
   }
 
+  get redirect() {
+    return this.#redirect;
+  }
+
+  get keepalive() {
+    return this.#keepalive;
+  }
+
+  get signal() {
+    return this.#signal;
+  }
+
   get body() {
     return this._bodyStream;
   }
@@ -354,7 +385,8 @@ export class Request {
     const clonedRequest = new Request(this._url, {
       method: this._method,
       headers: clonedHeaderPairs,
-      redirect: this._redirect,
+      redirect: this.#redirect,
+      keepalive: this.#keepalive,
     });
     clonedRequest._referrer = this._referrer;
     clonedRequest._bodyStream = bodyStreamB;
@@ -400,16 +432,8 @@ export class Request {
     return throwNotImplementedMethodError("get cache", "Request");
   }
 
-  get redirect() {
-    return this._redirect;
-  }
-
   get integrity() {
     return throwNotImplementedMethodError("get integrity", "Request");
-  }
-
-  get keepalive() {
-    return throwNotImplementedMethodError("get keepalive", "Request");
   }
 
   get isReloadNavigation() {
@@ -418,10 +442,6 @@ export class Request {
 
   get isHistoryNavigation() {
     return throwNotImplementedMethodError("get isHistoryNavigation", "Request");
-  }
-
-  get signal() {
-    return this._signal;
   }
 
   get duplex() {
