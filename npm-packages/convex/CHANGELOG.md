@@ -1,25 +1,53 @@
 # Changelog
 
-## Unreleased
+## 1.51.2
 
-- The MCP server's production protections now apply to the deployment a tool
-  call loads, not to the deployment selector the agent sends. Selecting
-  production by name, or reaching it through a production deploy key or
-  `--admin-key`, now follows the existing rules: `data`, `logs` and
-  `runOneoffQuery` need `--cautiously-allow-production-pii` or
-  `--dangerously-enable-production-deployments`, and `run` and the environment
-  variable tools need `--dangerously-enable-production-deployments`.
-- The MCP `status` tool reports `allowedTools` (`"all"`, `"readOnly"` or
-  `"metadataOnly"`) for each deployment. `readOnly` is now always present, and
-  is true for production under `--cautiously-allow-production-pii`, since `run`
-  and the environment variable tools still reject it there.
-- The MCP server now returns an error to the agent when a query it runs for a
-  tool call fails, such as `data` with an invalid cursor. Previously, the MCP
-  server exited.
-- The CLI and the MCP server now show errors from the deployment in a clearer
-  format.
-- `npx convex run --watch` now prints a failed query's error, like
-  `npx convex run` does, instead of crashing with an uncaught exception.
+- `npx convex dev` now adds a short section to your project's `AGENTS.md` file,
+  and to `CLAUDE.md` if you have one, that tells coding agents to read the
+  Convex docs in `node_modules/convex/docs/`. These docs match the version of
+  Convex you have installed. `npx convex init` and `npx convex codegen` add it
+  too. The CLI doesn't add it in CI or when it uses a deploy key. To turn it
+  off, run `npx convex ai-files disable`.
+- The `convex` package now includes an `AGENTS.md` file, and the
+  `convex/README.md` file the CLI creates in new projects points to the docs in
+  the package.
+- When a CLI command fails because of an error from the deployment, the CLI now
+  prints just the error's message instead of a stack trace. The MCP server
+  returns that message to the agent.
+- The MCP `status` tool now reports which tools can use each deployment, in a
+  new `allowedTools` field: `"all"`, `"readOnly"` (no tools that change
+  anything) or `"metadataOnly"` (no tools that change anything or read your
+  data).
+- `npx convex deployment create --help` now uses `"in 3 days"` as the
+  `--expiration` example, which works on the free plan.
+- Updated the `ws` dependency to 8.23.1.
+- Fixed a bug where dependencies from your own repository, declared with a
+  `workspace:`, `link:` or `portal:` specifier, were installed from npm when
+  `externalPackages` in `convex.json` included them (for example with
+  `["*"]`). If an npm package with the same name and version existed, your
+  deployment ran that package instead of your code. These dependencies are now
+  always bundled.
+- Fixed a bug where MCP tools could use a production deployment without
+  `--cautiously-allow-production-pii` or
+  `--dangerously-enable-production-deployments`, when the agent selected it by
+  name or the CLI used a production deploy key or `--admin-key`. Now `data`,
+  `logs` and `runOneoffQuery` need one of these flags for every production
+  deployment, and `run` and the environment variable tools need
+  `--dangerously-enable-production-deployments`.
+- Fixed a bug where the MCP server exited when a tool call failed on the
+  deployment, for example when an agent called `data` with an invalid cursor.
+  The agent now gets the error, and the MCP server keeps running.
+- Fixed `npx convex function-spec`, the MCP `functionSpec` tool, and the
+  function suggestions of `npx convex run` timing out on deployments with many
+  functions.
+- Fixed local deployments failing to start when the path of the Convex cache
+  directory contains spaces or special shell characters. The CLI also no longer
+  starts a shell to make the local backend executable, which some security
+  monitoring tools flagged.
+- Fixed a bug where `npx convex run --watch` crashed when the query threw an
+  error. It now prints the error, like `npx convex run`.
+- Fixed a bug where `npx convex dev` with an anonymous deployment could print
+  `View the Convex dashboard at null` instead of the URL of the local dashboard.
 
 ## 1.51.1
 
