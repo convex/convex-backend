@@ -14,6 +14,7 @@ use std::{
 use anyhow::Context;
 use common::{
     bootstrap_model::index::search_index::SearchBackfillCursor,
+    errors::report_error,
     index::{
         IndexKey,
         IndexKeyBytes,
@@ -211,7 +212,8 @@ impl<RT: Runtime, T: SearchIndex + 'static> SearchFlusher<RT, T> {
     ///
     /// Returns a map of IndexName to number of documents indexed for each
     /// index that was built, and whether any index of this flusher's search
-    /// type exists.
+    /// type exists. If a build fails, returns the last error after attempting
+    /// every queued index.
     pub async fn step(
         &self,
     ) -> anyhow::Result<(BTreeMap<TabletIndexName, u64>, Token, SearchIndexPresence)> {
@@ -230,21 +232,36 @@ impl<RT: Runtime, T: SearchIndex + 'static> SearchFlusher<RT, T> {
         let pause_client = self.database.runtime().pause_client();
         pause_client.wait(FLUSH_RUNNING_LABEL).await;
 
+        let mut last_error = None;
         for job in to_build {
             task::consume_budget().await;
 
             let index_name = job.index_name.clone();
-            let num_documents_indexed = self.build_one(job, self.build_args.clone()).await?;
-            metrics.insert(index_name, num_documents_indexed);
+            match self.build_one(job, self.build_args.clone()).await {
+                Ok(num_documents_indexed) => {
+                    metrics.insert(index_name, num_documents_indexed);
+                },
+                Err(error) => {
+                    let error = error.context(format!("Flushing {index_type} index {index_name}"));
+                    // The retry loop owns reporting for the error we return.
+                    if let Some(mut previous_error) = last_error.replace(error) {
+                        report_error(&mut previous_error).await;
+                    }
+                },
+            }
         }
 
-        if num_to_build > 0 {
+        if !metrics.is_empty() {
             tracing::info!(
-                "SearchIndexFlusher ({:?}) built {num_to_build} {index_type} indexes",
-                self.flusher_type
+                "SearchIndexFlusher ({:?}) built {} {index_type} indexes",
+                self.flusher_type,
+                metrics.len()
             );
         }
 
+        if let Some(error) = last_error {
+            return Err(error);
+        }
         Ok((metrics, token, presence))
     }
 
