@@ -121,6 +121,7 @@ use common::{
     },
     types::{
         DeploymentMetadata,
+        UdfRuntime,
         UdfType,
     },
 };
@@ -224,6 +225,7 @@ pub struct DatabaseUdfSyscallProvider<RT: Runtime> {
     udf_type: UdfType,
     path: ResolvedComponentFunctionPath,
     deployment: DeploymentMetadata,
+    udf_runtime: Option<UdfRuntime>,
     client_id: String,
     udf_server_version: Option<semver::Version>,
 
@@ -682,6 +684,7 @@ impl<RT: Runtime> DatabaseUdfEnvironment<RT> {
             file_storage,
             module_loader,
             deployment,
+            udf_runtime,
         } = environment_data;
         let reuse_context = path_and_args.reuse_context();
         let (path, arguments, udf_server_version) = path_and_args.consume();
@@ -718,6 +721,7 @@ impl<RT: Runtime> DatabaseUdfEnvironment<RT> {
 
                     reactor_depth,
                     deployment,
+                    udf_runtime,
                     client_id,
                 },
                 pending_syscalls: WithHeapSize::default(),

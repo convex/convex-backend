@@ -738,6 +738,7 @@ impl<RT: Runtime> DatabaseUdfSyscallProvider<RT> {
                         file_storage: self.file_storage.clone(),
                         module_loader: self.phase.module_loader().clone(),
                         deployment: self.deployment.clone(),
+                        udf_runtime: self.udf_runtime,
                     },
                     file_downloads: self.file_downloads.clone(),
                 },

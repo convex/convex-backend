@@ -75,6 +75,7 @@ use common::{
     types::{
         DeploymentMetadata,
         ModuleEnvironment,
+        UdfRuntime,
         UdfType,
     },
     utils::ensure_utc,
@@ -259,6 +260,7 @@ pub struct EnvironmentData<RT: Runtime> {
     pub file_storage: TransactionalFileStorage<RT>,
     pub module_loader: Arc<dyn ModuleCache<RT>>,
     pub deployment: DeploymentMetadata,
+    pub udf_runtime: Option<UdfRuntime>,
 }
 
 pub struct Request<RT: Runtime> {

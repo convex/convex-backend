@@ -48,6 +48,7 @@ use common::{
         DeploymentMetadata,
         IndexId,
         ModuleEnvironment,
+        UdfRuntime,
         UdfType,
     },
 };
@@ -143,6 +144,7 @@ pub struct RunRequestArgs {
     pub log_line_sender: Option<mpsc::UnboundedSender<LogLine>>,
     pub function_started_sender: Option<oneshot::Sender<()>>,
     pub udf_type: UdfType,
+    pub udf_runtime: Option<UdfRuntime>,
     pub identity: Identity,
     pub existing_writes: FunctionWrites,
     pub default_system_env_vars: BTreeMap<EnvVarName, EnvVarValue>,
@@ -328,6 +330,7 @@ impl<RT: Runtime, S: StorageForDeployment<RT>> FunctionRunnerCore<RT, S> {
             log_line_sender,
             function_started_sender,
             udf_type,
+            udf_runtime,
             identity,
             existing_writes,
             default_system_env_vars,
@@ -381,6 +384,7 @@ impl<RT: Runtime, S: StorageForDeployment<RT>> FunctionRunnerCore<RT, S> {
                 storage: self.storage.clone(),
             }),
             deployment,
+            udf_runtime,
         };
 
         match udf_type {
@@ -524,6 +528,7 @@ impl<RT: Runtime, S: StorageForDeployment<RT>> FunctionRunnerCore<RT, S> {
             log_line_sender: _,
             mut function_started_sender,
             udf_type,
+            udf_runtime,
             identity,
             existing_writes,
             default_system_env_vars,
@@ -581,6 +586,7 @@ impl<RT: Runtime, S: StorageForDeployment<RT>> FunctionRunnerCore<RT, S> {
                 storage: self.storage.clone(),
             }),
             deployment,
+            udf_runtime,
         };
         let mut outcomes = BTreeMap::new();
         let mut failed = false;
