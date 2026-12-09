@@ -31,7 +31,7 @@ export type FeedbackContext = {
   /** Heading of the sheet. */
   title: string;
   /** One line under the heading, saying what we're asking about. */
-  prompt: string;
+  prompt?: string;
   /** Label and placeholder of the message field. */
   question: string;
 };

@@ -25,7 +25,8 @@ import sumBy from "lodash/sumBy";
 import { Period } from "elements/UsagePeriodSelector";
 import { useRouter } from "next/router";
 import { Link } from "@ui/Link";
-import { ExternalLinkIcon } from "@radix-ui/react-icons";
+import { ChatBubbleIcon, ExternalLinkIcon } from "@radix-ui/react-icons";
+import { useFeedbackFormOpen, usageFeedback } from "elements/FeedbackForm";
 import { DateRange, useCurrentBillingPeriod } from "api/usage";
 import { cn } from "@ui/cn";
 import { usePagination } from "hooks/usePagination";
@@ -224,6 +225,7 @@ function TeamUsageContents({ team }: { team: TeamResponse }) {
   const dateRange = isCurrentBillingPeriod ? null : billingPeriodRange;
 
   const { subscription } = useTeamOrbSubscription(team?.id);
+  const [, setFeedbackOpen] = useFeedbackFormOpen();
 
   const prices = useTeamPrices(team.id, billingPeriodRange);
   const pricing = getUsagePricing(prices, billingPeriodRange);
@@ -298,30 +300,40 @@ function TeamUsageContents({ team }: { team: TeamResponse }) {
             "Usage"
           )}
         </h2>
-        {subscription !== undefined && (
-          <div className="flex gap-2">
-            {subscription && team.managedBy !== "vercel" && (
+        <div className="flex gap-2">
+          <Button
+            variant="neutral"
+            icon={<ChatBubbleIcon />}
+            size="xs"
+            onClick={() => setFeedbackOpen(usageFeedback)}
+          >
+            Send Feedback
+          </Button>
+          {subscription !== undefined && (
+            <>
+              {subscription && team.managedBy !== "vercel" && (
+                <Button
+                  href={`/t/${team?.slug}/settings/invoices`}
+                  variant="neutral"
+                  icon={<ExternalLinkIcon />}
+                  className="animate-fadeInFromLoading"
+                  size="xs"
+                >
+                  View Invoices
+                </Button>
+              )}
               <Button
-                href={`/t/${team?.slug}/settings/invoices`}
+                href={`/t/${team?.slug}/settings/billing`}
                 variant="neutral"
                 icon={<ExternalLinkIcon />}
                 className="animate-fadeInFromLoading"
                 size="xs"
               >
-                View Invoices
+                {subscription ? "View Subscription" : "Upgrade Subscription"}
               </Button>
-            )}
-            <Button
-              href={`/t/${team?.slug}/settings/billing`}
-              variant="neutral"
-              icon={<ExternalLinkIcon />}
-              className="animate-fadeInFromLoading"
-              size="xs"
-            >
-              {subscription ? "View Subscription" : "Upgrade Subscription"}
-            </Button>
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
 
       {currentBillingPeriod !== undefined && shownBillingPeriod !== null && (

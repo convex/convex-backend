@@ -2,7 +2,6 @@ import { captureFeedback, captureMessage } from "@sentry/nextjs";
 import { Button } from "@ui/Button";
 import { ClosePanelButton } from "@ui/ClosePanelButton";
 import { Sheet } from "@ui/Sheet";
-import { TextInput } from "@ui/TextInput";
 import { toast } from "@common/lib/utils";
 import { FeedbackContext } from "@common/lib/deploymentContext";
 import { useFormik } from "formik";
@@ -24,9 +23,15 @@ export const commandPaletteFeedback: FeedbackContext = {
   question: "What were you looking for?",
 };
 
+export const usageFeedback: FeedbackContext = {
+  event: "Usage page feedback",
+  title: "Send feedback",
+  question: "What would make this page more useful?",
+};
+
 // Replaces Sentry's injected `showReportDialog` with a form styled like the
-// support form: the name/email are shown but fixed to the signed-in profile,
-// and only the message is editable.
+// support form. The name and email sent to Sentry come from the signed-in
+// profile, so only the message is shown.
 export function FeedbackForm() {
   const [context, setContext] = useFeedbackFormOpen();
   const profile = useProfile();
@@ -71,23 +76,9 @@ export function FeedbackForm() {
             className="ml-auto"
           />
         </div>
-        <p className="text-xs text-content-secondary">{context.prompt}</p>
-        {/* Name and email are fixed to the signed-in profile. */}
-        <TextInput
-          label="Name"
-          id="feedback-name"
-          value={profile?.name ?? ""}
-          disabled
-          readOnly
-        />
-        <TextInput
-          label="Email"
-          id="feedback-email"
-          type="email"
-          value={profile?.email ?? ""}
-          disabled
-          readOnly
-        />
+        {context.prompt && (
+          <p className="text-xs text-content-secondary">{context.prompt}</p>
+        )}
         <label
           htmlFor="message"
           className="flex flex-col gap-1 text-sm text-content-primary"
@@ -96,7 +87,7 @@ export function FeedbackForm() {
           <textarea
             id="message"
             name="message"
-            className="h-32 resize-y rounded-sm border bg-background-secondary px-4 py-2 text-content-primary placeholder:text-content-tertiary focus:border-border-selected focus:outline-hidden"
+            className="h-64 resize-y rounded-sm border bg-background-secondary px-4 py-2 text-content-primary placeholder:text-content-tertiary focus:border-border-selected focus:outline-hidden"
             required
             autoFocus
             onChange={formState.handleChange}
