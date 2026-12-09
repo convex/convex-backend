@@ -13,6 +13,7 @@ import { useLinkAgentClaim } from "api/agents";
 import { useProfile } from "api/profile";
 import { useTeams } from "api/teams";
 import { useCreateTeamModalOpen } from "hooks/useCreateTeamModal";
+import { ClaimAccount } from "./ClaimAccount";
 
 export const CLAIM_TOKEN_COOKIE = "agent_claim_token";
 
@@ -198,8 +199,9 @@ export function ClaimAgent() {
         <title>Connect an AI agent | Convex Dashboard</title>
       </Head>
       <div className="flex flex-col items-center gap-4 px-4 py-12">
-        <div className="flex w-full max-w-xl">
+        <div className="flex w-full max-w-xl flex-wrap items-center justify-between gap-4">
           <ConvexLogo />
+          <ClaimAccount />
         </div>
         <Sheet className="flex w-full max-w-xl flex-col gap-4">{content}</Sheet>
       </div>
