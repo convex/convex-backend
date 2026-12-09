@@ -355,7 +355,13 @@ export function buildAvailableFunctionGraph(options: {
   sourceCode: Readonly<SourceCode>;
   codePaths: CodePathTracker;
 }): FunctionGraph {
-  return options.sourceCode.parserServices?.esTreeNodeToTSNodeMap
+  // Some linters (e.g. `bun lint`) give parser services whose node maps do not
+  // contain the TypeScript tree. Thus, examine the map, not only its presence.
+  const rootSource =
+    options.sourceCode.parserServices?.esTreeNodeToTSNodeMap?.get(
+      options.sourceCode.ast,
+    );
+  return rootSource && ts.isSourceFile(rootSource)
     ? buildFunctionGraph(options)
     : buildLocalFunctionGraph(options);
 }
