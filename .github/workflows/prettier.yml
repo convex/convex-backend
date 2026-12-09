@@ -31,10 +31,36 @@ jobs:
 
       - run: scripts/check_prettier_matches_dprint.py
 
-      - name: Get dprint version
+      - name: Set up dprint cache key
+        env:
+          # A plugin's checksum can change without a version bump.
+          DPRINT_CONFIG_HASH:
+            ${{ hashFiles('**/dprint.json', '**/dprint.jsonc',
+            '**/.dprint.json', '**/.dprint.jsonc') }}
         run: |
-          echo DPRINT_VERSION=$(node -p "require('./scripts/package.json').devDependencies['dprint']") >> $GITHUB_ENV
+          version=$(node -p "require('./scripts/package.json').devDependencies['dprint']")
+          echo "DPRINT_VERSION=$version" >> "$GITHUB_ENV"
+          echo "DPRINT_CACHE_PREFIX=dprint-incremental-$RUNNER_OS-$RUNNER_ARCH-$version-$DPRINT_CONFIG_HASH-" >> "$GITHUB_ENV"
+
+      - name: Restore dprint cache
+        id: dprint-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &incremental-cache ~/.cache/dprint/cache/incremental
+          key: ${{ env.DPRINT_CACHE_PREFIX }}${{ github.sha }}
+          restore-keys: ${{ env.DPRINT_CACHE_PREFIX }}
 
       - uses: dprint/check@9cb3a2b17a8e606d37aae341e49df3654933fc23 # v2.3
+        env:
+          DPRINT_NODE_MODULES_CACHE: "0"
         with:
           dprint-version: ${{ env.DPRINT_VERSION }}
+
+      - name: Save dprint cache
+        if:
+          github.ref == 'refs/heads/main' &&
+          steps.dprint-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *incremental-cache
+          key: ${{ steps.dprint-cache.outputs.cache-primary-key }}
