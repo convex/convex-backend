@@ -1,4 +1,12 @@
-import { createContext, Fragment, useContext, useMemo, useRef } from "react";
+import {
+  Children,
+  createContext,
+  Fragment,
+  isValidElement,
+  useContext,
+  useMemo,
+  useRef,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   BarChart,
@@ -16,6 +24,7 @@ import {
   formatQuantity,
   formatQuantityCompact,
 } from "./lib/formatQuantity";
+import { yAxisTicks } from "./lib/yAxisTicks";
 
 // To avoid having a bar displayed too wide, we set a minimum amount of days for the chart's x-axis span.
 const MIN_DAY_SPAN = 6;
@@ -194,6 +203,23 @@ export function DailyChart({
     };
   }, [data]);
 
+  const barDataKeys = Children.toArray(children).flatMap((child) =>
+    isValidElement<{ dataKey?: unknown }>(child) &&
+    typeof child.props.dataKey === "string"
+      ? [child.props.dataKey]
+      : [],
+  );
+  const maxDayTotal = Math.max(
+    0,
+    ...data.map((day) =>
+      barDataKeys.reduce((sum, key) => {
+        const value = (day as Record<string, unknown>)[key];
+        return sum + (typeof value === "number" ? value : 0);
+      }, 0),
+    ),
+  );
+  const valueTicks = yAxisTicks(maxDayTotal, quantityType);
+
   const [containerRef, { width: containerWidth }] =
     useMeasure<HTMLDivElement>();
   const chartRef = useRef<HTMLDivElement>(null);
@@ -255,6 +281,9 @@ export function DailyChart({
               }
             />
             <YAxis
+              domain={[0, valueTicks[valueTicks.length - 1]]}
+              ticks={valueTicks}
+              interval={0}
               axisLine={false}
               tickSize={0}
               tickFormatter={(value) =>
