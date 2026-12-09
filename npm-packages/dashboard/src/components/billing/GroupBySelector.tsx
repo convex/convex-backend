@@ -1,4 +1,5 @@
-import { SegmentedControl, SegmentedControlOption } from "@ui/SegmentedControl";
+import { Combobox, Option } from "@ui/Combobox";
+import { Tooltip } from "@ui/Tooltip";
 import { ReactNode } from "react";
 
 // Base type for most sections (no byTable)
@@ -17,38 +18,35 @@ export type BusinessDatabaseGroupBy = BusinessGroupBy | "byTable";
 export type DeploymentGroupBy = BusinessGroupBy | "byStatus";
 
 // Options for base GroupBy (byType, byProject)
-export const GROUP_BY_OPTIONS: SegmentedControlOption<GroupBy>[] = [
+export const GROUP_BY_OPTIONS: Option<GroupBy>[] = [
   { label: "Type", value: "byType" },
   { label: "Project", value: "byProject" },
 ];
 
 // Options for DatabaseGroupBy (byType, byProject, byTable)
-export const DATABASE_GROUP_BY_OPTIONS: SegmentedControlOption<DatabaseGroupBy>[] =
-  [
-    { label: "Type", value: "byType" },
-    { label: "Project", value: "byProject" },
-    { label: "Table", value: "byTable" },
-  ];
+export const DATABASE_GROUP_BY_OPTIONS: Option<DatabaseGroupBy>[] = [
+  { label: "Type", value: "byType" },
+  { label: "Project", value: "byProject" },
+  { label: "Table", value: "byTable" },
+];
 
 // Options for BusinessGroupBy (byType, byProject, byDeploymentClass)
-export const BUSINESS_GROUP_BY_OPTIONS: SegmentedControlOption<BusinessGroupBy>[] =
-  [
-    { label: "Type", value: "byType" },
-    { label: "Project", value: "byProject" },
-    { label: "Deployment class", value: "byDeploymentClass" },
-  ];
+export const BUSINESS_GROUP_BY_OPTIONS: Option<BusinessGroupBy>[] = [
+  { label: "Type", value: "byType" },
+  { label: "Project", value: "byProject" },
+  { label: "Deployment class", value: "byDeploymentClass" },
+];
 
 // Options for the deployments section (byType, byProject, byDeploymentClass, byStatus)
-export const DEPLOYMENT_GROUP_BY_OPTIONS: SegmentedControlOption<DeploymentGroupBy>[] =
-  [
-    { label: "Type", value: "byType" },
-    { label: "Project", value: "byProject" },
-    { label: "Deployment class", value: "byDeploymentClass" },
-    { label: "Status", value: "byStatus" },
-  ];
+export const DEPLOYMENT_GROUP_BY_OPTIONS: Option<DeploymentGroupBy>[] = [
+  { label: "Type", value: "byType" },
+  { label: "Project", value: "byProject" },
+  { label: "Deployment class", value: "byDeploymentClass" },
+  { label: "Status", value: "byStatus" },
+];
 
 // Options for BusinessDatabaseGroupBy (byType, byProject, byDeploymentClass, byTable)
-export const BUSINESS_DATABASE_GROUP_BY_OPTIONS: SegmentedControlOption<BusinessDatabaseGroupBy>[] =
+export const BUSINESS_DATABASE_GROUP_BY_OPTIONS: Option<BusinessDatabaseGroupBy>[] =
   [
     { label: "Type", value: "byType" },
     { label: "Project", value: "byProject" },
@@ -61,11 +59,10 @@ export const BUSINESS_DATABASE_GROUP_BY_OPTIONS: SegmentedControlOption<Business
 export type AiGatewayGroupBy = "byProject" | "byModel";
 
 // Options for AiGatewayGroupBy (byProject, byModel)
-export const AI_GATEWAY_GROUP_BY_OPTIONS: SegmentedControlOption<AiGatewayGroupBy>[] =
-  [
-    { label: "Project", value: "byProject" },
-    { label: "Model", value: "byModel" },
-  ];
+export const AI_GATEWAY_GROUP_BY_OPTIONS: Option<AiGatewayGroupBy>[] = [
+  { label: "Project", value: "byProject" },
+  { label: "Model", value: "byModel" },
+];
 
 export function GroupBySelector<T extends string>({
   value,
@@ -75,26 +72,45 @@ export function GroupBySelector<T extends string>({
 }: {
   value: T;
   onChange: (newValue: T) => void;
-  options: SegmentedControlOption<T>[];
+  options: Option<T>[];
   /** Map of option value -> tooltip explaining why it is disabled. */
   disabledOptions?: Partial<Record<T, ReactNode>>;
 }) {
   const mergedOptions = disabledOptions
     ? options.map((option) =>
         disabledOptions[option.value] !== undefined
-          ? {
-              ...option,
-              disabled: true,
-              tip: disabledOptions[option.value],
-            }
+          ? { ...option, disabled: true }
           : option,
       )
     : options;
   return (
-    <SegmentedControl
+    <Combobox
+      label="Group by"
       options={mergedOptions}
-      value={value}
-      onChange={onChange}
+      selectedOption={value}
+      setSelectedOption={(newValue) => {
+        if (newValue !== null) {
+          onChange(newValue);
+        }
+      }}
+      disableSearch
+      buttonClasses="w-fit"
+      optionsWidth="fit"
+      Option={({ label, value: optionValue, inButton }) =>
+        inButton ? (
+          <span>
+            <span className="font-semibold">Group by:</span> {label}
+          </span>
+        ) : (
+          <Tooltip
+            tip={disabledOptions?.[optionValue]}
+            side="right"
+            className="w-full text-left"
+          >
+            {label}
+          </Tooltip>
+        )
+      }
     />
   );
 }
