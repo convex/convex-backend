@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { ConvexTool } from "./index.js";
-import { runSystemQuery } from "../../run.js";
-import { convexToJson } from "../../../../values/index.js";
+import { fetchApiSpec } from "../../apiSpec.js";
 
 const inputSchema = z.object({
   deploymentSelector: z
@@ -38,13 +37,10 @@ export const FunctionSpecTool: ConvexTool<
       args.deploymentSelector,
       "readOnlyNoPii",
     );
-    const functions = await runSystemQuery(ctx, {
+    return await fetchApiSpec(ctx, {
       deploymentUrl: credentials.url,
       adminKey: credentials.adminKey,
-      functionName: "_system/cli/modules:apiSpec",
       componentPath: undefined,
-      args: {},
     });
-    return convexToJson(functions);
   },
 };

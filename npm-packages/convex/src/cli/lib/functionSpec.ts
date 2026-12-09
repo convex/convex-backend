@@ -3,7 +3,7 @@ import chalk from "chalk";
 import { logOutput } from "../../bundler/log.js";
 import { runSystemQuery } from "./run.js";
 import { Context } from "../../bundler/context.js";
-import { convexToJson } from "../../values/value.js";
+import { fetchApiSpec } from "./apiSpec.js";
 
 export async function functionSpecForDeployment(
   ctx: Context,
@@ -13,13 +13,11 @@ export async function functionSpecForDeployment(
     file: boolean;
   },
 ) {
-  const functions = (await runSystemQuery(ctx, {
+  const functions = await fetchApiSpec(ctx, {
     deploymentUrl: options.deploymentUrl,
     adminKey: options.adminKey,
-    functionName: "_system/cli/modules:apiSpec",
     componentPath: undefined,
-    args: {},
-  })) as any[];
+  });
   const url = (await runSystemQuery(ctx, {
     deploymentUrl: options.deploymentUrl,
     adminKey: options.adminKey,
@@ -28,11 +26,7 @@ export async function functionSpecForDeployment(
     args: {},
   })) as string;
 
-  const output = JSON.stringify(
-    { url, functions: convexToJson(functions) },
-    null,
-    2,
-  );
+  const output = JSON.stringify({ url, functions }, null, 2);
 
   if (options.file) {
     const fileName = `function_spec_${Date.now().valueOf()}.json`;
