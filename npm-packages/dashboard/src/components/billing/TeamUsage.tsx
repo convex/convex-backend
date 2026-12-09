@@ -32,7 +32,7 @@ import { cn } from "@ui/cn";
 import { usePagination } from "hooks/usePagination";
 import { PaginationControls } from "elements/PaginationControls";
 import { useProfile } from "api/profile";
-import { formatQuantity } from "./lib/formatQuantity";
+import { QuantityType, formatQuantity } from "./lib/formatQuantity";
 import {
   DATABASE_STORAGE_CATEGORIES,
   CATEGORY_RENAMES,
@@ -61,6 +61,7 @@ import {
 import { UsageBarChart, UsageStackedBarChart } from "./UsageBarChart";
 import { UsageChartPeriodContext } from "./DailyChart";
 import { UsageByProjectChart } from "./UsageByProjectChart";
+import { UsageByFunctionChart } from "./UsageByFunctionChart";
 import { UsageByTableChart } from "./UsageByTableChart";
 import {
   UsageChartUnavailable,
@@ -70,7 +71,6 @@ import {
 import { TeamUsageToolbar } from "./TeamUsageToolbar";
 import {
   GroupBy,
-  BusinessGroupBy,
   BusinessDatabaseGroupBy,
   DeploymentGroupBy,
   GroupBySelector,
@@ -81,11 +81,16 @@ import {
   DEPLOYMENT_GROUP_BY_OPTIONS,
   AI_GATEWAY_GROUP_BY_OPTIONS,
   AiGatewayGroupBy,
+  FunctionGroupBy,
+  BusinessFunctionGroupBy,
+  FUNCTION_GROUP_BY_OPTIONS,
+  BUSINESS_FUNCTION_GROUP_BY_OPTIONS,
 } from "./GroupBySelector";
 import { ProjectLink } from "./ProjectLink";
 import {
   useUsageTeamSummary,
   useUsageTeamMetricsByFunction,
+  useFunctionUsagePerDay,
   useDatabaseStoragePerDayByProjectAndClass,
   useDatabaseStoragePerDayByTable,
   useDocumentCountPerDayByTable,
@@ -107,6 +112,7 @@ import {
   useUsageTeamDeploymentCountByStatus,
   DailyMetric,
   DailyMetricByProject,
+  DailyFunctionMetrics,
   DailyPerTagMetrics,
   DailyPerTagMetricsByProject,
   DailyPerTagMetricsByProjectAndClass,
@@ -1007,6 +1013,72 @@ function FunctionBreakdownSection({
   );
 }
 
+const getFunctionCalls = (row: DailyFunctionMetrics) => row.callCount;
+const getBusinessCompute = (row: DailyFunctionMetrics) =>
+  row.queryMutationCompute + row.actionComputeUser + row.actionComputeNode;
+const getSelfServeActionCompute = (row: DailyFunctionMetrics) =>
+  row.actionComputeConvex + row.actionComputeNode;
+const getDatabaseIO = (row: DailyFunctionMetrics) => row.databaseIO;
+const getDataEgress = (row: DailyFunctionMetrics) => row.dataEgress;
+const getSearchQueries = (row: DailyFunctionMetrics) => row.searchQueries;
+const getAiGatewayCost = (row: DailyFunctionMetrics) => row.aiGatewayCost;
+
+// Stored Function views fall back to the project breakdown while the flag is off.
+function useFunctionViewMode<T extends string>(storedViewMode: T) {
+  const { usageFunctionBreakdownInMetrics: functionViewEnabled } =
+    useLaunchDarkly();
+  const viewMode =
+    storedViewMode === "byFunction" && !functionViewEnabled
+      ? ("byProject" as T)
+      : storedViewMode;
+  return { viewMode, functionViewEnabled };
+}
+
+function FunctionUsageView({
+  teamId,
+  dateRange,
+  projectId,
+  componentPrefix,
+  getValue,
+  quantityType,
+  entity,
+  selectedDate,
+  setSelectedDate,
+}: {
+  teamId: number;
+  dateRange: DateRange | null;
+  projectId: number | null;
+  componentPrefix: string | null;
+  getValue: (row: DailyFunctionMetrics) => number;
+  quantityType: QuantityType;
+  entity: string;
+  selectedDate: number | null;
+  setSelectedDate: (date: number | null) => void;
+}) {
+  const { data, error } = useFunctionUsagePerDay(
+    teamId,
+    dateRange,
+    projectId,
+    componentPrefix,
+  );
+  if (error) {
+    return <UsageDataError entity={entity} />;
+  }
+  if (data === undefined) {
+    return <ChartLoading />;
+  }
+  return (
+    <UsageByFunctionChart
+      rows={data}
+      getValue={getValue}
+      quantityType={quantityType}
+      showProject={projectId === null}
+      selectedDate={selectedDate}
+      setSelectedDate={setSelectedDate}
+    />
+  );
+}
+
 type DetailSectionProps = {
   team: TeamResponse;
   dateRange: DateRange | null;
@@ -1104,11 +1176,12 @@ export function FunctionCallsUsage({
   projectId,
   componentPrefix,
 }: DetailSectionProps) {
-  const [storedViewMode, setViewMode] = useGlobalLocalStorage<BusinessGroupBy>(
-    "usageViewMode_businessFunctionCalls",
-    "byType",
-  );
-  const viewMode = storedViewMode;
+  const [storedViewMode, setViewMode] =
+    useGlobalLocalStorage<BusinessFunctionGroupBy>(
+      "usageViewMode_businessFunctionCalls",
+      "byType",
+    );
+  const { viewMode, functionViewEnabled } = useFunctionViewMode(storedViewMode);
 
   const [selectedDate, setSelectedDate] = useState<number | null>(null);
   const { data: callsByTagByProjectAndClass, error } =
@@ -1142,13 +1215,29 @@ export function FunctionCallsUsage({
           <GroupBySelector
             value={viewMode}
             onChange={setViewMode}
-            options={BUSINESS_GROUP_BY_OPTIONS}
+            options={
+              functionViewEnabled
+                ? BUSINESS_FUNCTION_GROUP_BY_OPTIONS
+                : BUSINESS_GROUP_BY_OPTIONS
+            }
           />
         </>
       }
     >
       <div className="px-4">
-        {error ? (
+        {viewMode === "byFunction" ? (
+          <FunctionUsageView
+            teamId={team.id}
+            dateRange={dateRange}
+            projectId={projectId}
+            componentPrefix={componentPrefix}
+            getValue={getFunctionCalls}
+            quantityType={"unit"}
+            entity={"Function calls"}
+            selectedDate={selectedDate}
+            setSelectedDate={setSelectedDate}
+          />
+        ) : error ? (
           <UsageDataError entity="Function calls" />
         ) : (
           <>
@@ -1203,11 +1292,11 @@ function ComputeUsage({
   componentPrefix,
   isBusinessPlan = true,
 }: DetailSectionProps) {
-  const [storedViewMode, setViewMode] = useGlobalLocalStorage<GroupBy>(
+  const [storedViewMode, setViewMode] = useGlobalLocalStorage<FunctionGroupBy>(
     "usageViewMode_businessCompute",
     "byType",
   );
-  const viewMode = storedViewMode;
+  const { viewMode, functionViewEnabled } = useFunctionViewMode(storedViewMode);
 
   const [selectedDate, setSelectedDate] = useState<number | null>(null);
   const businessResult = useComputePerDayByProject(
@@ -1245,13 +1334,29 @@ function ComputeUsage({
           <GroupBySelector
             value={viewMode}
             onChange={setViewMode}
-            options={GROUP_BY_OPTIONS}
+            options={
+              functionViewEnabled ? FUNCTION_GROUP_BY_OPTIONS : GROUP_BY_OPTIONS
+            }
           />
         </>
       }
     >
       <div className="px-4">
-        {error ? (
+        {viewMode === "byFunction" ? (
+          <FunctionUsageView
+            teamId={team.id}
+            dateRange={dateRange}
+            projectId={projectId}
+            componentPrefix={componentPrefix}
+            getValue={
+              isBusinessPlan ? getBusinessCompute : getSelfServeActionCompute
+            }
+            quantityType={"actionCompute"}
+            entity={title}
+            selectedDate={selectedDate}
+            setSelectedDate={setSelectedDate}
+          />
+        ) : error ? (
           <UsageDataError entity={title} />
         ) : (
           <>
@@ -1494,11 +1599,12 @@ function DatabaseIOUsage({
   projectId,
   componentPrefix,
 }: DetailSectionProps) {
-  const [storedViewMode, setViewMode] = useGlobalLocalStorage<BusinessGroupBy>(
-    "usageViewMode_businessDatabaseIO",
-    "byType",
-  );
-  const viewMode = storedViewMode;
+  const [storedViewMode, setViewMode] =
+    useGlobalLocalStorage<BusinessFunctionGroupBy>(
+      "usageViewMode_businessDatabaseIO",
+      "byType",
+    );
+  const { viewMode, functionViewEnabled } = useFunctionViewMode(storedViewMode);
 
   const [selectedDate, setSelectedDate] = useState<number | null>(null);
   const { data: dataByProjectAndClass, error } =
@@ -1532,13 +1638,29 @@ function DatabaseIOUsage({
           <GroupBySelector
             value={viewMode}
             onChange={setViewMode}
-            options={BUSINESS_GROUP_BY_OPTIONS}
+            options={
+              functionViewEnabled
+                ? BUSINESS_FUNCTION_GROUP_BY_OPTIONS
+                : BUSINESS_GROUP_BY_OPTIONS
+            }
           />
         </>
       }
     >
       <div className="px-4">
-        {error ? (
+        {viewMode === "byFunction" ? (
+          <FunctionUsageView
+            teamId={team.id}
+            dateRange={dateRange}
+            projectId={projectId}
+            componentPrefix={componentPrefix}
+            getValue={getDatabaseIO}
+            quantityType={"storage"}
+            entity={"Database I/O"}
+            selectedDate={selectedDate}
+            setSelectedDate={setSelectedDate}
+          />
+        ) : error ? (
           <UsageDataError entity="Database I/O" />
         ) : (
           <>
@@ -1754,10 +1876,11 @@ function AiGatewayCostUsage({
   projectId,
   componentPrefix,
 }: DetailSectionProps) {
-  const [viewMode, setViewMode] = useGlobalLocalStorage<AiGatewayGroupBy>(
+  const [storedViewMode, setViewMode] = useGlobalLocalStorage<AiGatewayGroupBy>(
     "usageViewMode_aiGateway",
     "byProject",
   );
+  const { viewMode, functionViewEnabled } = useFunctionViewMode(storedViewMode);
   const [selectedDate, setSelectedDate] = useState<number | null>(null);
   const { data, error } = useAiGatewayCostPerDayByProject(
     team.id,
@@ -1781,13 +1904,31 @@ function AiGatewayCostUsage({
             <GroupBySelector
               value={viewMode}
               onChange={setViewMode}
-              options={AI_GATEWAY_GROUP_BY_OPTIONS}
+              options={
+                functionViewEnabled
+                  ? AI_GATEWAY_GROUP_BY_OPTIONS
+                  : AI_GATEWAY_GROUP_BY_OPTIONS.filter(
+                      (option) => option.value !== "byFunction",
+                    )
+              }
             />
           </>
         }
       >
         <div className="px-4">
-          {viewMode === "byModel" ? (
+          {viewMode === "byFunction" ? (
+            <FunctionUsageView
+              teamId={team.id}
+              dateRange={dateRange}
+              projectId={projectId}
+              componentPrefix={componentPrefix}
+              getValue={getAiGatewayCost}
+              quantityType="currency"
+              entity="AI gateway spend"
+              selectedDate={selectedDate}
+              setSelectedDate={setSelectedDate}
+            />
+          ) : viewMode === "byModel" ? (
             byModelError ? (
               <UsageDataError entity="AI gateway spend" />
             ) : byModel === undefined ? (
@@ -1826,11 +1967,11 @@ function DataEgressUsage({
   projectId,
   componentPrefix,
 }: DetailSectionProps) {
-  const [storedViewMode, setViewMode] = useGlobalLocalStorage<GroupBy>(
+  const [storedViewMode, setViewMode] = useGlobalLocalStorage<FunctionGroupBy>(
     "usageViewMode_businessDataEgress",
     "byType",
   );
-  const viewMode = storedViewMode;
+  const { viewMode, functionViewEnabled } = useFunctionViewMode(storedViewMode);
 
   const [selectedDate, setSelectedDate] = useState<number | null>(null);
   const { data, error } = useDataEgressPerDayByProject(
@@ -1854,13 +1995,27 @@ function DataEgressUsage({
           <GroupBySelector
             value={viewMode}
             onChange={setViewMode}
-            options={GROUP_BY_OPTIONS}
+            options={
+              functionViewEnabled ? FUNCTION_GROUP_BY_OPTIONS : GROUP_BY_OPTIONS
+            }
           />
         </>
       }
     >
       <div className="px-4">
-        {error ? (
+        {viewMode === "byFunction" ? (
+          <FunctionUsageView
+            teamId={team.id}
+            dateRange={dateRange}
+            projectId={projectId}
+            componentPrefix={componentPrefix}
+            getValue={getDataEgress}
+            quantityType={"storage"}
+            entity={"Data egress"}
+            selectedDate={selectedDate}
+            setSelectedDate={setSelectedDate}
+          />
+        ) : error ? (
           <UsageDataError entity="Data egress" />
         ) : (
           <>
@@ -1903,11 +2058,11 @@ function SearchQueriesUsage({
   projectId,
   componentPrefix,
 }: DetailSectionProps) {
-  const [storedViewMode, setViewMode] = useGlobalLocalStorage<GroupBy>(
+  const [storedViewMode, setViewMode] = useGlobalLocalStorage<FunctionGroupBy>(
     "usageViewMode_businessSearchQueries",
     "byType",
   );
-  const viewMode = storedViewMode;
+  const { viewMode, functionViewEnabled } = useFunctionViewMode(storedViewMode);
 
   const [selectedDate, setSelectedDate] = useState<number | null>(null);
   const { data, error } = useSearchQueriesPerDayByProject(
@@ -1930,13 +2085,27 @@ function SearchQueriesUsage({
           <GroupBySelector
             value={viewMode}
             onChange={setViewMode}
-            options={GROUP_BY_OPTIONS}
+            options={
+              functionViewEnabled ? FUNCTION_GROUP_BY_OPTIONS : GROUP_BY_OPTIONS
+            }
           />
         </>
       }
     >
       <div className="px-4">
-        {error ? (
+        {viewMode === "byFunction" ? (
+          <FunctionUsageView
+            teamId={team.id}
+            dateRange={dateRange}
+            projectId={projectId}
+            componentPrefix={componentPrefix}
+            getValue={getSearchQueries}
+            quantityType={"textSearch"}
+            entity={"Search queries"}
+            selectedDate={selectedDate}
+            setSelectedDate={setSelectedDate}
+          />
+        ) : error ? (
           <UsageDataError entity="Search queries" />
         ) : (
           <>

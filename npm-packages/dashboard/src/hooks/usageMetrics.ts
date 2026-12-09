@@ -10,6 +10,7 @@ const QUERY_IDS_: {
   summary: DatabricksQueryId;
   backupStorageEstimate: DatabricksQueryId;
   functionBreakdown: DatabricksQueryId;
+  functionUsageByDay: DatabricksQueryId;
   deploymentsByClassAndRegion: DatabricksQueryId;
   deploymentCountByType: DatabricksQueryId;
   deploymentCountByStatus: DatabricksQueryId;
@@ -17,6 +18,7 @@ const QUERY_IDS_: {
   summary: USAGE_SUMMARY_QUERY_ID,
   backupStorageEstimate: "b58b3969-d916-460a-a7b6-210af082b24a",
   functionBreakdown: "76c86baa-418e-4d7f-ac21-46f397030595",
+  functionUsageByDay: "1494e223-155e-4ec3-9972-b5e0b6ca857c",
   deploymentsByClassAndRegion: "dfc73057-1948-4b99-a3bf-9ae802a395ee",
   deploymentCountByType: "34801c2e-06a8-4cc5-8ecc-dd412b908763",
   deploymentCountByStatus: "4bc3e942-951a-440a-be2a-7c833b77eee1",
@@ -116,6 +118,26 @@ export interface AggregatedFunctionMetrics {
   // Null on the `_rest` row, which spans every deployment type.
   deploymentType: UsageDeploymentType | null;
   componentPath: string;
+}
+
+// Usage per day and function. Functions outside the query's top-N are rolled
+// into a `REST_OF_FUNCTIONS` row per deployment and day.
+export interface DailyFunctionMetrics {
+  ds: string;
+  projectId: number;
+  function: string;
+  componentPath: string;
+  // "dev", "prod", "preview", "custom" or "local"; null for REST_OF_FUNCTIONS.
+  deploymentType: string | null;
+  callCount: number;
+  databaseIO: number; // bytes
+  queryMutationCompute: number; // GB-hours
+  actionComputeConvex: number; // GB-hours
+  actionComputeNode: number; // GB-hours
+  actionComputeUser: number; // GB-hours
+  searchQueries: number; // query-GB
+  dataEgress: number; // bytes
+  aiGatewayCost: number; // dollars
 }
 
 export interface DailyPerTagMetricsByProjectAndClass {
@@ -472,6 +494,84 @@ export function useUsageTeamMetricsByFunction(
         // SQL NULL arrives as "" (see useUsageQuery).
         deploymentType: (deploymentType || null) as UsageDeploymentType | null,
         componentPath,
+        aiGatewayCost: Number(aiGatewayCost),
+      }),
+    ),
+    error: undefined,
+  };
+}
+
+const FUNCTION_USAGE_BY_DAY_COLUMN_COUNT = 19;
+
+export function useFunctionUsagePerDay(
+  teamId: number,
+  period: DateRange | null,
+  projectId: number | null,
+  componentPrefix: string | null,
+): { data: DailyFunctionMetrics[] | undefined; error: any } {
+  const { data, error } = useUsageQuery({
+    queryId: QUERY_IDS_.functionUsageByDay,
+    teamId,
+    projectId,
+    period,
+    componentPrefix,
+  });
+
+  if (error) {
+    return { data: undefined, error };
+  }
+
+  // Rows are read by position, so a query whose columns changed would
+  // otherwise render other columns' values as functions and deployments.
+  const malformedRow = data?.find(
+    (row) => row.length !== FUNCTION_USAGE_BY_DAY_COLUMN_COUNT,
+  );
+  if (malformedRow) {
+    return {
+      data: undefined,
+      error: new Error(
+        `Expected ${FUNCTION_USAGE_BY_DAY_COLUMN_COUNT} columns from the function usage query, got ${malformedRow.length}`,
+      ),
+    };
+  }
+
+  return {
+    data: data?.map(
+      ([
+        _teamId,
+        ds,
+        projectIdField,
+        udfId,
+        componentPath,
+        deploymentType,
+        _deploymentClass,
+        _region,
+        callCount,
+        dbIngressSize,
+        dbEgressSize,
+        queryMutationCompute,
+        actionComputeConvex,
+        actionComputeNode,
+        actionComputeUser,
+        textSearchGb,
+        vectorSearchGb,
+        dataEgress,
+        aiGatewayCost,
+      ]) => ({
+        ds,
+        projectId: Number(projectIdField),
+        function: udfId,
+        componentPath,
+        // SQL NULL arrives as "" (see useUsageQuery).
+        deploymentType: deploymentType || null,
+        callCount: Number(callCount),
+        databaseIO: Number(dbIngressSize) + Number(dbEgressSize),
+        queryMutationCompute: Number(queryMutationCompute) / 60 / 60,
+        actionComputeConvex: Number(actionComputeConvex) / 60 / 60,
+        actionComputeNode: Number(actionComputeNode) / 60 / 60,
+        actionComputeUser: Number(actionComputeUser) / 60 / 60,
+        searchQueries: Number(textSearchGb) + Number(vectorSearchGb),
+        dataEgress: Number(dataEgress),
         aiGatewayCost: Number(aiGatewayCost),
       }),
     ),

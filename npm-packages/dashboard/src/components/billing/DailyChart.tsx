@@ -4,6 +4,7 @@ import {
   Fragment,
   isValidElement,
   useContext,
+  useEffect,
   useMemo,
   useRef,
 } from "react";
@@ -65,6 +66,13 @@ export function useChartDays(rows: { ds: string }[]) {
 const TOOLTIP_GAP = 8;
 const VIEWPORT_PADDING = 20;
 
+type UsageChartTooltipItem = {
+  key: string;
+  name: React.ReactNode;
+  value: number;
+  className?: string;
+};
+
 /**
  * Renders the tooltip into a portal so it can overflow the chart card. It is
  * anchored to the hovered day's column (beside it, aligned with the top of the
@@ -124,15 +132,12 @@ function UsageChartTooltip({
   date,
   items,
   quantityType,
+  listRef,
 }: {
   date: number;
-  items: {
-    key: string;
-    name: React.ReactNode;
-    value: number;
-    className?: string;
-  }[];
+  items: UsageChartTooltipItem[];
   quantityType: QuantityType;
+  listRef: React.Ref<HTMLDivElement>;
 }) {
   const showTotal = items.length > 1;
   return (
@@ -146,7 +151,13 @@ function UsageChartTooltip({
           timeZone: "UTC",
         })}
       </div>
-      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
+      {/* The tooltip ignores the pointer, so the chart scrolls long lists on
+          wheel events. Keyed by day so each day's list starts at the top. */}
+      <div
+        key={date}
+        ref={listRef}
+        className="-mr-2 scrollbar grid max-h-[min(20rem,calc(100dvh-10rem))] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 overflow-y-auto pr-2"
+      >
         {items.map(({ key, name, value, className }) => (
           <Fragment key={key}>
             <svg className="size-2.5" viewBox="0 0 10 10" aria-hidden>
@@ -158,19 +169,18 @@ function UsageChartTooltip({
             </span>
           </Fragment>
         ))}
-        {showTotal && (
-          <>
-            <div className="col-span-3 my-0.5 border-t" />
-            <span className="col-span-2 font-semibold">Total</span>
-            <span className="text-right font-semibold tabular-nums">
-              {formatQuantity(
-                items.reduce((sum, { value }) => sum + value, 0),
-                quantityType,
-              )}
-            </span>
-          </>
-        )}
       </div>
+      {showTotal && (
+        <div className="mt-1.5 flex justify-between gap-2 border-t pt-1.5 font-semibold">
+          <span>Total</span>
+          <span className="tabular-nums">
+            {formatQuantity(
+              items.reduce((sum, { value }) => sum + value, 0),
+              quantityType,
+            )}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -223,6 +233,28 @@ export function DailyChart({
   const [containerRef, { width: containerWidth }] =
     useMeasure<HTMLDivElement>();
   const chartRef = useRef<HTMLDivElement>(null);
+  const tooltipListRef = useRef<HTMLDivElement>(null);
+  // Scrolls a long tooltip list with the wheel while the pointer is over the
+  // chart. The page scrolls once the list reaches its end. A native listener
+  // is used because React's wheel listener is passive and can't prevent the
+  // page from scrolling.
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return undefined;
+    const onWheel = (event: WheelEvent) => {
+      const list = tooltipListRef.current;
+      if (!list || event.deltaY === 0) return;
+      const canScroll =
+        event.deltaY > 0
+          ? list.scrollTop + list.clientHeight < list.scrollHeight - 1
+          : list.scrollTop > 0;
+      if (!canScroll) return;
+      event.preventDefault();
+      list.scrollTop += event.deltaY;
+    };
+    chart.addEventListener("wheel", onWheel, { passive: false });
+    return () => chart.removeEventListener("wheel", onWheel);
+  }, []);
   const ticks = useMemo(() => {
     if (containerWidth === 0) {
       return [];
@@ -319,6 +351,7 @@ export function DailyChart({
                   .reverse();
                 if (
                   hideTooltip ||
+                  !coordinate ||
                   items.length === 0 ||
                   label === undefined ||
                   label === null
@@ -336,6 +369,7 @@ export function DailyChart({
                       date={Number(label)}
                       items={items}
                       quantityType={quantityType}
+                      listRef={tooltipListRef}
                     />
                   </PortalTooltip>
                 );

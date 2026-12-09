@@ -29,6 +29,7 @@ export const flagDefaults: {
   agentsPage: boolean;
   codemirrorEditors: boolean;
   fastClearTable: boolean;
+  usageFunctionBreakdownInMetrics: boolean;
   enableIntegrationLinks: { enabled_integrations: string[] };
 } = {
   allowDefaultEnvRollout: false,
@@ -58,6 +59,7 @@ export const flagDefaults: {
   agentsPage: false,
   codemirrorEditors: false,
   fastClearTable: false,
+  usageFunctionBreakdownInMetrics: false,
   enableIntegrationLinks: { enabled_integrations: [] },
 };
 

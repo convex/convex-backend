@@ -56,13 +56,32 @@ export const BUSINESS_DATABASE_GROUP_BY_OPTIONS: Option<BusinessDatabaseGroupBy>
 
 // Type for the AI Gateway section (byModel instead of byType; the section has
 // no per-type query yet)
-export type AiGatewayGroupBy = "byProject" | "byModel";
+export type AiGatewayGroupBy = "byProject" | "byModel" | "byFunction";
 
 // Options for AiGatewayGroupBy (byProject, byModel)
 export const AI_GATEWAY_GROUP_BY_OPTIONS: Option<AiGatewayGroupBy>[] = [
   { label: "Project", value: "byProject" },
   { label: "Model", value: "byModel" },
+  { label: "Function", value: "byFunction" },
 ];
+
+// Sections whose usage the per-function query reports
+export type FunctionGroupBy = GroupBy | "byFunction";
+export type BusinessFunctionGroupBy = BusinessGroupBy | "byFunction";
+
+export const FUNCTION_GROUP_BY_OPTIONS: Option<FunctionGroupBy>[] = [
+  { label: "Type", value: "byType" },
+  { label: "Project", value: "byProject" },
+  { label: "Function", value: "byFunction" },
+];
+
+export const BUSINESS_FUNCTION_GROUP_BY_OPTIONS: Option<BusinessFunctionGroupBy>[] =
+  [
+    { label: "Type", value: "byType" },
+    { label: "Project", value: "byProject" },
+    { label: "Function", value: "byFunction" },
+    { label: "Deployment class", value: "byDeploymentClass" },
+  ];
 
 export function GroupBySelector<T extends string>({
   value,
