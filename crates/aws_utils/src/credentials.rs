@@ -23,15 +23,14 @@ use tokio::sync::OnceCell;
 
 /// The minimum lifetime of a credential returned by the
 /// CachingCredentialProvider. The default value is sufficient to cover the
-/// 15-minute RDS token lifetime, as well as the 10 minutes required for
-/// presigned upload URLs used by the Node executor.
+/// 15-minute RDS token and the 28-minute (1680s) external deps upload URL.
 ///
 /// If the underlying credential provider returns credentials with a shorter
 /// lifetime than this margin, they're returned to the caller and refreshed
 /// again on the next request. Keep the margin below the credentials' lifetime
 /// to allow reuse between requests.
 static REFRESH_MARGIN: LazyLock<Duration> = LazyLock::new(|| {
-    Duration::from_secs(env_config("AWS_CREDENTIALS_REFRESH_MARGIN_SECS", 20 * 60))
+    Duration::from_secs(env_config("AWS_CREDENTIALS_REFRESH_MARGIN_SECS", 30 * 60))
 });
 
 /// How long credentials without an expiry (e.g. static access keys) are cached

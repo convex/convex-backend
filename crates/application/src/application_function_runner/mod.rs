@@ -43,9 +43,11 @@ use common::{
         APPLICATION_MAX_CONCURRENT_NODE_ACTIONS,
         APPLICATION_MAX_CONCURRENT_QUERIES,
         APPLICATION_MAX_CONCURRENT_V8_ACTIONS,
+        AWS_LAMBDA_TIMEOUT_BUFFER,
         AWS_STATIC_LAMBDA_MEMORY_LIMIT_MB,
         DEFAULT_APPLICATION_MAX_FUNCTION_CONCURRENCY,
         ISOLATE_MAX_USER_HEAP_SIZE,
+        NODE_ACTION_USER_TIMEOUT,
         UDF_EXECUTOR_OCC_INITIAL_BACKOFF,
         UDF_EXECUTOR_OCC_MAX_BACKOFF,
         UDF_EXECUTOR_OCC_MAX_RETRIES,
@@ -249,7 +251,19 @@ use crate::{
 mod http_routing;
 mod metrics;
 
-static BUILD_DEPS_TIMEOUT: LazyLock<Duration> = LazyLock::new(|| Duration::from_secs(600));
+static BUILD_DEPS_UPLOAD_URL_TTL: LazyLock<Duration> = LazyLock::new(|| {
+    build_deps_upload_url_ttl(*NODE_ACTION_USER_TIMEOUT, *AWS_LAMBDA_TIMEOUT_BUFFER)
+});
+
+/// Upload happens at the end of the Lambda run, so the URL must outlive it.
+/// The 1680s floor covers 1530s Lambdas after a `NODE_ACTION_USER_TIMEOUT`
+/// rollback and stays under the 1800s `AWS_CREDENTIALS_REFRESH_MARGIN_SECS`.
+pub(crate) fn build_deps_upload_url_ttl(
+    user_timeout: Duration,
+    lambda_buffer: Duration,
+) -> Duration {
+    (user_timeout + lambda_buffer + Duration::from_secs(60)).max(Duration::from_secs(1680))
+}
 
 /// Wrapper for [IsolateClient]s and [FunctionRunner]s that determines where to
 /// route requests.
@@ -1930,21 +1944,47 @@ impl<RT: Runtime> ApplicationFunctionRunner<RT> {
     ) -> anyhow::Result<Result<ExternalDepsPackage, JsError>> {
         let (object_key, upload_url) = self
             .modules_storage
-            .presigned_upload_url(*BUILD_DEPS_TIMEOUT)
+            .presigned_upload_url(*BUILD_DEPS_UPLOAD_URL_TTL)
             .await?;
         let request = BuildDepsRequest {
             deps: deps.clone(),
             upload_url,
         };
-        let build_deps_res = self.node_actions.build_deps(request).await?;
-        Ok(
-            build_deps_res.map(move |(digest, package_size)| ExternalDepsPackage {
-                storage_key: object_key,
-                sha256: digest,
-                deps,
-                package_size,
-            }),
-        )
+        let (digest, package_size) = match self.node_actions.build_deps(request).await? {
+            Ok(result) => result,
+            Err(js_error) => return Ok(Err(js_error)),
+        };
+        // `build_deps.ts` ignores the PUT status (e.g. an expired URL), so
+        // reject missing or truncated uploads before caching for later pushes.
+        let attributes = self
+            .modules_storage
+            .get_object_attributes(&object_key)
+            .await
+            .with_context(|| {
+                format!(
+                    "Failed to verify external deps package {} in storage",
+                    &*object_key
+                )
+            })?
+            .with_context(|| {
+                format!(
+                    "External deps package {} was not uploaded to storage",
+                    &*object_key
+                )
+            })?;
+        anyhow::ensure!(
+            attributes.size == package_size.zipped_size_bytes as u64,
+            "External deps package {} has {} bytes in storage, expected {}",
+            &*object_key,
+            attributes.size,
+            package_size.zipped_size_bytes
+        );
+        Ok(Ok(ExternalDepsPackage {
+            storage_key: object_key,
+            sha256: digest,
+            deps,
+            package_size,
+        }))
     }
 
     #[fastrace::trace]

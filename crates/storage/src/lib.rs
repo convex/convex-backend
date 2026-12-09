@@ -1086,17 +1086,23 @@ impl<RT: Runtime> Storage for LocalDirStorage<RT> {
         &self,
         key: &FullyQualifiedObjectKey,
     ) -> anyhow::Result<Option<ObjectAttributes>> {
-        let path = Path::new(key.as_str());
-        let mut buf = vec![];
-        let result = File::open(path);
-        if result.is_err() {
-            return Ok(None);
+        // A key's path can be a directory of other objects or lie under an
+        // object's file. Either way the key is missing.
+        match fs::metadata(key.as_str()) {
+            Ok(metadata) if metadata.is_file() => Ok(Some(ObjectAttributes {
+                size: metadata.len(),
+            })),
+            Ok(_) => Ok(None),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                ) =>
+            {
+                Ok(None)
+            },
+            Err(e) => Err(e.into()),
         }
-        let mut file = result.unwrap();
-        file.read_to_end(&mut buf)?;
-        Ok(Some(ObjectAttributes {
-            size: buf.len() as u64,
-        }))
     }
 
     fn storage_type_proto(&self) -> pb::searchlight::StorageType {

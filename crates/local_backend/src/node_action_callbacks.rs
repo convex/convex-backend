@@ -35,7 +35,7 @@ use common::{
         ExtractClientVersion,
         HttpResponseError,
     },
-    knobs::V8_ACTION_USER_TIMEOUT,
+    knobs::MAX_ACTION_USER_TIMEOUT,
     runtime::UnixTimestamp,
     types::{
         AttributionClaims,
@@ -672,9 +672,8 @@ async fn check_actions_token(
         .to_str()
         .context("Callback token must be an ASCII string")?;
 
-    // Tokens are valid for 2x the action timeout, which should be more than enough
-    // assuming the timeout measures in tens of seconds.
-    let validity = 2 * *V8_ACTION_USER_TIMEOUT;
+    // Tokens are valid for 2x the longest action timeout across V8 and Node.
+    let validity = 2 * *MAX_ACTION_USER_TIMEOUT;
     st.application
         .key_broker()
         .check_action_token(&token.to_owned(), validity)

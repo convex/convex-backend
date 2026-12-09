@@ -97,7 +97,7 @@ pub static UDF_METRICS_MIN_DURATION: LazyLock<Duration> =
 
 /// Maximum duration to record in a histogram bucket.
 pub static UDF_METRICS_MAX_DURATION: LazyLock<Duration> = LazyLock::new(|| {
-    Duration::from_millis(env_config("UDF_METRICS_MAX_DURATION_MS", 15 * 60 * 1000))
+    Duration::from_millis(env_config("UDF_METRICS_MAX_DURATION_MS", 30 * 60 * 1000))
 });
 
 /// How many significant figures to store in a histogram bucket.
@@ -216,7 +216,7 @@ pub static V8_ACTION_USER_TIMEOUT: LazyLock<Duration> =
 /// NOTE: If you update this, make sure to update the actions resource limits in
 /// the docs.
 pub static NODE_ACTION_USER_TIMEOUT: LazyLock<Duration> =
-    LazyLock::new(|| Duration::from_secs(env_config("NODE_ACTION_USER_TIMEOUT_SECS", 600)));
+    LazyLock::new(|| Duration::from_secs(env_config("NODE_ACTION_USER_TIMEOUT_SECS", 1500)));
 
 /// Upper bound for user action execution across the V8 and Node runtimes.
 pub static MAX_ACTION_USER_TIMEOUT: LazyLock<Duration> =
@@ -1636,7 +1636,11 @@ pub static FUNRUN_MAX_CPU_PRESSURE: LazyLock<f64> =
 ///
 /// You can check go/num-instances-with-lambdas
 pub static AWS_LAMBDA_DEPLOY_SPLAY: LazyLock<Duration> =
-    LazyLock::new(|| Duration::from_secs(env_config("AWS_LAMBDA_DEPLOY_SPLAY_SECONDS", 172800)));
+    LazyLock::new(|| Duration::from_secs(env_config("AWS_LAMBDA_DEPLOY_SPLAY_SECONDS", 345600)));
+
+/// Headroom over NODE_ACTION_USER_TIMEOUT for cold start and response flush.
+pub static AWS_LAMBDA_TIMEOUT_BUFFER: LazyLock<Duration> =
+    LazyLock::new(|| Duration::from_secs(env_config("AWS_LAMBDA_TIMEOUT_BUFFER_SECS", 30)));
 
 /// How long of a window to debounce static lambda deployments. Don't allow too
 /// many static deploys in a small window to protect the infrastructure.
@@ -2273,7 +2277,7 @@ pub static SEND_COMMIT_MESSAGE_TIMEOUT_MILLIS: LazyLock<Duration> =
 /// Identity. Notably V8_ACTION_USER_TIMEOUT and NODE_ACTION_USER_TIMEOUT.
 pub static ADMIN_IDENTITY_EXPIRATION_DELAY: LazyLock<Duration> = LazyLock::new(|| {
     max(
-        *V8_ACTION_USER_TIMEOUT,
+        *MAX_ACTION_USER_TIMEOUT,
         Duration::from_secs(env_config("ADMIN_IDENTITY_EXPIRATION_DELAY_SECS", 2000)),
     )
 });
