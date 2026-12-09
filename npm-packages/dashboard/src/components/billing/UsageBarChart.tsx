@@ -16,6 +16,8 @@ const SINGLE_BAR_WIDTH = 91;
 
 const MS_IN_DAY = 24 * 60 * 60 * 1000;
 
+const BAR_COLOR_MAP = new Map([["value", "fill-chart-line-1"]]);
+
 export function UsageStackedBarChart({
   rows,
   categories,
@@ -171,7 +173,6 @@ export function UsageStackedBarChart({
         <DailyChart
           data={chartData}
           quantityType={quantityType}
-          showCategoryInTooltip
           colorMap={colorMap}
           yAxisWidth={quantityType === "actionCompute" ? 80 : 60}
           hideTooltip={selectedDate !== null}
@@ -274,13 +275,14 @@ export function UsageBarChart({
       <DailyChart
         data={chartData}
         quantityType={quantityType}
+        colorMap={BAR_COLOR_MAP}
         yAxisWidth={quantityType === "actionCompute" ? 80 : 60}
       >
         <Bar
           dataKey="value"
           isAnimationActive={false}
-          className="fill-chart-line-1"
-          name={quantityType === "unit" ? entity : "bytes"}
+          className={BAR_COLOR_MAP.get("value")}
+          name={entity}
           barSize={chartData.length === 1 ? SINGLE_BAR_WIDTH : undefined}
           minPointSize={4}
         />

@@ -1,11 +1,4 @@
-import {
-  createContext,
-  useContext,
-  useMemo,
-  useRef,
-  useState,
-  useEffect,
-} from "react";
+import { createContext, Fragment, useContext, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
   BarChart,
@@ -15,9 +8,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { TooltipContentProps } from "recharts";
 import { useMeasure } from "react-use";
-import { ChartTooltip } from "@common/elements/ChartTooltip";
 import { toNumericUTC } from "@common/lib/format";
 import type { DateRange } from "api/usage";
 import {
@@ -61,58 +52,46 @@ export function useChartDays(rows: { ds: string }[]) {
   }, [rows, period]);
 }
 
+// Horizontal gap between the hovered day's column and the tooltip, in pixels.
+const TOOLTIP_GAP = 8;
+const VIEWPORT_PADDING = 20;
+
+/**
+ * Renders the tooltip into a portal so it can overflow the chart card. It is
+ * anchored to the hovered day's column (beside it, aligned with the top of the
+ * chart) so it only moves when the hovered day changes.
+ */
 function PortalTooltip({
   active,
-  payload,
-  label,
   coordinate,
-  content,
   chartRef,
-  hideTooltip,
-}: any) {
-  const tooltipRef = useRef<HTMLDivElement>(null);
-  const [tooltipSize, setTooltipSize] = useState<{
-    width: number;
-    height: number;
-  } | null>(null);
+  halfDayWidth,
+  children,
+}: React.PropsWithChildren<{
+  active?: boolean;
+  coordinate?: { x: number; y: number };
+  chartRef: React.RefObject<HTMLDivElement | null>;
+  halfDayWidth: number;
+}>) {
+  const [tooltipRef, { width: tooltipWidth, height: tooltipHeight }] =
+    useMeasure<HTMLDivElement>();
 
-  // Measure tooltip size after render
-  useEffect(() => {
-    if (tooltipRef.current) {
-      const { width, height } = tooltipRef.current.getBoundingClientRect();
-      setTooltipSize({ width, height });
-    }
-  }, [active, payload, label]);
+  const rect = chartRef.current?.getBoundingClientRect();
+  if (!active || !coordinate || !rect) return null;
 
-  if (!active || !coordinate || hideTooltip) return null;
+  const columnCenter = rect.left + coordinate.x;
 
-  // The coordinate is relative to the chart SVG, so we need to convert it to viewport coordinates
-  // by adding the chart's position on the page
-  const rect = chartRef?.current?.getBoundingClientRect();
-
-  const offset = 10;
-  let left = (rect?.left || 0) + coordinate.x + offset;
-  let top = (rect?.top || 0) + coordinate.y + offset;
-
-  // Use actual tooltip dimensions if available, otherwise use estimates
-  const tooltipWidth = tooltipSize?.width || 300;
-  const tooltipHeight = tooltipSize?.height || 150;
-  const viewportPadding = 20;
-
-  // Check if tooltip would overflow right edge (with some padding)
-  if (left + tooltipWidth > window.innerWidth - viewportPadding) {
-    // Position to the left of cursor
-    left = (rect?.left || 0) + coordinate.x - offset - tooltipWidth;
-    // Ensure it doesn't go off the left edge
-    left = Math.max(offset, left);
+  let left = columnCenter + halfDayWidth + TOOLTIP_GAP;
+  if (left + tooltipWidth > window.innerWidth - VIEWPORT_PADDING) {
+    left = Math.max(
+      VIEWPORT_PADDING,
+      columnCenter - halfDayWidth - TOOLTIP_GAP - tooltipWidth,
+    );
   }
-
-  // Check if tooltip would overflow bottom edge (with some padding)
-  if (top + tooltipHeight > window.innerHeight - viewportPadding) {
-    top = (rect?.top || 0) + coordinate.y - offset - tooltipHeight;
-    // Ensure it doesn't go off the top edge
-    top = Math.max(offset, top);
-  }
+  const top = Math.max(
+    VIEWPORT_PADDING,
+    Math.min(rect.top, window.innerHeight - VIEWPORT_PADDING - tooltipHeight),
+  );
 
   return createPortal(
     <div
@@ -123,34 +102,85 @@ function PortalTooltip({
         top,
         pointerEvents: "none",
         zIndex: 9999,
-        fontSize: "12px",
+        visibility: tooltipWidth > 0 ? "visible" : "hidden",
       }}
     >
-      {content({ active, payload, label })}
+      {children}
     </div>,
     document.body,
   );
 }
 
+function UsageChartTooltip({
+  date,
+  items,
+  quantityType,
+}: {
+  date: number;
+  items: {
+    key: string;
+    name: React.ReactNode;
+    value: number;
+    className?: string;
+  }[];
+  quantityType: QuantityType;
+}) {
+  const showTotal = items.length > 1;
+  return (
+    <div className="max-w-96 min-w-48 rounded-md border bg-background-secondary px-3 py-2 text-xs text-content-primary shadow-md">
+      <div className="mb-1.5 font-semibold">
+        {new Date(date).toLocaleDateString("en-us", {
+          weekday: "short",
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+          timeZone: "UTC",
+        })}
+      </div>
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
+        {items.map(({ key, name, value, className }) => (
+          <Fragment key={key}>
+            <svg className="size-2.5" viewBox="0 0 10 10" aria-hidden>
+              <circle cx="5" cy="5" r="5" className={className} />
+            </svg>
+            <span className="truncate text-content-secondary">{name}</span>
+            <span className="text-right font-medium tabular-nums">
+              {formatQuantity(value, quantityType)}
+            </span>
+          </Fragment>
+        ))}
+        {showTotal && (
+          <>
+            <div className="col-span-3 my-0.5 border-t" />
+            <span className="col-span-2 font-semibold">Total</span>
+            <span className="text-right font-semibold tabular-nums">
+              {formatQuantity(
+                items.reduce((sum, { value }) => sum + value, 0),
+                quantityType,
+              )}
+            </span>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function DailyChart({
   data,
-  showCategoryInTooltip = false,
   children,
   quantityType,
   colorMap,
   yAxisWidth = 60,
-  customTooltip,
+  tooltipNames,
   hideTooltip = false,
 }: React.PropsWithChildren<{
   data: { dateNumeric: number }[];
-  categoryInTooltip?: boolean;
-  showCategoryInTooltip?: boolean;
   quantityType: QuantityType;
   colorMap?: Map<string, string>;
   yAxisWidth?: number;
-  customTooltip?: (
-    props: TooltipContentProps<any, any>,
-  ) => React.ReactElement | null;
+  /** Tooltip names by series `dataKey`. Defaults to each series' `name`. */
+  tooltipNames?: Map<string, React.ReactNode>;
   hideTooltip?: boolean;
 }>) {
   const { daysWithValues, minDate, daysCount } = useMemo(() => {
@@ -184,6 +214,11 @@ export function DailyChart({
       .map((i) => minDate + i * daysByTick * MS_IN_DAY)
       .filter((day) => daysWithValues.has(day));
   }, [containerWidth, daysCount, minDate, daysWithValues]);
+
+  // Approximates the plot area as the container minus the y-axis and the
+  // x-axis left padding.
+  const halfDayWidth =
+    Math.max(0, containerWidth - yAxisWidth - 12) / daysCount / 2;
 
   return (
     <div ref={containerRef} className="h-full animate-fadeInFromLoading">
@@ -239,60 +274,43 @@ export function DailyChart({
               cursor={{
                 fill: undefined, // Set in globals.css
               }}
-              content={(props) => (
-                <PortalTooltip
-                  {...props}
-                  chartRef={chartRef}
-                  hideTooltip={hideTooltip}
-                  content={
-                    customTooltip ||
-                    (({ active, payload, label }: any) => (
-                      <ChartTooltip
-                        active={active}
-                        payload={payload
-                          ?.filter((dataPoint: any) => {
-                            const value = dataPoint.value as number;
-                            return value > 0;
-                          })
-                          .map((dataPoint: any) => {
-                            const prefix = showCategoryInTooltip
-                              ? `${dataPoint.name}: `
-                              : "";
-                            const value = dataPoint.value as number;
-                            const suffix =
-                              !showCategoryInTooltip && quantityType === "unit"
-                                ? ` ${dataPoint.name}`
-                                : "";
-                            const className = colorMap?.get(
-                              dataPoint.dataKey as string,
-                            );
-                            return {
-                              ...dataPoint,
-                              ...(className && { className }),
-                              formattedValue:
-                                prefix +
-                                formatQuantity(value, quantityType) +
-                                suffix,
-                            };
-                          })
-                          .reverse()}
-                        label={
-                          label !== null && label !== undefined
-                            ? new Date(label).toLocaleDateString("en-us", {
-                                year: "numeric",
-                                month: "long",
-                                day: "numeric",
-                                timeZone: "UTC",
-                              })
-                            : ""
-                        }
-                        showLegend={showCategoryInTooltip}
-                      />
-                    ))
-                  }
-                />
-              )}
-              labelClassName="font-semibold"
+              content={({ active, payload, label, coordinate }) => {
+                const items = (payload ?? [])
+                  .filter(({ value }) => (value as number) > 0)
+                  .map((dataPoint) => {
+                    const dataKey = dataPoint.dataKey as string;
+                    return {
+                      key: dataKey,
+                      name: tooltipNames?.get(dataKey) ?? dataPoint.name,
+                      value: dataPoint.value as number,
+                      className: colorMap?.get(dataKey),
+                    };
+                  })
+                  // Top of the stack first, matching the bars.
+                  .reverse();
+                if (
+                  hideTooltip ||
+                  items.length === 0 ||
+                  label === undefined ||
+                  label === null
+                ) {
+                  return null;
+                }
+                return (
+                  <PortalTooltip
+                    active={active}
+                    coordinate={coordinate}
+                    chartRef={chartRef}
+                    halfDayWidth={halfDayWidth}
+                  >
+                    <UsageChartTooltip
+                      date={Number(label)}
+                      items={items}
+                      quantityType={quantityType}
+                    />
+                  </PortalTooltip>
+                );
+              }}
             />
             {children}
           </BarChart>

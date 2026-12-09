@@ -63,103 +63,6 @@ function TableDisplayName({
   );
 }
 
-// Custom tooltip component that renders table names
-function TableTooltipItem({
-  projectId,
-  tableName,
-  value,
-  color,
-  quantityType,
-}: {
-  projectId: number | "_rest";
-  tableName: string;
-  value: number;
-  color: string;
-  quantityType: QuantityType;
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <svg className="size-3 shrink-0" viewBox="0 0 50 50" aria-hidden>
-        <circle cx="25" cy="25" r="25" className={color} />
-      </svg>
-      <span className="tabular-nums">
-        <TableDisplayName projectId={projectId} tableName={tableName} />:{" "}
-        {formatQuantity(value, quantityType)}
-      </span>
-    </div>
-  );
-}
-
-// Custom tooltip that can render table names
-function TableChartTooltip({
-  active,
-  payload,
-  label,
-  quantityType,
-  colorMap,
-}: {
-  active?: boolean;
-  payload?: readonly any[];
-  label?: any;
-  quantityType: QuantityType;
-  colorMap: Map<string, string>;
-}) {
-  if (!active || !payload || payload.length === 0) {
-    return null;
-  }
-
-  // Filter to items with value > 0 and extract table names
-  const items = payload
-    .filter((entry) => {
-      const value = entry.value as number;
-      return value > 0;
-    })
-    .reverse(); // Reverse to show highest value first
-
-  if (items.length === 0) {
-    return null;
-  }
-
-  const formattedDate = new Date(label).toLocaleDateString("en-us", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-
-  return (
-    <div className="rounded-sm border bg-background-secondary/70 p-3 backdrop-blur-[2px]">
-      <div className="mb-2 font-semibold">{formattedDate}</div>
-      <div className="space-y-1">
-        {items.map((entry, index) => {
-          // Extract project ID and table name from dataKey (format: "table_projectId_tableName")
-          const dataKey = entry.dataKey as string;
-          const projectTableStr = dataKey.replace("table_", "");
-          const parts = projectTableStr.split("_");
-          const projectId = projectTableStr.startsWith("_rest")
-            ? "_rest"
-            : Number(parts[0]);
-          const tableName = projectTableStr.startsWith("_rest")
-            ? "_rest"
-            : parts.slice(1).join("_");
-          const color = colorMap.get(entry.dataKey as string) || "";
-
-          return (
-            <TableTooltipItem
-              key={index}
-              projectId={projectId}
-              tableName={tableName}
-              value={entry.value as number}
-              color={color}
-              quantityType={quantityType}
-            />
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 // Detail item that includes project ID and table name
 interface TableDetailItem {
   projectId: number | "_rest";
@@ -308,6 +211,21 @@ export function UsageByTableChart({
     return map;
   }, [tableKeys]);
 
+  const tooltipNames = useMemo(
+    () =>
+      new Map(
+        tableKeys.map(({ key, projectId, tableName }) => [
+          `table_${key}`,
+          <TableDisplayName
+            key={key}
+            projectId={projectId}
+            tableName={tableName}
+          />,
+        ]),
+      ),
+    [tableKeys],
+  );
+
   // Items for the inline list: show day values when a date is selected, totals otherwise
   const detailItems = useMemo((): TableDetailItem[] => {
     if (selectedDate !== null) {
@@ -352,17 +270,10 @@ export function UsageByTableChart({
         <DailyChart
           data={chartData}
           quantityType={quantityType}
-          showCategoryInTooltip
           colorMap={colorMap}
           yAxisWidth={quantityType === "actionCompute" ? 80 : 60}
           hideTooltip={selectedDate !== null}
-          customTooltip={(props) => (
-            <TableChartTooltip
-              {...props}
-              quantityType={quantityType}
-              colorMap={colorMap}
-            />
-          )}
+          tooltipNames={tooltipNames}
         >
           {tableKeys.map(({ key }, index) => {
             const color = TABLE_COLORS[index % TABLE_COLORS.length];

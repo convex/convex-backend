@@ -54,100 +54,6 @@ function ProjectName({ projectId }: { projectId: number | string }) {
   );
 }
 
-// Custom tooltip component that renders project names
-function ProjectTooltipItem({
-  projectId,
-  value,
-  color,
-  quantityType,
-}: {
-  projectId: number | string;
-  value: number;
-  color: string;
-  quantityType: QuantityType;
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <svg className="size-3 shrink-0" viewBox="0 0 50 50" aria-hidden>
-        <circle cx="25" cy="25" r="25" className={color} />
-      </svg>
-      <span className="tabular-nums">
-        <ProjectName projectId={projectId} />:{" "}
-        {formatQuantity(value, quantityType)}
-      </span>
-    </div>
-  );
-}
-
-// Custom tooltip that can render project names with hooks
-function ProjectChartTooltip({
-  active,
-  payload,
-  label,
-  quantityType,
-  colorMap,
-}: {
-  active?: boolean;
-  payload?: readonly any[];
-  label?: string | number;
-  quantityType: QuantityType;
-  colorMap: Map<string, string>;
-}) {
-  if (!active || !payload || payload.length === 0) {
-    return null;
-  }
-
-  // Filter to items with value > 0 and extract project IDs
-  const items = payload
-    .filter((entry) => {
-      const value = entry.value as number;
-      return value > 0;
-    })
-    .reverse(); // Reverse to show highest value first
-
-  if (items.length === 0) {
-    return null;
-  }
-
-  const formattedDate =
-    label !== null && label !== undefined
-      ? new Date(label).toLocaleDateString("en-us", {
-          year: "numeric",
-          month: "long",
-          day: "numeric",
-          timeZone: "UTC",
-        })
-      : "";
-
-  return (
-    <div className="rounded-sm border bg-background-secondary/70 p-3 backdrop-blur-[2px]">
-      <div className="mb-2 font-semibold">{formattedDate}</div>
-      <div className="space-y-1">
-        {items.map((entry, index) => {
-          // Extract project ID from dataKey (format: "project_123")
-          const projectIdStr = (entry.dataKey as string).replace(
-            "project_",
-            "",
-          );
-          const projectId =
-            projectIdStr === "_rest" ? "_rest" : Number(projectIdStr);
-          const color = colorMap.get(entry.dataKey as string) || "";
-
-          return (
-            <ProjectTooltipItem
-              key={index}
-              projectId={projectId}
-              value={entry.value as number}
-              color={color}
-              quantityType={quantityType}
-            />
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 // Detail item that includes project ID for lazy loading
 interface ProjectDetailItem {
   projectId: number | string;
@@ -305,6 +211,17 @@ export function UsageByProjectChart({
     return map;
   }, [projectIds]);
 
+  const tooltipNames = useMemo(
+    () =>
+      new Map(
+        projectIds.map((projectId) => [
+          `project_${projectId}`,
+          <ProjectName key={projectId} projectId={projectId} />,
+        ]),
+      ),
+    [projectIds],
+  );
+
   // Items for the inline list: show day values when a date is selected, totals otherwise
   const detailItems = useMemo((): ProjectDetailItem[] => {
     if (selectedDate !== null) {
@@ -354,17 +271,10 @@ export function UsageByProjectChart({
         <DailyChart
           data={chartData}
           quantityType={quantityType}
-          showCategoryInTooltip
           colorMap={colorMap}
           yAxisWidth={quantityType === "actionCompute" ? 80 : 60}
           hideTooltip={selectedDate !== null}
-          customTooltip={(props) => (
-            <ProjectChartTooltip
-              {...props}
-              quantityType={quantityType}
-              colorMap={colorMap}
-            />
-          )}
+          tooltipNames={tooltipNames}
         >
           {projectIds.map((projectId, index) => {
             const color = PROJECT_COLORS[index % PROJECT_COLORS.length];
