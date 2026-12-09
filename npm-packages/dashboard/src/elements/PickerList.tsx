@@ -13,6 +13,7 @@ import {
 } from "@radix-ui/react-icons";
 import { Button } from "@ui/Button";
 import { Checkbox } from "@ui/Checkbox";
+import { Tooltip } from "@ui/Tooltip";
 import { cn } from "@ui/cn";
 import { HighlightMatch } from "elements/HighlightMatch";
 
@@ -29,6 +30,7 @@ export type PickerListItem = {
   // Shows a check, or a checkbox when \`multiple\` is set on the list.
   selected?: boolean;
   disabled?: boolean;
+  tip?: ReactNode;
   onSelect: () => void;
 };
 
@@ -181,12 +183,13 @@ export function PickerList({
                   >
                     {showChecks &&
                       (multiple ? (
-                        <Checkbox
-                          checked={!!item.selected}
-                          onChange={() => {}}
-                          className="pointer-events-none"
-                          aria-label={item.searchText ?? item.key}
-                        />
+                        <span aria-hidden className="flex">
+                          <Checkbox
+                            checked={!!item.selected}
+                            onChange={() => {}}
+                            className="pointer-events-none"
+                          />
+                        </span>
                       ) : (
                         <CheckIcon
                           className={cn(
@@ -195,12 +198,16 @@ export function PickerList({
                           )}
                         />
                       ))}
-                    <span className="min-w-0 grow truncate">
-                      {typeof item.label === "string" ? (
-                        <HighlightMatch text={item.label} query={query} />
-                      ) : (
-                        item.label
-                      )}
+                    <span className="min-w-0 grow">
+                      <Tooltip tip={item.tip} side="left">
+                        <span className="block truncate">
+                          {typeof item.label === "string" ? (
+                            <HighlightMatch text={item.label} query={query} />
+                          ) : (
+                            item.label
+                          )}
+                        </span>
+                      </Tooltip>
                     </span>
                     {item.trailing && (
                       <span className="flex min-w-0 shrink items-center truncate text-xs text-content-secondary">

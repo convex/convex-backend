@@ -1,17 +1,11 @@
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-} from "@radix-ui/react-icons";
+import { ChevronDownIcon } from "@radix-ui/react-icons";
 import { Button } from "@ui/Button";
-import { Checkbox } from "@ui/Checkbox";
 import { cn } from "@ui/cn";
 import { Link } from "@ui/Link";
-import { Loading } from "@ui/Loading";
 import { Popover } from "@ui/Popover";
 import sortBy from "lodash/sortBy";
 import { useState } from "react";
+import { PickerList } from "elements/PickerList";
 import type { CustomRoleResponse } from "@convex-dev/platform/managementApi";
 
 export type InviteRole =
@@ -64,7 +58,7 @@ export function InviteRolePicker({
       offset={[0, 4]}
       padding={false}
       portal
-      className="w-64 py-1"
+      className="w-64"
       asChild
       button={({ open }) => (
         <Button
@@ -100,9 +94,6 @@ export function InviteRolePicker({
     </Popover>
   );
 }
-
-const ITEM_CLASSES =
-  "flex w-full items-center gap-2 px-3 py-1.5 text-left text-content-primary hover:bg-background-tertiary focus-visible:bg-background-tertiary";
 
 // Mounted on each open, so a custom value reopens on its custom roles unless
 // they can't be picked.
@@ -143,103 +134,72 @@ function RolePickerPanel({
 
   if (view === "roles") {
     return (
-      <div className="flex flex-col text-sm">
-        {BUILT_IN_ROLES.map(({ role, label }) => (
-          <Button
-            key={role}
-            variant="unstyled"
-            className={ITEM_CLASSES}
-            onClick={() => {
+      <PickerList
+        label="Role"
+        onClose={close}
+        items={[
+          ...BUILT_IN_ROLES.map(({ role, label }) => ({
+            key: role,
+            label,
+            selected: value.role === role,
+            onSelect: () => {
               onChange({ role });
               close();
-            }}
-          >
-            <CheckIcon
-              className={cn(
-                "size-4 shrink-0",
-                value.role !== role && "invisible",
-              )}
-            />
-            {label}
-          </Button>
-        ))}
-        <Button
-          variant="unstyled"
-          className={cn(
-            ITEM_CLASSES,
-            "disabled:cursor-not-allowed disabled:text-content-tertiary disabled:hover:bg-transparent",
-          )}
-          disabled={customRolesDisabledReason !== undefined}
-          tip={customRolesDisabledReason}
-          tipSide="left"
-          onClick={() => setView("custom")}
-        >
-          <CheckIcon
-            className={cn(
-              "size-4 shrink-0",
-              value.role !== "custom" && "invisible",
-            )}
-          />
-          <span className="grow">Custom</span>
-          <ChevronRightIcon className="shrink-0 text-content-secondary" />
-        </Button>
-        <div className="mt-1 border-t px-3 pt-2 pb-1 text-xs">
+            },
+          })),
+          {
+            key: "custom",
+            label: "Custom",
+            selected: value.role === "custom",
+            hasSubmenu: true,
+            disabled: customRolesDisabledReason !== undefined,
+            tip: customRolesDisabledReason,
+            onSelect: () => setView("custom"),
+          },
+        ]}
+        footer={
           <Link
             href="https://docs.convex.dev/dashboard/teams#roles-and-permissions"
             target="_blank"
           >
             Learn about team roles
           </Link>
-        </div>
-      </div>
+        }
+      />
     );
   }
 
   return (
-    <div className="flex flex-col text-sm">
-      <Button
-        variant="unstyled"
-        className={cn(ITEM_CLASSES, "text-xs text-content-secondary")}
-        onClick={() => setView("roles")}
-      >
-        <ChevronLeftIcon className="size-4 shrink-0" />
-        Custom roles
-      </Button>
-      <div className="border-t pt-1">
-        {customRolesLoading ? (
-          <div className="px-3 py-1.5">
-            <Loading fullHeight={false} className="h-6 w-full" />
-          </div>
-        ) : customRoles.length === 0 ? (
-          <p className="px-3 py-1.5 text-xs text-content-secondary">
+    <PickerList
+      label="Custom roles"
+      searchPlaceholder="Search custom roles..."
+      onClose={close}
+      onBack={() => setView("roles")}
+      multiple
+      isLoading={customRolesLoading}
+      emptyMessage={
+        customRoles.length === 0 ? (
+          <>
             This team has no custom roles yet.{" "}
             <Link href={`/t/${teamSlug}/settings/custom-roles`}>
               Create one
             </Link>
-          </p>
-        ) : (
-          <div className="max-h-48 overflow-y-auto">
-            {customRoles.map((customRole) => (
-              <label
-                key={customRole.id}
-                className={cn(ITEM_CLASSES, "cursor-pointer")}
-              >
-                <Checkbox
-                  checked={selectedIds.includes(customRole.id)}
-                  onChange={() => toggleCustomRole(customRole.id)}
-                  aria-label={customRole.name}
-                />
-                <span className="truncate">{customRole.name}</span>
-              </label>
-            ))}
-          </div>
-        )}
-      </div>
-      <div className="mt-1 flex justify-end border-t px-3 pt-2 pb-1">
-        <Button size="xs" onClick={close}>
-          Done
-        </Button>
-      </div>
-    </div>
+          </>
+        ) : undefined
+      }
+      items={customRoles.map((customRole) => ({
+        key: customRole.id.toString(),
+        label: customRole.name,
+        selected: selectedIds.includes(customRole.id),
+        onSelect: () => toggleCustomRole(customRole.id),
+      }))}
+      footer={
+        <div className="flex justify-end">
+          <Button size="xs" onClick={close}>
+            Done
+          </Button>
+        </div>
+      }
+    />
   );
 }
