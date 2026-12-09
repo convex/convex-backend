@@ -1,5 +1,14 @@
 import { Meta, StoryObj } from "@storybook/nextjs";
-import { expect, fn, mocked, screen, userEvent, within } from "storybook/test";
+import { getRouter } from "@storybook/nextjs/router.mock";
+import {
+  expect,
+  fn,
+  mocked,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from "storybook/test";
 import type {
   DeletedDeployment,
   PlatformDeploymentResponse,
@@ -27,14 +36,14 @@ const day = 24 * hour;
 const project: ProjectResponse = {
   id: 7,
   teamId: 2,
-  teamSlug: "acme",
-  name: "My amazing app",
-  slug: "my-amazing-app",
+  teamSlug: "fellowship",
+  name: "Mithril Vault",
+  slug: "mithril-vault",
   createTime: now - 90 * day,
   prodDeploymentName: "musical-otter-456",
   devDeploymentName: "happy-capybara-123",
   prodDeploymentReference: "production",
-  devDeploymentReference: "dev/nicolas",
+  devDeploymentReference: "dev/frodo",
   tags: [],
 };
 
@@ -63,7 +72,7 @@ const liveDeployments: PlatformDeploymentResponse[] = [
     id: 11,
     name: "happy-capybara-123",
     deploymentType: "dev",
-    reference: "dev/nicolas",
+    reference: "dev/frodo",
     createTime: now - 30 * day,
     lastDeployTime: now - 5 * hour,
     deploymentUrl: "https://happy-capybara-123.convex.cloud",
@@ -88,14 +97,14 @@ const deletedDeployments: DeletedDeployment[] = [
     id: 21,
     name: "steady-moose-602",
     deploymentType: "prod",
-    reference: "production-eu",
+    reference: "production-rivendell",
     daysAgo: 0.1,
   }),
   deleted({
     id: 22,
     name: "calm-otter-456",
     deploymentType: "dev",
-    reference: "dev/jane",
+    reference: "dev/samwise",
     daysAgo: 1,
   }),
   deleted({
@@ -127,11 +136,11 @@ const meta = {
   args: {
     team: {
       id: 2,
-      slug: "acme",
-      name: "Acme Corp",
+      slug: "fellowship",
+      name: "The Fellowship",
       creator: 1,
       suspended: false,
-      referralCode: "ACME01",
+      referralCode: "FELLOW01",
       referredBy: null,
     },
     projectFilter: project.id,
@@ -142,12 +151,15 @@ const meta = {
       ...flagDefaults,
       deploymentRecovery: true,
     });
-    mocked(useProfile).mockReturnValue({ id: 1, email: "nicolas@acme.dev" });
+    mocked(useProfile).mockReturnValue({
+      id: 1,
+      email: "frodo@fellowship.example",
+    });
     mocked(useTeamMembers).mockReturnValue([
       {
         id: 1,
-        email: "nicolas@acme.dev",
-        name: "Nicolas Ettlin",
+        email: "frodo@fellowship.example",
+        name: "Frodo Baggins",
         role: "admin",
       },
     ]);
@@ -177,17 +189,18 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const openDisplayMenu = async (canvasElement: HTMLElement) => {
+const openFilterMenu = async (canvasElement: HTMLElement) => {
   await userEvent.click(
-    await within(canvasElement).findByRole("button", { name: "Display" }),
+    await within(canvasElement).findByRole("button", { name: "Filter" }),
   );
 };
 
 const showRecentlyDeleted = async (canvasElement: HTMLElement) => {
-  await openDisplayMenu(canvasElement);
-  await userEvent.click(await screen.findByText("Recently deleted"));
-  // Close the popover so the list is unobstructed.
-  await userEvent.keyboard("{Escape}");
+  await openFilterMenu(canvasElement);
+  await userEvent.click(await screen.findByRole("option", { name: "Status" }));
+  await userEvent.click(
+    await screen.findByRole("option", { name: "Recently deleted" }),
+  );
 };
 
 // Headless UI keeps focusable, aria-hidden focus sentinels around an open
@@ -205,20 +218,73 @@ const expectTooltip = async (text: string | RegExp) => {
 
 export const Live: Story = {};
 
-export const DisplayMenu: Story = {
-  parameters: openPopoverA11y,
+export const LiveWithFilters: Story = {
+  parameters: { nextjs: { router: { query: { type: "dev", creator: "1" } } } },
   play: async ({ canvasElement }) => {
-    await openDisplayMenu(canvasElement);
-    await screen.findByText("Recently deleted");
+    await within(canvasElement).findByRole("button", {
+      name: "Remove type filter",
+    });
   },
 };
 
-export const DisplayMenuRecentlyDeleted: Story = {
+export const EditFilterChip: Story = {
+  parameters: {
+    ...openPopoverA11y,
+    nextjs: { router: { query: { type: "dev" } } },
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole("button", {
+        name: "Type: Development",
+      }),
+    );
+    await userEvent.click(
+      await screen.findByRole("option", { name: "Production" }),
+    );
+    await expect(getRouter().push).toHaveBeenCalledWith(
+      { query: { type: "prod" } },
+      undefined,
+      { shallow: true },
+    );
+  },
+};
+
+export const ProjectSearchResetsOnClose: Story = {
   parameters: openPopoverA11y,
   play: async ({ canvasElement }) => {
-    await openDisplayMenu(canvasElement);
-    await userEvent.click(await screen.findByText("Recently deleted"));
-    await within(canvasElement).findByText("production-eu");
+    const chip = await within(canvasElement).findByRole("button", {
+      name: /^Project:/,
+    });
+    await userEvent.click(chip);
+    await userEvent.keyboard("shire");
+    await waitFor(() =>
+      expect(usePaginatedProjects).toHaveBeenLastCalledWith(
+        2,
+        expect.objectContaining({ q: "shire" }),
+      ),
+    );
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByPlaceholderText("Search projects...")).toBeNull(),
+    );
+    await waitFor(() =>
+      expect(usePaginatedProjects).toHaveBeenLastCalledWith(
+        2,
+        expect.objectContaining({ q: "" }),
+      ),
+    );
+  },
+};
+
+export const FilterMenu: Story = {
+  parameters: openPopoverA11y,
+  play: async ({ canvasElement }) => {
+    await openFilterMenu(canvasElement);
+    await screen.findByRole("option", { name: "Status" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("combobox", { name: "Filter by" })).toBeNull(),
+    );
   },
 };
 
@@ -226,8 +292,9 @@ export const RecentlyDeleted: Story = {
   play: async ({ canvasElement }) => {
     await showRecentlyDeleted(canvasElement);
     const canvas = within(canvasElement);
-    await canvas.findByText("production-eu");
-    await expect(canvas.getByLabelText("Search deployments")).toBeDisabled();
+    await canvas.findByText("production-rivendell");
+    await expect(canvas.queryByLabelText("Search deployments")).toBeNull();
+    await canvas.findByRole("button", { name: "Remove status filter" });
     // The preview deployment is listed but can't be recovered.
     const buttons = canvas.getAllByRole("button", { name: "Recover" });
     await expect(buttons[0]).toBeEnabled();
@@ -242,7 +309,7 @@ export const FlagOff: Story = {
   play: async ({ canvasElement }) => {
     await within(canvasElement).findByText("production");
     await expect(
-      within(canvasElement).queryByRole("button", { name: "Display" }),
+      within(canvasElement).queryByRole("button", { name: "Filter" }),
     ).toBeNull();
   },
 };
@@ -251,11 +318,11 @@ export const VercelManagedTeam: Story = {
   args: {
     team: {
       id: 2,
-      slug: "acme",
-      name: "Acme Corp",
+      slug: "fellowship",
+      name: "The Fellowship",
       creator: 1,
       suspended: false,
-      referralCode: "ACME01",
+      referralCode: "FELLOW01",
       referredBy: null,
       managedBy: "vercel",
     },
@@ -265,11 +332,55 @@ export const VercelManagedTeam: Story = {
 
 export const NoProjectSelected: Story = {
   args: { projectFilter: undefined },
+  parameters: openPopoverA11y,
   play: async ({ canvasElement }) => {
     await showRecentlyDeleted(canvasElement);
     await within(canvasElement).findByRole("heading", {
       name: "Select a project",
     });
+  },
+};
+
+export const FilterMenuKeyboard: Story = {
+  parameters: openPopoverA11y,
+  play: async ({ canvasElement }) => {
+    await openFilterMenu(canvasElement);
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await screen.findByRole("combobox", { name: "Type" });
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    await expect(getRouter().push).toHaveBeenCalledWith(
+      { query: { type: "dev" } },
+      undefined,
+      { shallow: true },
+    );
+  },
+};
+
+export const FilterMenuHighlightsMatches: Story = {
+  parameters: openPopoverA11y,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole("button", { name: /^Project:/ }),
+    );
+    await userEvent.keyboard("mith");
+    await expect(await screen.findByText("Mith")).toHaveClass(
+      "text-content-accent",
+    );
+  },
+};
+
+export const FilterMenuArrowKeys: Story = {
+  parameters: openPopoverA11y,
+  play: async ({ canvasElement }) => {
+    await openFilterMenu(canvasElement);
+    await userEvent.keyboard("{ArrowDown}{ArrowRight}");
+    await screen.findByRole("combobox", { name: "Type" });
+    await userEvent.keyboard("{ArrowLeft}");
+    await screen.findByRole("combobox", { name: "Filter by" });
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}");
+    await screen.findByRole("combobox", { name: "Status" });
+    await userEvent.keyboard("{Backspace}");
+    await screen.findByRole("combobox", { name: "Filter by" });
   },
 };
 
@@ -316,13 +427,13 @@ export const UnrecoverableTooltip: Story = {
   },
 };
 
-export const DisabledFilterTooltip: Story = {
+export const PausedFilters: Story = {
+  parameters: { nextjs: { router: { query: { type: "dev" } } } },
   play: async ({ canvasElement }) => {
     await showRecentlyDeleted(canvasElement);
-    await userEvent.hover(
-      await within(canvasElement).findByLabelText("Search deployments"),
-    );
-    await expectTooltip("Not available for recently deleted deployments.");
+    const paused = await within(canvasElement).findByText("1 filter paused");
+    await userEvent.hover(paused);
+    await expectTooltip(/type filters apply again/);
   },
 };
 
@@ -352,6 +463,8 @@ export const ConfirmRecover: Story = {
         })
       )[0],
     );
-    await screen.findByRole("dialog", { name: "Recover production-eu?" });
+    await screen.findByRole("dialog", {
+      name: "Recover production-rivendell?",
+    });
   },
 };

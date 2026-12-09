@@ -50,7 +50,7 @@ export function ProjectDisplayMenu({
       </DisplayRow>
       {onStatusChange && (
         <DeletionStatusRow
-          label="Projects"
+          label="Status"
           status={status}
           onStatusChange={onStatusChange}
         />

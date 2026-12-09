@@ -24,9 +24,8 @@ import { Link } from "@ui/Link";
 import sortBy from "lodash/sortBy";
 import { DeploymentRow } from "./DeploymentRow";
 import { Loading } from "@ui/Loading";
-import { Tooltip } from "@ui/Tooltip";
 
-function PrefixedOption({
+export function PrefixedOption({
   prefix,
   defaultValue = "all",
   label,
@@ -49,7 +48,7 @@ function PrefixedOption({
   return <span>{label}</span>;
 }
 
-const SORT_OPTIONS = [
+export const SORT_OPTIONS = [
   { label: "Most Recently Deployed", value: "lastDeployTime:desc" },
   { label: "Least Recently Deployed", value: "lastDeployTime:asc" },
   { label: "Most Recently Created", value: "createTime:desc" },
@@ -58,7 +57,7 @@ const SORT_OPTIONS = [
   { label: "Reference (Z\u2013A)", value: "reference:desc" },
 ] as const;
 
-const TYPE_FILTER_OPTIONS = [
+export const TYPE_FILTER_OPTIONS = [
   { label: "All types", value: "all" },
   { label: "Production", value: "prod" },
   { label: "Development", value: "dev" },
@@ -323,34 +322,24 @@ export type DeploymentsWithFilters = ReturnType<
 export function DeploymentToolbar({
   projectFilter,
   filters,
-  disabledReason,
-  children,
 }: {
   projectFilter?: number;
   filters: DeploymentsWithFilters;
-  // Disables every control but the project filter, with this as the tooltip.
-  disabledReason?: string;
-  children?: React.ReactNode;
 }) {
-  const disabled = disabledReason !== undefined;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Tooltip asChild tip={disabledReason}>
-        <div className="min-w-52 shrink-0">
-          <TextInput
-            placeholder="Search deployments"
-            value={filters.searchQuery}
-            onChange={(e) => filters.setSearchQuery(e.target.value)}
-            type="search"
-            id="Search deployments"
-            isSearchLoading={
-              filters.isLoading &&
-              filters.debouncedQuery === filters.searchQuery
-            }
-            disabled={disabled}
-          />
-        </div>
-      </Tooltip>
+      <div className="min-w-52 shrink-0">
+        <TextInput
+          placeholder="Search deployments"
+          value={filters.searchQuery}
+          onChange={(e) => filters.setSearchQuery(e.target.value)}
+          type="search"
+          id="Search deployments"
+          isSearchLoading={
+            filters.isLoading && filters.debouncedQuery === filters.searchQuery
+          }
+        />
+      </div>
       <Combobox
         label="Project"
         labelHidden
@@ -374,8 +363,6 @@ export function DeploymentToolbar({
       <Combobox
         label="Type"
         labelHidden
-        disabled={disabled}
-        buttonProps={{ tip: disabledReason }}
         Option={(props) => <PrefixedOption prefix="Type:" {...props} />}
         options={[...TYPE_FILTER_OPTIONS]}
         selectedOption={filters.typeFilter}
@@ -391,8 +378,6 @@ export function DeploymentToolbar({
       <Combobox
         label="Creator"
         labelHidden
-        disabled={disabled}
-        buttonProps={{ tip: disabledReason }}
         Option={(props) => <PrefixedOption prefix="Creator:" {...props} />}
         options={filters.memberOptions}
         selectedOption={filters.creatorFilter}
@@ -410,8 +395,6 @@ export function DeploymentToolbar({
       <Combobox
         label="Sort"
         labelHidden
-        disabled={disabled}
-        buttonProps={{ tip: disabledReason }}
         Option={(props) => (
           <PrefixedOption prefix="Sort:" defaultValue="" {...props} />
         )}
@@ -428,8 +411,7 @@ export function DeploymentToolbar({
             : ""
         }
       />
-      {children}
-      {filters.isLoading && !disabled && (
+      {filters.isLoading && (
         <div>
           <Spinner className="size-4 text-content-secondary" />
         </div>
