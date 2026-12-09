@@ -3,7 +3,6 @@ import type { Plugin } from "esbuild";
 import { Context } from "./context.js";
 import path from "path";
 
-import { findUp } from "find-up";
 import { findParentConfigs } from "../cli/lib/utils/utils.js";
 
 /**
@@ -16,23 +15,19 @@ async function resolveNodeModule(
   moduleDir: string,
   resolveDir: string,
 ): Promise<string | null> {
-  let nodeModulesPath: string | undefined;
-
-  while (
-    (nodeModulesPath = await findUp("node_modules", {
-      type: "directory",
-      cwd: resolveDir,
-    }))
-  ) {
-    const maybePath = path.join(nodeModulesPath, moduleDir);
+  resolveDir = path.resolve(resolveDir);
+  while (true) {
+    // Record missing candidates too, so installing a closer dependency
+    // invalidates watch mode even if its node_modules did not exist yet.
+    const maybePath = path.join(resolveDir, "node_modules", moduleDir);
     if (ctx.fs.exists(maybePath)) {
       return maybePath;
     }
-    const installDir = path.dirname(nodeModulesPath);
-    resolveDir = path.dirname(installDir);
-    if (resolveDir === installDir) {
+    const parentDir = path.dirname(resolveDir);
+    if (parentDir === resolveDir) {
       break;
     }
+    resolveDir = parentDir;
   }
 
   return null;
