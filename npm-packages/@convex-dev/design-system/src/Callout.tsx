@@ -1,3 +1,7 @@
+import {
+  CrossCircledIcon,
+  ExclamationTriangleIcon,
+} from "@radix-ui/react-icons";
 import { cn } from "@ui/cn";
 
 type CalloutVariant =
@@ -9,16 +13,32 @@ type CalloutVariant =
   | "success";
 
 const classes: Record<CalloutVariant, string> = {
-  error: "bg-background-error",
-  // In dark mode, secondary text and links reach only 3.5:1 and 4.4:1 on
-  // yellow-900, so the callout lightens both for its contents.
+  error:
+    // The themed error colors differ by mode, so the tint mixes in one red.
+    // eslint-disable-next-line no-restricted-syntax
+    "border-[color-mix(in_srgb,var(--red-500)_12%,var(--border-transparent))] bg-[color-mix(in_srgb,var(--red-500)_6%,var(--background-tertiary))]",
   instructions:
-    "bg-background-warning dark:[--color-content-secondary:color-mix(in_srgb,var(--content-primary)_85%,transparent)] dark:[--color-content-link:var(--blue-100)]",
+    "border-[color-mix(in_srgb,var(--yellow-500)_12%,var(--border-transparent))] bg-[color-mix(in_srgb,var(--yellow-500)_6%,var(--background-tertiary))]",
   hint: "bg-util-accent/10 dark:bg-util-accent/30",
   upsell: "bg-util-accent/10 dark:bg-util-accent/30",
   localDev:
     "bg-teal-100 border border-teal-500 dark:bg-teal-900 text-content-primary",
   success: "bg-background-success text-content-primary",
+};
+
+const icons: Partial<Record<CalloutVariant, React.ReactNode>> = {
+  error: (
+    <CrossCircledIcon
+      aria-hidden
+      className="mt-0.5 mr-2.5 size-4 shrink-0 text-content-error"
+    />
+  ),
+  instructions: (
+    <ExclamationTriangleIcon
+      aria-hidden
+      className="mt-0.5 mr-2.5 size-4 shrink-0 text-content-warning"
+    />
+  ),
 };
 
 export function Callout({
@@ -39,6 +59,7 @@ export function Callout({
       role="alert"
       {...props}
     >
+      {icons[variant]}
       {children}
     </div>
   );

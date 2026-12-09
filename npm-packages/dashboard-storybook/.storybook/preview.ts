@@ -10,6 +10,8 @@ import { configure, sb } from "storybook/test";
 // Register modules for mocking in stories
 // Note: paths must be relative to this file and include extensions for Node.js resolution
 sb.mock(import("dashboard/src/api/teams.ts"), { spy: true });
+sb.mock(import("dashboard/src/api/agents.ts"), { spy: true });
+sb.mock(import("dashboard/src/hooks/useWorkOS.ts"), { spy: true });
 sb.mock(import("dashboard/src/api/projects.ts"), { spy: true });
 sb.mock(import("dashboard/src/api/profile.ts"), { spy: true });
 sb.mock(import("dashboard/src/api/deployments.ts"), { spy: true });

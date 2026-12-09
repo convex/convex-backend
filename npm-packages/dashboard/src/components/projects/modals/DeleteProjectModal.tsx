@@ -1,4 +1,3 @@
-import { ExclamationTriangleIcon } from "@radix-ui/react-icons";
 import { Callout } from "@ui/Callout";
 import { ConfirmationDialog } from "@ui/ConfirmationDialog";
 import { Checkbox } from "@ui/Checkbox";
@@ -135,11 +134,10 @@ function DeleteProjectModalContentWithDefaultProd({
             team={team}
             additionalBody={
               showAdditionalConfirmation && (
-                <Callout className="flex flex-col gap-2">
-                  {files.status === "success" &&
-                  documents.status === "success" ? (
-                    <div className="flex items-start gap-2">
-                      <ExclamationTriangleIcon className="mt-1" />
+                <Callout>
+                  <div className="flex flex-col gap-2">
+                    {files.status === "success" &&
+                    documents.status === "success" ? (
                       <div className="flex flex-col gap-1">
                         <span>
                           This project contains data in{" "}
@@ -160,29 +158,29 @@ function DeleteProjectModalContentWithDefaultProd({
                           </li>
                         </ul>
                       </div>
-                    </div>
-                  ) : countsDenied ? (
-                    <NoPermissionMessage
-                      message="You do not have permission to read this project's Production data, so its contents can't be listed here."
-                      missingPermission="deployment:data:view"
-                    />
-                  ) : (
-                    <Callout variant="error">
-                      This project's Production data could not be loaded, so its
-                      contents can't be listed here.
-                    </Callout>
-                  )}
-                  <label className="flex gap-2 text-sm">
-                    <Checkbox
-                      className="mt-0.5"
-                      checked={acceptedConsequences}
-                      onChange={(e) =>
-                        setAcceptedConsequences(e.currentTarget.checked)
-                      }
-                    />{" "}
-                    By checking this box, I acknowledge the consequences of
-                    deleting this project.
-                  </label>
+                    ) : countsDenied ? (
+                      <NoPermissionMessage
+                        message="You do not have permission to read this project's Production data, so its contents can't be listed here."
+                        missingPermission="deployment:data:view"
+                      />
+                    ) : (
+                      <Callout variant="error">
+                        This project's Production data could not be loaded, so
+                        its contents can't be listed here.
+                      </Callout>
+                    )}
+                    <label className="flex gap-2 text-sm">
+                      <Checkbox
+                        className="mt-0.5"
+                        checked={acceptedConsequences}
+                        onChange={(e) =>
+                          setAcceptedConsequences(e.currentTarget.checked)
+                        }
+                      />{" "}
+                      By checking this box, I acknowledge the consequences of
+                      deleting this project.
+                    </label>
+                  </div>
                 </Callout>
               )
             }

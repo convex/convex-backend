@@ -1,5 +1,4 @@
 import React, { useContext, useState } from "react";
-import { ExclamationTriangleIcon } from "@radix-ui/react-icons";
 import { Link } from "@ui/Link";
 import { useRouter } from "next/router";
 import { Sheet } from "@ui/Sheet";
@@ -242,11 +241,10 @@ function DeleteDeploymentModal({
               </span>
 
               {showAdditionalConfirmation && (
-                <Callout className="flex flex-col gap-2">
-                  {files.status === "success" &&
-                  documents.status === "success" ? (
-                    <div className="flex items-start gap-2">
-                      <ExclamationTriangleIcon className="mt-1" />
+                <Callout>
+                  <div className="flex flex-col gap-2">
+                    {files.status === "success" &&
+                    documents.status === "success" ? (
                       <div className="flex flex-col gap-1">
                         <span>
                           This deployment contains data
@@ -274,29 +272,29 @@ function DeleteDeploymentModal({
                           </li>
                         </ul>
                       </div>
-                    </div>
-                  ) : countsDenied ? (
-                    <NoPermissionMessage
-                      message="You do not have permission to read this deployment's data, so its contents can't be listed here."
-                      missingPermission="deployment:data:view"
-                    />
-                  ) : (
-                    <Callout variant="error">
-                      This deployment's data could not be loaded, so its
-                      contents can't be listed here.
-                    </Callout>
-                  )}
-                  <label className="flex gap-2 text-sm">
-                    <Checkbox
-                      className="mt-0.5"
-                      checked={acceptedConsequences}
-                      onChange={(e) =>
-                        setAcceptedConsequences(e.currentTarget.checked)
-                      }
-                    />{" "}
-                    By checking this box, I acknowledge the consequences of
-                    deleting this deployment.
-                  </label>
+                    ) : countsDenied ? (
+                      <NoPermissionMessage
+                        message="You do not have permission to read this deployment's data, so its contents can't be listed here."
+                        missingPermission="deployment:data:view"
+                      />
+                    ) : (
+                      <Callout variant="error">
+                        This deployment's data could not be loaded, so its
+                        contents can't be listed here.
+                      </Callout>
+                    )}
+                    <label className="flex gap-2 text-sm">
+                      <Checkbox
+                        className="mt-0.5"
+                        checked={acceptedConsequences}
+                        onChange={(e) =>
+                          setAcceptedConsequences(e.currentTarget.checked)
+                        }
+                      />{" "}
+                      By checking this box, I acknowledge the consequences of
+                      deleting this deployment.
+                    </label>
+                  </div>
                 </Callout>
               )}
               <p className="text-sm text-content-secondary">

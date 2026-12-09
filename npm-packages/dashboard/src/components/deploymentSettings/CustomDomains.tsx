@@ -1,9 +1,4 @@
-import {
-  CheckCircledIcon,
-  ExclamationTriangleIcon,
-  PlusIcon,
-  TrashIcon,
-} from "@radix-ui/react-icons";
+import { CheckCircledIcon, PlusIcon, TrashIcon } from "@radix-ui/react-icons";
 import classNames from "classnames";
 import { Button } from "@ui/Button";
 import { Tooltip } from "@ui/Tooltip";
@@ -710,13 +705,10 @@ export function DisplayVanityDomain({
       </div>
       {!vanityDomain.verificationTime && (
         <>
-          <Callout className="mt-0 mb-4 w-72 gap-2 align-middle">
-            <div className="ml-1 flex w-full gap-3">
-              <ExclamationTriangleIcon className="mt-1" />
-              <span className="font-semibold">
-                This domain is not verified yet.
-              </span>
-            </div>
+          <Callout className="mt-0 mb-4 w-72">
+            <span className="font-semibold">
+              This domain is not verified yet.
+            </span>
           </Callout>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold">

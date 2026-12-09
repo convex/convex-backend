@@ -1,9 +1,5 @@
 import { useState } from "react";
-import {
-  DotsVerticalIcon,
-  ExclamationTriangleIcon,
-  ExternalLinkIcon,
-} from "@radix-ui/react-icons";
+import { DotsVerticalIcon, ExternalLinkIcon } from "@radix-ui/react-icons";
 import { Button } from "@ui/Button";
 import startCase from "lodash/startCase";
 import { Callout } from "@ui/Callout";
@@ -339,11 +335,7 @@ export function SingleSignOnSheet({ team }: { team: TeamResponse }) {
                 <p>
                   Team members will have to log in with SSO to access the team.
                 </p>
-                <Callout
-                  variant="instructions"
-                  className="mt-0 flex items-center"
-                >
-                  <ExclamationTriangleIcon className="mr-1 text-content-warning" />
+                <Callout variant="instructions" className="mt-0">
                   Test your SSO configuration thoroughly before enabling this
                   setting.
                 </Callout>

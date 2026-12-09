@@ -14,7 +14,7 @@ import {
   TransitionChild,
 } from "@headlessui/react";
 import { useCallback, useState } from "react";
-import { ExclamationTriangleIcon, PlusIcon } from "@radix-ui/react-icons";
+import { PlusIcon } from "@radix-ui/react-icons";
 import { DeploymentType as DeploymentTypeType } from "generatedApi";
 import { PlatformCreateDeployKeyArgs } from "@convex-dev/platform/managementApi";
 import { usePostHog } from "hooks/usePostHog";
@@ -424,7 +424,6 @@ export function CreateDeployKeyForm({
                             variant="error"
                             className="text-xs wrap-break-word"
                           >
-                            <ExclamationTriangleIcon className="mt-0.5 mr-1 min-w-4" />
                             {error}
                           </Callout>
                         )}
