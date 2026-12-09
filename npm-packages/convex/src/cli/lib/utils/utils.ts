@@ -10,6 +10,7 @@ import { spawn } from "child_process";
 import { InvalidArgumentError } from "commander";
 import fetchRetryFactory, { RequestInitRetryParams } from "fetch-retry";
 import { Context, ErrorType } from "../../../bundler/context.js";
+import { ConvexError } from "../../../values/index.js";
 import {
   failExistingSpinner,
   logError,
@@ -149,6 +150,30 @@ export function permissionDeniedErrorMessage(
     msg = `${msg}\n${advice}`;
   }
   return msg;
+}
+
+/**
+ * The text a function chose to fail with: the data of a `ConvexError` when
+ * it is a string, or its `message` when it is an object with one. Returns
+ * `null` for any other error, which callers print in full.
+ */
+export function convexErrorMessage(err: unknown): string | null {
+  if (!(err instanceof ConvexError)) {
+    return null;
+  }
+  const data: unknown = err.data;
+  if (typeof data === "string") {
+    return data;
+  }
+  if (
+    typeof data === "object" &&
+    data !== null &&
+    "message" in data &&
+    typeof data.message === "string"
+  ) {
+    return data.message;
+  }
+  return null;
 }
 
 export function parsePositiveInteger(value: string) {

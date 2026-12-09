@@ -16,6 +16,10 @@
 - The MCP server now returns an error to the agent when a query it runs for a
   tool call fails, such as `data` with an invalid cursor. Previously, the MCP
   server exited.
+- The CLI and the MCP server now show errors from the deployment in a clearer
+  format.
+- `npx convex run --watch` now prints a failed query's error, like
+  `npx convex run` does, instead of crashing with an uncaught exception.
 
 ## 1.51.1
 
