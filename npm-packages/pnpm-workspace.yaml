@@ -211,6 +211,9 @@ minimumReleaseAgeExclude:
   - "@pierre/trees@1.0.0"
   # First-party publish; 0.0.99 is newer than the age gate.
   - "@convex-dev/auth@0.0.99"
+  # Security fix for the websocket-driver DoS and memory exhaustion advisories
+  # (GHSA-mxfr-rg9v-vp3c, GHSA-pgmr-8h6h-x8vv).
+  - websocket-driver@0.8.3
 
 # Keep react and react-dom out of pnpm's hoisted fallback layer. The workspace
 # has both React 18 (the demos) and React 19 (the dashboards), and
@@ -401,7 +404,9 @@ overrides:
   "brace-expansion@>=2.0.0 <2.1.7": 2.1.7
   "brace-expansion@>=5.0.0 <5.0.12": 5.0.12
   "browserslist@>=4.0.0 <4.28.7": ^4.28.7
-  "websocket-driver@0.7.4": ^0.8.0
+  # Past sockjs's ^0.7.4 range: 0.8.0's one breaking change disables the
+  # draft-75/76 protocols by default, which webpack-dev-server clients don't use.
+  "websocket-driver@>=0.7.0 <0.8.0": 0.8.3
   "colord@>=2.0.0 <2.9.4": ^2.9.4
   "cross-spawn@>=6.0.0 <6.0.8": ^6.0.8
   "cross-spawn@>=7.0.0 <7.1.1": ^7.1.1
