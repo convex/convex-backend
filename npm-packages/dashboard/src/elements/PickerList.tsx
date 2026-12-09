@@ -81,159 +81,182 @@ export function PickerList({
   // Single-select lists reserve the check column only when an item is
   // selected.
   const showChecks = multiple || items.some((item) => item.selected);
-  return (
-    <HeadlessCombobox<PickerListItem | null>
-      value={null}
-      onChange={(item) => item?.onSelect()}
-      by={(a, b) => a?.key === b?.key}
-    >
-      {({ activeOption }) => {
-        activeRef.current = activeOption;
-        return (
-          <div className="flex flex-col text-sm">
-            <div
+  const renderList = (activeOption: PickerListItem | null) => {
+    activeRef.current = activeOption;
+    return (
+      <div className="flex flex-col text-sm">
+        <div
+          className={cn(
+            "flex items-stretch",
+            (onBack || searchPlaceholder !== undefined) && "border-b",
+          )}
+        >
+          {onBack && (
+            <Button
+              variant="unstyled"
+              onClick={onBack}
+              aria-label="Back"
               className={cn(
-                "flex items-stretch",
-                (onBack || searchPlaceholder !== undefined) && "border-b",
+                "flex items-center px-2.5 py-2 text-content-secondary hover:bg-background-tertiary hover:text-content-primary",
+                searchPlaceholder === undefined
+                  ? "flex-1"
+                  : "shrink-0 border-r",
               )}
             >
-              {onBack && (
-                <Button
-                  variant="unstyled"
-                  onClick={onBack}
-                  aria-label="Back"
+              <ChevronLeftIcon className="size-4 shrink-0" />
+            </Button>
+          )}
+          <div
+            className={cn(
+              "flex min-w-0 flex-1 items-center gap-2 px-3 py-2",
+              searchPlaceholder === undefined && "sr-only",
+            )}
+          >
+            <MagnifyingGlassIcon className="shrink-0 text-content-secondary" />
+            <ComboboxInput
+              autoFocus
+              aria-label={label}
+              placeholder={searchPlaceholder}
+              readOnly={searchPlaceholder === undefined}
+              className="min-w-0 flex-1 bg-transparent text-xs text-content-primary placeholder:text-content-tertiary focus:outline-hidden"
+              onChange={(e) => {
+                setQuery(e.target.value);
+                onQueryChange?.(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                const input = e.currentTarget;
+                const atStart =
+                  input.selectionStart === 0 && input.selectionEnd === 0;
+                const active = activeRef.current;
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  onClose();
+                } else if (e.key === "ArrowRight" && active?.hasSubmenu) {
+                  e.preventDefault();
+                  active.onSelect();
+                } else if (
+                  onBack &&
+                  ((e.key === "ArrowLeft" && atStart) ||
+                    (e.key === "Backspace" && query === ""))
+                ) {
+                  e.preventDefault();
+                  onBack();
+                } else if (e.key === "Enter" && active === null) {
+                  // Enter picks the first enabled match when no item is
+                  // highlighted.
+                  const first = shown.find((item) => !item.disabled);
+                  if (first) {
+                    e.preventDefault();
+                    first.onSelect();
+                  }
+                }
+              }}
+            />
+          </div>
+        </div>
+        <ComboboxOptions
+          static
+          className="max-h-64 overflow-y-auto py-1 focus:outline-hidden"
+        >
+          {shown.map((item, i) => (
+            <div key={item.key}>
+              {item.group && item.group !== shown[i - 1]?.group && (
+                <div
                   className={cn(
-                    "flex items-center px-2.5 py-2 text-content-secondary hover:bg-background-tertiary hover:text-content-primary",
-                    searchPlaceholder === undefined
-                      ? "flex-1"
-                      : "shrink-0 border-r",
+                    "px-3 pt-1.5 pb-1 text-xs text-content-tertiary",
+                    i > 0 && "mt-1 border-t pt-2",
                   )}
                 >
-                  <ChevronLeftIcon className="size-4 shrink-0" />
-                </Button>
+                  {item.group}
+                </div>
               )}
-              <div
-                className={cn(
-                  "flex min-w-0 flex-1 items-center gap-2 px-3 py-2",
-                  searchPlaceholder === undefined && "sr-only",
-                )}
+              <ComboboxOption
+                value={item}
+                disabled={item.disabled}
+                className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-content-primary data-disabled:cursor-not-allowed data-disabled:text-content-tertiary data-focus:bg-background-tertiary"
               >
-                <MagnifyingGlassIcon className="shrink-0 text-content-secondary" />
-                <ComboboxInput
-                  autoFocus
-                  aria-label={label}
-                  placeholder={searchPlaceholder}
-                  readOnly={searchPlaceholder === undefined}
-                  className="min-w-0 flex-1 bg-transparent text-xs text-content-primary placeholder:text-content-tertiary focus:outline-hidden"
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    onQueryChange?.(e.target.value);
-                  }}
-                  onKeyDown={(e) => {
-                    const input = e.currentTarget;
-                    const atStart =
-                      input.selectionStart === 0 && input.selectionEnd === 0;
-                    const active = activeRef.current;
-                    if (e.key === "Escape") {
-                      e.preventDefault();
-                      onClose();
-                    } else if (e.key === "ArrowRight" && active?.hasSubmenu) {
-                      e.preventDefault();
-                      active.onSelect();
-                    } else if (
-                      onBack &&
-                      ((e.key === "ArrowLeft" && atStart) ||
-                        (e.key === "Backspace" && query === ""))
-                    ) {
-                      e.preventDefault();
-                      onBack();
-                    } else if (e.key === "Enter" && active === null) {
-                      // Enter picks the first enabled match when no item is
-                      // highlighted.
-                      const first = shown.find((item) => !item.disabled);
-                      if (first) {
-                        e.preventDefault();
-                        first.onSelect();
-                      }
-                    }
-                  }}
-                />
-              </div>
-            </div>
-            <ComboboxOptions
-              static
-              className="max-h-64 overflow-y-auto py-1 focus:outline-hidden"
-            >
-              {shown.map((item, i) => (
-                <div key={item.key}>
-                  {item.group && item.group !== shown[i - 1]?.group && (
-                    <div
-                      className={cn(
-                        "px-3 pt-1.5 pb-1 text-xs text-content-tertiary",
-                        i > 0 && "mt-1 border-t pt-2",
-                      )}
-                    >
-                      {item.group}
-                    </div>
-                  )}
-                  <ComboboxOption
-                    value={item}
-                    disabled={item.disabled}
-                    className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-content-primary data-disabled:cursor-not-allowed data-disabled:text-content-tertiary data-focus:bg-background-tertiary"
-                  >
-                    {showChecks &&
-                      (multiple ? (
-                        <span aria-hidden className="flex">
-                          <Checkbox
-                            checked={!!item.selected}
-                            onChange={() => {}}
-                            className="pointer-events-none"
-                          />
-                        </span>
-                      ) : (
-                        <CheckIcon
-                          className={cn(
-                            "size-4 shrink-0",
-                            !item.selected && "invisible",
-                          )}
-                        />
-                      ))}
-                    <span className="min-w-0 grow">
-                      <Tooltip tip={item.tip} side="left">
-                        <span className="block truncate">
-                          {typeof item.label === "string" ? (
-                            <HighlightMatch text={item.label} query={query} />
-                          ) : (
-                            item.label
-                          )}
-                        </span>
-                      </Tooltip>
+                {showChecks &&
+                  (multiple ? (
+                    <span aria-hidden className="flex">
+                      <Checkbox
+                        checked={!!item.selected}
+                        onChange={() => {}}
+                        className="pointer-events-none"
+                      />
                     </span>
-                    {item.trailing && (
-                      <span className="flex min-w-0 shrink items-center truncate text-xs text-content-secondary">
-                        {item.trailing}
-                      </span>
-                    )}
-                    {item.hasSubmenu && (
-                      <ChevronRightIcon className="shrink-0 text-content-secondary" />
-                    )}
-                  </ComboboxOption>
-                </div>
-              ))}
-              {shown.length === 0 && (
-                <div className="px-3 py-1.5 text-xs text-content-tertiary">
-                  {isLoading ? "Loading..." : emptyMessage}
-                </div>
-              )}
-            </ComboboxOptions>
-            {footer && (
-              <div className="border-t px-3 pt-2 pb-1 text-xs text-content-tertiary">
-                {footer}
-              </div>
-            )}
+                  ) : (
+                    <CheckIcon
+                      className={cn(
+                        "size-4 shrink-0",
+                        !item.selected && "invisible",
+                      )}
+                    />
+                  ))}
+                <span className="min-w-0 grow">
+                  <Tooltip tip={item.tip} side="left">
+                    <span className="block truncate">
+                      {typeof item.label === "string" ? (
+                        <HighlightMatch text={item.label} query={query} />
+                      ) : (
+                        item.label
+                      )}
+                    </span>
+                  </Tooltip>
+                </span>
+                {item.trailing && (
+                  <span className="flex min-w-0 shrink items-center truncate text-xs text-content-secondary">
+                    {item.trailing}
+                  </span>
+                )}
+                {item.hasSubmenu && (
+                  <ChevronRightIcon className="shrink-0 text-content-secondary" />
+                )}
+              </ComboboxOption>
+            </div>
+          ))}
+          {shown.length === 0 && (
+            <div className="px-3 py-1.5 text-xs text-content-tertiary">
+              {isLoading ? "Loading..." : emptyMessage}
+            </div>
+          )}
+        </ComboboxOptions>
+        {footer && (
+          <div className="border-t px-3 pt-2 pb-1 text-xs text-content-tertiary">
+            {footer}
           </div>
-        );
+        )}
+      </div>
+    );
+  };
+  const selected = items.filter((item) => item.selected);
+  const by = (a: PickerListItem | null, b: PickerListItem | null) =>
+    a?.key === b?.key;
+  // The combobox holds the selection so options report aria-selected.
+  return multiple ? (
+    <HeadlessCombobox
+      multiple
+      value={selected}
+      onChange={(next: PickerListItem[]) => {
+        const keys = new Set(next.map((item) => item.key));
+        items
+          .find((item) => !!item.selected !== keys.has(item.key))
+          ?.onSelect();
       }}
+      by={by}
+    >
+      {({ activeOption }) =>
+        // The multiple-mode types declare the active option as an array, but
+        // it is the single highlighted item.
+        renderList(activeOption as unknown as PickerListItem | null)
+      }
+    </HeadlessCombobox>
+  ) : (
+    <HeadlessCombobox
+      value={selected[0] ?? null}
+      onChange={(item: PickerListItem | null) => item?.onSelect()}
+      by={by}
+    >
+      {({ activeOption }) => renderList(activeOption)}
     </HeadlessCombobox>
   );
 }
