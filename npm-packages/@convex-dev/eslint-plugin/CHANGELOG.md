@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Declare `eslint` as a peer dependency. The plugin already needed it to load,
+  including under `bun lint` and Oxlint.
+
 ## 6.0.0
 
 - Add a new rule `@convex-dev/no-time-or-random-in-queries` (enabled by default
