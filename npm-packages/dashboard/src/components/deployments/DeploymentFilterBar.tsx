@@ -11,6 +11,7 @@ import { Popover } from "@ui/Popover";
 import { TextInput } from "@ui/TextInput";
 import { Tooltip } from "@ui/Tooltip";
 import { cn } from "@ui/cn";
+import { useProjectById } from "api/projects";
 import { DeletionStatus } from "elements/DisplayMenu";
 import { PickerList, PickerListItem } from "elements/PickerList";
 import {
@@ -161,6 +162,11 @@ function FilterChip(props: FilterBarProps & { field: Field }) {
   const selectedLabel = fieldOptions(field, props.filters).find(
     (o) => o.value === selected,
   )?.label;
+  // The project list holds only the current search results, so the chip
+  // looks up the selected project on its own.
+  const { project } = useProjectById(
+    field === "project" ? props.projectFilter : undefined,
+  );
   // The project chip of the deleted view has no value until a project is
   // picked.
   const removable = selected !== undefined;
@@ -184,11 +190,15 @@ function FilterChip(props: FilterBarProps & { field: Field }) {
             <span
               className={cn(
                 "truncate",
-                selectedLabel === undefined && "text-content-secondary",
+                (field === "project"
+                  ? !project
+                  : selectedLabel === undefined) && "text-content-secondary",
               )}
             >
               {field === "project"
-                ? (selectedLabel?.replace(/ \(.*\)$/, "") ?? "Choose a project")
+                ? project
+                  ? project.name || project.slug
+                  : "Choose a project"
                 : selectedLabel}
             </span>
           </Button>

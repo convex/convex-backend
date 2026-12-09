@@ -169,11 +169,11 @@ const meta = {
       isLoading: false,
       isLoadingPage: false,
     });
-    mocked(useProjectById).mockReturnValue({
-      project,
+    mocked(useProjectById).mockImplementation((id) => ({
+      project: id === project.id ? project : undefined,
       isLoading: false,
       error: undefined,
-    });
+    }));
     mocked(usePaginatedDeployments).mockReturnValue({
       items: liveDeployments,
       pagination: { hasMore: false },
@@ -273,6 +273,22 @@ export const ProjectSearchResetsOnClose: Story = {
         expect.objectContaining({ q: "" }),
       ),
     );
+  },
+};
+
+export const ProjectChipOutsideSearchResults: Story = {
+  beforeEach: () => {
+    mocked(usePaginatedProjects).mockReturnValue({
+      items: [],
+      pagination: { hasMore: false },
+      isLoading: false,
+      isLoadingPage: false,
+    });
+  },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByRole("button", {
+      name: "Project: Mithril Vault",
+    });
   },
 };
 

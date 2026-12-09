@@ -145,14 +145,14 @@ export function PickerList({
                     ) {
                       e.preventDefault();
                       onBack();
-                    } else if (
-                      e.key === "Enter" &&
-                      active === null &&
-                      shown.length > 0
-                    ) {
-                      // Enter picks the first match when no item is highlighted.
-                      e.preventDefault();
-                      shown[0].onSelect();
+                    } else if (e.key === "Enter" && active === null) {
+                      // Enter picks the first enabled match when no item is
+                      // highlighted.
+                      const first = shown.find((item) => !item.disabled);
+                      if (first) {
+                        e.preventDefault();
+                        first.onSelect();
+                      }
                     }
                   }}
                 />
