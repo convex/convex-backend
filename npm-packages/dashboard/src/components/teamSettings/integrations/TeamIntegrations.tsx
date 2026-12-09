@@ -104,7 +104,7 @@ export function TeamIntegrations({ team }: { team: TeamResponse }) {
             <IntegrationLinkCard
               key={slug}
               slug={slug}
-              teamId={team.id}
+              team={team}
               canConnect={isTeamAdmin || canConnectCustom === true}
             />
           ))}

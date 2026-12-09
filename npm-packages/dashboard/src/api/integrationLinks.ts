@@ -1,23 +1,54 @@
 import { useBBMutation } from "api/api";
+import { TeamResponse } from "generatedApi";
 
-export function integrationSessionBindingKey(integration: string) {
-  return `integrationSessionBinding:${integration}`;
+type PendingIntegrationAuthorization = {
+  sessionBinding: string;
+  teamSlug: string;
+};
+
+function pendingAuthorizationKey(integration: string) {
+  return `integrationAuthorization:${integration}`;
+}
+
+export function takePendingIntegrationAuthorization(
+  integration: string,
+): Partial<PendingIntegrationAuthorization> {
+  const key = pendingAuthorizationKey(integration);
+  const stored = sessionStorage.getItem(key);
+  sessionStorage.removeItem(key);
+  try {
+    return stored ? JSON.parse(stored) : {};
+  } catch {
+    return {};
+  }
 }
 
 export function useStartIntegrationAuthorization(
-  teamId: number,
+  team: TeamResponse,
   integration: string,
 ) {
   const startAuthorization = useBBMutation({
     path: "/teams/{team_id}/integrations/{integration}/start_authorization",
-    pathParams: { team_id: teamId, integration },
+    pathParams: { team_id: team.id, integration },
   });
   return async () => {
     const { authorizeUrl, sessionBinding } = await startAuthorization();
-    sessionStorage.setItem(
-      integrationSessionBindingKey(integration),
+    const pending: PendingIntegrationAuthorization = {
       sessionBinding,
+      teamSlug: team.slug,
+    };
+    sessionStorage.setItem(
+      pendingAuthorizationKey(integration),
+      JSON.stringify(pending),
     );
     window.location.assign(authorizeUrl);
   };
+}
+
+export function useCompleteIntegrationAuthorization(integration: string) {
+  return useBBMutation({
+    path: "/integrations/{integration}/callback",
+    pathParams: { integration },
+    toastOnError: false,
+  });
 }

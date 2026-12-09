@@ -1,6 +1,7 @@
 import { MenuItem } from "@ui/Menu";
 import { useCurrentTheme } from "@common/lib/useCurrentTheme";
 import { useStartIntegrationAuthorization } from "api/integrationLinks";
+import { TeamResponse } from "generatedApi";
 import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 import Image from "next/image";
 import { CatalogCard, CatalogMenu } from "./CatalogCard";
@@ -36,6 +37,12 @@ export const INTEGRATION_LINKS = {
 
 export type IntegrationLinkSlug = keyof typeof INTEGRATION_LINKS;
 
+export function isIntegrationLinkSlug(
+  value: string,
+): value is IntegrationLinkSlug {
+  return Object.hasOwn(INTEGRATION_LINKS, value);
+}
+
 export function useEnabledIntegrationLinks(): IntegrationLinkSlug[] {
   const { enableIntegrationLinks } = useLaunchDarkly();
   const enabled = enableIntegrationLinks?.enabled_integrations;
@@ -49,16 +56,16 @@ export function useEnabledIntegrationLinks(): IntegrationLinkSlug[] {
 
 export function IntegrationLinkCard({
   slug,
-  teamId,
+  team,
   canConnect,
 }: {
   slug: IntegrationLinkSlug;
-  teamId: number;
+  team: TeamResponse;
   canConnect: boolean;
 }) {
   const { name, category, description, logo } = INTEGRATION_LINKS[slug];
   const currentTheme = useCurrentTheme();
-  const startAuthorization = useStartIntegrationAuthorization(teamId, slug);
+  const startAuthorization = useStartIntegrationAuthorization(team, slug);
   return (
     <CatalogCard
       logo={
