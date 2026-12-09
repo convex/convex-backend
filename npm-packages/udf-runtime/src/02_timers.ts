@@ -4,7 +4,10 @@
 import { throwNotImplementedMethodError } from "./helpers";
 import { performAsyncOp } from "./syscall";
 
-const ACTIVE_TIMERS = new Map();
+// Maps each active timer's id to the task that runs it. The pending sleep
+// captures only the id, so clearing a timer releases its handler (and the
+// handler's closure) at once rather than at the original deadline.
+const ACTIVE_TIMERS = new Map<number, () => void>();
 
 let nextTimerId = 1;
 
@@ -49,9 +52,6 @@ const timerInitialization = (
     timeoutMs = 0;
   }
   const task = () => {
-    if (!ACTIVE_TIMERS.has(id)) {
-      return;
-    }
     handler(...args);
     if (!ACTIVE_TIMERS.has(id)) {
       return;
@@ -72,14 +72,12 @@ const runAfterTimeout = (
   task: () => void,
   timerKey: number,
 ) => {
-  const startTime = Date.now();
-  ACTIVE_TIMERS.set(timerKey, startTime + timeoutMs);
+  ACTIVE_TIMERS.set(timerKey, task);
+  // The spec requires timers to fire in order of their deadlines, with ties
+  // broken by start order. The backend resolves sleeps in that order (see
+  // `TaskOrder` in crates/isolate).
   void performAsyncOp("sleep", name, timeoutMs).then(() => {
-    // TODO(CX-4534) Wait until any invocations of this algorithm,
-    // that started before this one, and whose milliseconds is equal to or less
-    // than this one's, have completed.
-
-    task();
+    ACTIVE_TIMERS.get(timerKey)?.();
   });
 };
 
