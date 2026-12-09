@@ -2339,6 +2339,18 @@
               "type": "string"
             },
             "style": "form"
+          },
+          {
+            "name": "topN",
+            "in": "query",
+            "description": "How many items a ranked query keeps, from 1 to 50. When omitted, the\nquery uses its own default.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "style": "form"
           }
         ],
         "responses": {

@@ -5337,6 +5337,9 @@ export interface operations {
                 componentPath?: string;
                 udfId?: string;
                 tableName?: string;
+                /** @description How many items a ranked query keeps, from 1 to 50. When omitted, the
+                 *     query uses its own default. */
+                topN?: number;
             };
             header?: never;
             path: {
