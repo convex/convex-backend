@@ -1,7 +1,4 @@
-import {
-  AGENT_DOCS_FIRST_PAGE,
-  AGENT_DOCS_INDEX_PAGE,
-} from "./agentDocsPointer.js";
+import { AGENT_DOCS_FIRST_PAGE } from "./agentDocsPointer.js";
 
 export function readmeCodegen() {
   return `# Welcome to your Convex functions directory!
@@ -10,8 +7,8 @@ Write your Convex functions here.
 See https://docs.convex.dev/functions for more.
 
 AI coding agents: before writing Convex code, read the installed \`convex\` npm
-package's \`docs/${AGENT_DOCS_FIRST_PAGE}\` (and \`docs/${AGENT_DOCS_INDEX_PAGE}\`) if present,
-or see https://docs.convex.dev.
+package's \`docs/${AGENT_DOCS_FIRST_PAGE}\` if present, or see
+https://docs.convex.dev.
 
 A query function that takes two arguments looks like:
 

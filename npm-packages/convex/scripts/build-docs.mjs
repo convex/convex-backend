@@ -21,6 +21,15 @@ import fs from "fs";
 import path from "path";
 import url from "url";
 import { parseLiteral } from "./docs-literal.mjs";
+import {
+  CORE_API_RULES,
+  assertDocsBudgets,
+  buildGroupedIndex,
+  buildKeyDocsSection,
+  compactMarkdownTables,
+  isExcludedTopDir,
+  trimDuplicateComponentUrls,
+} from "./docs-slim.mjs";
 // From the build `prepack` runs first, so the CLI and this script agree on it.
 import {
   AGENT_DOCS_FIRST_PAGE,
@@ -93,11 +102,14 @@ function npmPackDrops(relative) {
       : parts.some((part) => re.test(part));
   });
 }
-const pages = allPages.filter((page) => !npmPackDrops(page.out));
+function isExcludedFromBundle(relative) {
+  return npmPackDrops(relative) || isExcludedTopDir(relative);
+}
+const pages = allPages.filter((page) => !isExcludedFromBundle(page.out));
 // Site routes of the pages left out, for links to them.
 const siteRouteByFile = new Map(
   allPages
-    .filter((page) => npmPackDrops(page.out))
+    .filter((page) => isExcludedFromBundle(page.out))
     .map((page) => [page.relative, routeFor(page)]),
 );
 
@@ -112,11 +124,13 @@ const outByRoute = new Map(
 // The docs page each bundle page comes from, for links relative to it.
 const sourceOf = new Map(pages.map((page) => [page.out, page]));
 
+let firstPageContent = "";
 for (const page of pages) {
   if (page.out === AGENT_DOCS_FIRST_PAGE) {
-    // The link to index.md goes in after the rewrite, which only knows pages
-    // from the docs source.
-    write(page.out, prepareFirstPage(rewriteLinks(page.source, page.out)));
+    // The core rules, key docs map, and link to index.md go in after link
+    // rewriting, which only knows pages from the docs source.
+    firstPageContent = prepareFirstPage(rewriteLinks(page.source, page.out));
+    write(page.out, firstPageContent);
   } else {
     const body = inlineSnippets(page.source, page.relative);
     write(page.out, rewriteLinks(body, page.out));
@@ -131,7 +145,9 @@ if (pages.some((page) => page.out === AGENT_DOCS_INDEX_PAGE)) {
     `build-docs: a docs page would overwrite ${AGENT_DOCS_INDEX_PAGE}.`,
   );
 }
-write(AGENT_DOCS_INDEX_PAGE, pageIndex());
+const indexContent = pageIndex();
+assertDocsBudgets({ firstPageContent, indexContent });
+write(AGENT_DOCS_INDEX_PAGE, indexContent);
 
 console.log(
   `build-docs: wrote ${pages.length} pages to docs/, inlined ${inlined} code samples, ` +
@@ -142,20 +158,20 @@ console.log(
 );
 
 /**
- * One line per page with its title and path, the first page on top, so an
- * agent can find the right guide without listing folders. Partials (`_*.mdx`)
- * are pieces of other pages, not pages.
+ * Grouped-by-folder index of bundled pages, omitting partials (`_*.mdx`) and
+ * generated sub-reference folders listed in `INDEX_OMITTED_TOP_DIRS`.
  */
 function pageIndex() {
-  const listed = pages
-    .filter((page) => !path.posix.basename(page.relative).startsWith("_"))
-    .sort(
-      (a, b) =>
-        (b.out === AGENT_DOCS_FIRST_PAGE) - (a.out === AGENT_DOCS_FIRST_PAGE) ||
-        a.out.localeCompare(b.out),
-    );
-  const lines = listed.map((page) => `- [${titleOf(page)}](${page.out})`);
-  return `# Convex docs\n\nEvery page in this folder. Read ${AGENT_DOCS_FIRST_PAGE} first.\n\n${lines.join("\n")}\n`;
+  const hasConvexAuthApiOnDisk = pages.some((page) =>
+    page.out.startsWith("convex-auth-api/"),
+  );
+  return buildGroupedIndex({
+    pages,
+    firstPage: AGENT_DOCS_FIRST_PAGE,
+    indexPage: AGENT_DOCS_INDEX_PAGE,
+    titleOf,
+    hasConvexAuthApiOnDisk,
+  });
 }
 
 function titleOf({ relative, source }) {
@@ -341,14 +357,18 @@ function stripFrontmatter(source) {
   return match ? source.slice(match[0].length) : source;
 }
 
-// Point agents to the bundled index without adding npm-only paths to the web
-// page source.
+// Inject npm-only core API rules, key-doc paths, and the fallback index link
+// without adding npm-only paths to the public web docs source.
 function prepareFirstPage(source) {
-  const body = stripFrontmatter(source);
-  const pointer = `For the rest of the bundled Convex docs, see [${AGENT_DOCS_INDEX_PAGE}](./${AGENT_DOCS_INDEX_PAGE}).`;
-  return /\n+## /.test(body)
+  let body = compactMarkdownTables(
+    trimDuplicateComponentUrls(stripFrontmatter(source)),
+  );
+  const pointer =
+    "Core syntax and conventions for this version are at the bottom — **only open another guide in this folder when you need a specific feature or API not covered here.**";
+  body = /\n+## /.test(body)
     ? body.replace(/\n+(?=## )/, `\n\n${pointer}\n\n`)
     : `${body.trimEnd()}\n\n${pointer}\n`;
+  return `${body.trimEnd()}\n${CORE_API_RULES}\n${buildKeyDocsSection(outByFile, AGENT_DOCS_INDEX_PAGE)}`;
 }
 
 /**

@@ -20,9 +20,7 @@ function agentDocsBlockBody(docsDir: string): string {
 This version of Convex may differ from your training data: APIs, conventions and
 recommended components may all have changed. Before writing any Convex code,
 read \`${docsDir}${AGENT_DOCS_FIRST_PAGE}\` first, then the relevant
-guide in \`${docsDir}\`. They match the installed version.
-
-\`${docsDir}${AGENT_DOCS_INDEX_PAGE}\` lists every page.`;
+guide in \`${docsDir}\`. They match the installed version.`;
 }
 
 /**

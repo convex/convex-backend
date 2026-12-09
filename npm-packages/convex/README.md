@@ -9,9 +9,8 @@ Get started at [docs.convex.dev](https://docs.convex.dev)!
 
 Or see [Convex demos](https://github.com/convex/convex-demos).
 
-AI coding agents: if present, read `docs/what-to-use-when.md` (then
-`docs/index.md`) in this package for version-matched Convex guidance before
-writing Convex code.
+AI coding agents: if present, read `docs/what-to-use-when.md` in this package
+for version-matched Convex guidance before writing Convex code.
 
 Open discussions and issues in this repository about Convex
 TypeScript/JavaScript clients, the Convex CLI, or the Convex platform in
