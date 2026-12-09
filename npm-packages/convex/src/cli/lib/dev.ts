@@ -32,7 +32,10 @@ import {
   syncAuthKitConfigAfterPush,
   ensureAuthKitProvisionedBeforeBuild,
 } from "./workos/workos.js";
-import { handleDashboard } from "./localDeployment/dashboard.js";
+import {
+  dashboardUrlForPort,
+  handleDashboard,
+} from "./localDeployment/dashboard.js";
 import { loadDeploymentConfig } from "./localDeployment/filePaths.js";
 import { LocalDeploymentError } from "./localDeployment/errors.js";
 
@@ -111,7 +114,7 @@ export async function devAgainstDeployment(
         ),
       });
     }
-    await handleDashboard(
+    const { dashboardPort } = await handleDashboard(
       ctx,
       {
         name: credentials.deploymentName,
@@ -121,6 +124,9 @@ export async function devAgainstDeployment(
       {
         backendVersion: credentials.backendVersion,
       },
+    );
+    logMessage(
+      `View the Convex dashboard at ${dashboardUrlForPort(dashboardPort)}`,
     );
   }
 

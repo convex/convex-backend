@@ -59,14 +59,21 @@ export async function finalizeConfiguration(
     options.changedDeploymentEnvVar ||
     isEnvFileConfigChanged;
   if (anyChanges) {
-    const dashboardUrl = await getDashboardUrl(ctx, {
-      deploymentName: options.deploymentName,
-      deploymentType: options.deploymentType,
-    });
+    // An anonymous deployment's dashboard runs locally and only gets a port
+    // once `convex dev` starts it, so `convex dev` logs its URL instead.
+    const dashboardUrl =
+      options.deploymentType === "anonymous"
+        ? null
+        : await getDashboardUrl(ctx, {
+            deploymentName: options.deploymentName,
+            deploymentType: options.deploymentType,
+          });
     logMessage(
       `\nWrite your Convex functions in ${chalkStderr.bold(options.functionsPath)}\n` +
         "Give us feedback at https://convex.dev/community or support@convex.dev\n" +
-        `View the Convex dashboard at ${dashboardUrl}\n`,
+        (dashboardUrl !== null
+          ? `View the Convex dashboard at ${dashboardUrl}\n`
+          : ""),
     );
   }
 }

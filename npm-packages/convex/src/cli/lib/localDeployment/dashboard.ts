@@ -152,5 +152,9 @@ export function dashboardUrl(ctx: Context, deploymentName: string) {
     return null;
   }
 
-  return `http://127.0.0.1:${dashboardConfig.port}/`;
+  return dashboardUrlForPort(dashboardConfig.port);
+}
+
+export function dashboardUrlForPort(port: number) {
+  return `http://127.0.0.1:${port}/`;
 }
