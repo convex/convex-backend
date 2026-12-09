@@ -37,6 +37,7 @@ overrides:
   tshy@^3.0.0>minimatch@^10.0.0: ^11.0.10
   '@mapbox/node-pre-gyp@^2.0.0>tar': '-'
   domain-browser: 4.22.0
+  external-lib: link:./@convex-dev/bundle-analyzer/tests/fixture/packages/external-lib
   '@ai-sdk/provider-utils@>=3.0.0 <3.0.28': ^3.0.28
   '@babel/core@>=7.0.0 <7.29.6': ^7.29.6
   '@clerk/backend@>=2.0.0 <2.33.3': ^2.33.3
@@ -291,7 +292,7 @@ importers:
         specifier: link:./packages/counter-component
         version: link:packages/counter-component
       external-lib:
-        specifier: link:./packages/external-lib
+        specifier: link:packages/external-lib
         version: link:packages/external-lib
 
   '@convex-dev/codemod':

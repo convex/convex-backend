@@ -371,6 +371,10 @@ overrides:
   # domain-browser switched away from MIT after 4.22.0 (was a Rush
   # preferredVersions pin in common-versions.json).
   domain-browser: 4.22.0
+  # The bundle-analyzer test fixture lists external-lib with a registry
+  # version so `shouldMarkExternal` in convex/src/bundler/external.ts marks it
+  # external. No such package is published; install the fixture's local copy.
+  external-lib: "link:./@convex-dev/bundle-analyzer/tests/fixture/packages/external-lib"
   "@ai-sdk/provider-utils@>=3.0.0 <3.0.28": ^3.0.28
   "@babel/core@>=7.0.0 <7.29.6": ^7.29.6
   "@clerk/backend@>=2.0.0 <2.33.3": ^2.33.3

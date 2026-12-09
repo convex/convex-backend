@@ -212,6 +212,17 @@ export function shouldMarkExternal(
     return false;
   }
   if (
+    packageJsonVersion.startsWith("workspace:") ||
+    packageJsonVersion.startsWith("link:") ||
+    packageJsonVersion.startsWith("portal:")
+  ) {
+    // The package's source is a directory in this repo, not the npm registry.
+    // `buildDepsInner` in node-executor/src/build_deps.ts runs `npm install`
+    // with only the package name and version, so marking it external would
+    // install whichever public package has that name and version.
+    return false;
+  }
+  if (
     packageJsonVersion.startsWith("http://") ||
     packageJsonVersion.startsWith("https://") ||
     packageJsonVersion.startsWith("git://") ||
