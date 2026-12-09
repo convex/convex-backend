@@ -1,9 +1,13 @@
 # Changelog
 
-## Unreleased
+## 6.0.1
 
 - Declare `eslint` as a peer dependency. The plugin already needed it to load,
   including under `bun lint` and Oxlint.
+- Fix `@convex-dev/no-time-or-random-in-queries` stopping `bun lint` with
+  "Interprocedural analysis requires @typescript-eslint/parser." In linters that
+  don't give TypeScript's syntax tree, the rule now checks the current file
+  only.
 
 ## 6.0.0
 
