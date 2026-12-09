@@ -85,9 +85,9 @@ impl BackendInfo {
         // TODO: Enable deployment_ref verification once all conductors
         // understand this field.
         let _ = deployment_ref;
-        // Verification also runs against Conductors predating runtime preferences.
-        let _ = default_udf_runtime;
-
+        if self.default_udf_runtime != *default_udf_runtime {
+            return Some("backend_info.default_udf_runtime");
+        }
         if self.streaming_export_enabled != *streaming_export_enabled {
             return Some("backend_info.streaming_export_enabled");
         }
