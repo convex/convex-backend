@@ -282,7 +282,7 @@ export function UsageBarChart({
   }
 
   return (
-    <div className="h-48 animate-fadeInFromLoading">
+    <div className="h-48">
       <DailyChart
         data={chartData}
         quantityType={quantityType}

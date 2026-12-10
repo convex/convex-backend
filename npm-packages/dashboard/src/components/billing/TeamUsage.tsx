@@ -4,6 +4,7 @@ import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 import { UsageMetricKey, usePostHog } from "hooks/usePostHog";
 import { Sheet } from "@ui/Sheet";
 import { Spinner } from "@ui/Spinner";
+import { UsageChartSkeleton } from "./UsageChartSkeleton";
 import { Button } from "@ui/Button";
 import { SegmentedControl } from "@ui/SegmentedControl";
 import { TeamResponse } from "generatedApi";
@@ -822,7 +823,7 @@ function DeploymentCountUsage({
           deploymentCountByTypeError ? (
             <UsageDataError entity="Deployments" />
           ) : deploymentCountByType === undefined ? (
-            <ChartLoading />
+            <UsageChartSkeleton />
           ) : (
             <UsageStackedBarChart
               rows={deploymentCountByType}
@@ -837,7 +838,7 @@ function DeploymentCountUsage({
           deploymentCountDailyByProjectError ? (
             <UsageDataError entity="Deployments" />
           ) : deploymentCountDailyByProject === undefined ? (
-            <ChartLoading />
+            <UsageChartSkeleton />
           ) : (
             <UsageByProjectChart
               rows={deploymentCountDailyByProject}
@@ -851,7 +852,9 @@ function DeploymentCountUsage({
           deploymentCountByStatusError ? (
             <UsageDataError entity="Deployments" />
           ) : deploymentCountByStatus === undefined ? (
-            <ChartLoading />
+            <UsageChartSkeleton
+              withLegend={shownBillingPeriod.to > DEPLOYMENT_STATUS_DATA_START}
+            />
           ) : (
             <div className="flex flex-col gap-2">
               {deploymentCountByStatus.length === 0 &&
@@ -881,7 +884,7 @@ function DeploymentCountUsage({
         ) : deploymentsByClassError ? (
           <UsageDataError entity="Deployments" />
         ) : deploymentsByClass === undefined ? (
-          <ChartLoading />
+          <UsageChartSkeleton />
         ) : (
           <UsageStackedBarChart
             rows={deploymentsByClass}
@@ -1137,7 +1140,7 @@ function FunctionUsageView({
     return <UsageDataError entity={entity} />;
   }
   if (data === undefined) {
-    return <ChartLoading />;
+    return <UsageChartSkeleton />;
   }
   return (
     <UsageByFunctionChart
@@ -1328,7 +1331,7 @@ export function FunctionCallsUsage({
           <>
             {viewMode === "byType" ? (
               callsByTag === undefined ? (
-                <ChartLoading />
+                <UsageChartSkeleton />
               ) : callsByTag === null ? (
                 <UsageChartUnavailable />
               ) : (
@@ -1343,7 +1346,7 @@ export function FunctionCallsUsage({
               )
             ) : viewMode === "byProject" ? (
               callsByProject === undefined ? (
-                <ChartLoading />
+                <UsageChartSkeleton />
               ) : (
                 <UsageByProjectChart
                   projectAction={projectAction}
@@ -1354,7 +1357,7 @@ export function FunctionCallsUsage({
                 />
               )
             ) : callsByClass === undefined ? (
-              <ChartLoading />
+              <UsageChartSkeleton />
             ) : callsByClass === null ? (
               <UsageChartUnavailable />
             ) : (
@@ -1456,7 +1459,7 @@ function ComputeUsage({
           <>
             {viewMode === "byType" ? (
               daily === undefined ? (
-                <ChartLoading />
+                <UsageChartSkeleton />
               ) : daily === null ? (
                 <UsageChartUnavailable />
               ) : (
@@ -1470,7 +1473,7 @@ function ComputeUsage({
                 />
               )
             ) : computeData === undefined ? (
-              <ChartLoading />
+              <UsageChartSkeleton />
             ) : (
               <UsageByProjectChart
                 projectAction={projectAction}
@@ -1596,7 +1599,7 @@ function DatabaseStorageUsage({
           <>
             {viewMode === "byType" ? (
               daily === undefined ? (
-                <ChartLoading />
+                <UsageChartSkeleton />
               ) : daily === null ? (
                 <UsageChartUnavailable />
               ) : (
@@ -1612,7 +1615,7 @@ function DatabaseStorageUsage({
               )
             ) : viewMode === "byTable" ? (
               databaseStorageByTable === undefined ? (
-                <ChartLoading />
+                <UsageChartSkeleton />
               ) : databaseStorageByTable === null ? (
                 <UsageChartUnavailable />
               ) : (
@@ -1626,7 +1629,7 @@ function DatabaseStorageUsage({
               )
             ) : viewMode === "byProject" ? (
               dailyByProject === undefined ? (
-                <ChartLoading />
+                <UsageChartSkeleton />
               ) : (
                 <UsageByProjectChart
                   rows={dailyByProject}
@@ -1638,7 +1641,7 @@ function DatabaseStorageUsage({
                 />
               )
             ) : dailyByClass === undefined ? (
-              <ChartLoading />
+              <UsageChartSkeleton />
             ) : dailyByClass === null ? (
               <UsageChartUnavailable />
             ) : (
@@ -1657,7 +1660,7 @@ function DatabaseStorageUsage({
           <>
             {viewMode === "byType" ? (
               documentsCount === undefined ? (
-                <ChartLoading />
+                <UsageChartSkeleton withLegend={false} />
               ) : documentsCount === null ? (
                 <UsageChartUnavailable />
               ) : (
@@ -1665,7 +1668,7 @@ function DatabaseStorageUsage({
               )
             ) : viewMode === "byTable" ? (
               documentsCountByTable === undefined ? (
-                <ChartLoading />
+                <UsageChartSkeleton />
               ) : documentsCountByTable === null ? (
                 <UsageChartUnavailable />
               ) : (
@@ -1676,7 +1679,7 @@ function DatabaseStorageUsage({
                 />
               )
             ) : documentsCountByProject === undefined ? (
-              <ChartLoading />
+              <UsageChartSkeleton />
             ) : (
               <UsageByProjectChart
                 rows={documentsCountByProject}
@@ -1771,7 +1774,7 @@ function DatabaseIOUsage({
           <>
             {viewMode === "byType" ? (
               daily === undefined ? (
-                <ChartLoading />
+                <UsageChartSkeleton />
               ) : daily === null ? (
                 <UsageChartUnavailable />
               ) : (
@@ -1786,7 +1789,7 @@ function DatabaseIOUsage({
               )
             ) : viewMode === "byProject" ? (
               dailyByProject === undefined ? (
-                <ChartLoading />
+                <UsageChartSkeleton />
               ) : (
                 <UsageByProjectChart
                   projectAction={projectAction}
@@ -1798,7 +1801,7 @@ function DatabaseIOUsage({
                 />
               )
             ) : dailyByClass === undefined ? (
-              <ChartLoading />
+              <UsageChartSkeleton />
             ) : dailyByClass === null ? (
               <UsageChartUnavailable />
             ) : (
@@ -1862,7 +1865,7 @@ function SearchStorageUsage({
           <>
             {viewMode === "byType" ? (
               daily === undefined ? (
-                <ChartLoading />
+                <UsageChartSkeleton />
               ) : daily === null ? (
                 <UsageChartUnavailable />
               ) : (
@@ -1877,7 +1880,7 @@ function SearchStorageUsage({
                 />
               )
             ) : data === undefined ? (
-              <ChartLoading />
+              <UsageChartSkeleton />
             ) : (
               <UsageByProjectChart
                 rows={data}
@@ -1915,7 +1918,7 @@ function FileStorageUsage({
         {error ? (
           <UsageDataError entity="File storage" />
         ) : data === undefined ? (
-          <ChartLoading />
+          <UsageChartSkeleton />
         ) : (
           <UsageByProjectChart
             rows={data}
@@ -1951,7 +1954,7 @@ function AuditLogBandwidthUsage({
         {error ? (
           <UsageDataError entity="Audit log bandwidth" />
         ) : data === undefined ? (
-          <ChartLoading />
+          <UsageChartSkeleton />
         ) : (
           <UsageByProjectChart
             rows={data}
@@ -2048,7 +2051,7 @@ function AiGatewayCostUsage({
             byModelError ? (
               <UsageDataError entity="AI gateway spend" />
             ) : byModel === undefined ? (
-              <ChartLoading />
+              <UsageChartSkeleton />
             ) : (
               <UsageStackedBarChart
                 rows={byModel}
@@ -2063,7 +2066,7 @@ function AiGatewayCostUsage({
           ) : error ? (
             <UsageDataError entity="AI gateway spend" />
           ) : data === undefined ? (
-            <ChartLoading />
+            <UsageChartSkeleton />
           ) : (
             <UsageByProjectChart
               projectAction={projectAction}
@@ -2146,7 +2149,7 @@ function DataEgressUsage({
           <>
             {viewMode === "byType" ? (
               daily === undefined ? (
-                <ChartLoading />
+                <UsageChartSkeleton />
               ) : daily === null ? (
                 <UsageChartUnavailable />
               ) : (
@@ -2161,7 +2164,7 @@ function DataEgressUsage({
                 />
               )
             ) : data === undefined ? (
-              <ChartLoading />
+              <UsageChartSkeleton />
             ) : (
               <UsageByProjectChart
                 projectAction={projectAction}
@@ -2244,7 +2247,7 @@ function SearchQueriesUsage({
           <>
             {viewMode === "byType" ? (
               daily === undefined ? (
-                <ChartLoading />
+                <UsageChartSkeleton />
               ) : daily === null ? (
                 <UsageChartUnavailable />
               ) : (
@@ -2258,7 +2261,7 @@ function SearchQueriesUsage({
                 />
               )
             ) : dailyByProject === undefined ? (
-              <ChartLoading />
+              <UsageChartSkeleton />
             ) : (
               <UsageByProjectChart
                 projectAction={projectAction}

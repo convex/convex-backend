@@ -296,7 +296,7 @@ export function DailyChart({
     Math.max(0, containerWidth - yAxisWidth - 12) / daysCount / 2;
 
   return (
-    <div ref={containerRef} className="h-full animate-fadeInFromLoading">
+    <div ref={containerRef} className="h-full">
       <div ref={chartRef} style={{ width: "100%", height: "100%" }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} className="text-xs text-content-primary">

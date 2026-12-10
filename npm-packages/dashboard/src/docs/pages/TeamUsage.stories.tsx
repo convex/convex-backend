@@ -341,3 +341,14 @@ export const FunctionCallsByFunctionAllProjects: Story = {
     },
   },
 };
+
+export const FunctionCallsLoading: Story = {
+  parameters: {
+    nextjs: {
+      router: {
+        pathname: "/t/[team]/settings/usage",
+        query: { team: "acme", section: "functionCalls" },
+      },
+    },
+  },
+};
