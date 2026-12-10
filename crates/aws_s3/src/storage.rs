@@ -1,4 +1,5 @@
 use std::{
+    collections::HashMap,
     env,
     path::Path,
     pin::Pin,
@@ -28,6 +29,8 @@ use aws_sdk_s3::{
         ChecksumAlgorithm,
         CompletedMultipartUpload,
         CompletedPart,
+        Delete,
+        ObjectIdentifier,
         ServerSideEncryption,
     },
     Client,
@@ -105,6 +108,8 @@ pub const ACCESS_KEY_MAX_BACKOFF: Duration = Duration::from_secs(5);
 const MIN_S3_INTERMEDIATE_PART_SIZE: usize = 5 * (1 << 20);
 /// S3 maximum part size for multipart upload is 5GiB
 const MAX_S3_INTERMEDIATE_PART_SIZE: usize = 5 * (1 << 30);
+/// S3 accepts at most 1000 keys per DeleteObjects request
+const MAX_DELETE_OBJECTS_KEYS: usize = 1000;
 
 #[derive(Clone)]
 pub struct S3Storage<RT: Runtime> {
@@ -549,6 +554,48 @@ impl<RT: Runtime> Storage for S3Storage<RT> {
             .await
             .context(format!("Failed to delete object {key:?}"))?;
         Ok(())
+    }
+
+    async fn delete_objects(
+        &self,
+        keys: Vec<ObjectKey>,
+    ) -> anyhow::Result<Vec<(ObjectKey, anyhow::Error)>> {
+        let mut failed = vec![];
+        for chunk in keys.chunks(MAX_DELETE_OBJECTS_KEYS) {
+            let keys_by_s3_key: HashMap<String, &ObjectKey> =
+                chunk.iter().map(|key| (self.s3_key(key).0, key)).collect();
+            let objects = keys_by_s3_key
+                .keys()
+                .map(|s3_key| ObjectIdentifier::builder().key(s3_key).build())
+                .collect::<Result<Vec<_>, _>>()?;
+            let response = self
+                .client
+                .delete_objects()
+                .bucket(self.bucket.clone())
+                .delete(
+                    Delete::builder()
+                        .set_objects(Some(objects))
+                        .quiet(true)
+                        .build()?,
+                )
+                .send()
+                .await
+                .context("Failed to delete objects")?;
+            for error in response.errors() {
+                let Some(key) = error.key().and_then(|s3_key| keys_by_s3_key.get(s3_key)) else {
+                    anyhow::bail!("DeleteObjects returned an error for an unknown key: {error:?}");
+                };
+                failed.push((
+                    (*key).clone(),
+                    anyhow::anyhow!(
+                        "Failed to delete object {key:?}: {} {}",
+                        error.code().unwrap_or_default(),
+                        error.message().unwrap_or_default()
+                    ),
+                ));
+            }
+        }
+        Ok(failed)
     }
 
     async fn put_object(&self, key: ObjectKey, bytes: Bytes) -> anyhow::Result<()> {

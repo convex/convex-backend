@@ -50,7 +50,10 @@ use common::{
     },
 };
 use futures::{
-    future::BoxFuture,
+    future::{
+        self,
+        BoxFuture,
+    },
     io::{
         Error as IoError,
         ErrorKind as IoErrorKind,
@@ -203,6 +206,21 @@ pub trait Storage: Send + Sync + Debug {
     ) -> anyhow::Result<ObjectKey>;
     /// Delete the given object.
     async fn delete_object(&self, key: &ObjectKey) -> anyhow::Result<()>;
+
+    /// Delete the given objects, returning each key that failed to delete
+    /// with its error. Deleting a missing key succeeds. An `Err` means a whole
+    /// request failed, and some of the objects may still be deleted.
+    async fn delete_objects(
+        &self,
+        keys: Vec<ObjectKey>,
+    ) -> anyhow::Result<Vec<(ObjectKey, anyhow::Error)>> {
+        let results = future::join_all(keys.iter().map(|key| self.delete_object(key))).await;
+        Ok(keys
+            .into_iter()
+            .zip(results)
+            .filter_map(|(key, result)| result.err().map(|e| (key, e)))
+            .collect())
+    }
 
     /// Upload `bytes` to `key`, overwriting any object already at that key.
     ///
