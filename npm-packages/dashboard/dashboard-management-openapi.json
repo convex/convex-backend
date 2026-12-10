@@ -1510,7 +1510,7 @@
     },
     "/teams/{team_id}/agents/link_claim": {
       "post": {
-        "summary": "Claims an agent for the team and links its WorkOS claim attempt to the\nsigned-in member. Linking the same attempt again replaces its team and name.\nAn agent that has a guest team brings its guest team project into the team.",
+        "summary": "Claims an agent for the team and links its WorkOS claim attempt to the\nsigned-in member. Linking the same attempt again replaces its team and name.\nOnly an agent with a guest team can be claimed, and the claim moves its\nguest team project into the team.",
         "operationId": "link_agent_claim",
         "parameters": [
           {

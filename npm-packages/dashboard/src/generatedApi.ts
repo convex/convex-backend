@@ -897,7 +897,8 @@ export interface paths {
         put?: never;
         /** Claims an agent for the team and links its WorkOS claim attempt to the
          *     signed-in member. Linking the same attempt again replaces its team and name.
-         *     An agent that has a guest team brings its guest team project into the team. */
+         *     Only an agent with a guest team can be claimed, and the claim moves its
+         *     guest team project into the team. */
         post: operations["link_agent_claim"];
         delete?: never;
         options?: never;
