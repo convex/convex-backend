@@ -498,6 +498,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get an import job */
+        get: operations["get_import"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/data/sync": {
         parameters: {
             query?: never;
@@ -1084,6 +1101,56 @@ export interface components {
             };
             seedStatus: components["schemas"]["SeedStatusResponse"];
         };
+        ImportError: {
+            message: string;
+        };
+        ImportJob: components["schemas"]["ImportJobState"] & {
+            importId: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ImportJobState: {
+            /** @enum {string} */
+            state: "preparing";
+        } | {
+            plan?: components["schemas"]["ImportPlan"];
+            /** @enum {string} */
+            state: "awaiting_confirmation";
+        } | {
+            progress: components["schemas"]["ImportProgress"];
+            /** @enum {string} */
+            state: "running";
+        } | {
+            result: components["schemas"]["ImportResult"];
+            /** @enum {string} */
+            state: "completed";
+        } | {
+            error: components["schemas"]["ImportError"];
+            /** @enum {string} */
+            state: "failed";
+        };
+        ImportPlan: {
+            tables: components["schemas"]["ImportPlanTable"][];
+        };
+        ImportPlanTable: {
+            /** @description Null for the root app. */
+            componentPath: string | null;
+            tableName: string;
+            /** Format: int64 */
+            existingDocuments: number;
+            /** Format: int64 */
+            documentsToAdd: number;
+            /** Format: int64 */
+            documentsToDelete: number;
+        };
+        ImportProgress: {
+            /** @description Human-readable import progress. */
+            message: string;
+        };
+        ImportResult: {
+            /** Format: int64 */
+            documentsWritten: number;
+        };
         /** @enum {string} */
         InclusionDefault: "excluded" | "included";
         /** @description Response of the active-syncs listing API
@@ -1477,6 +1544,13 @@ export type DeploymentType = components['schemas']['DeploymentType'];
 export type ExcludedTag = components['schemas']['ExcludedTag'];
 export type GetCanonicalUrlsResponse = components['schemas']['GetCanonicalUrlsResponse'];
 export type GetCurrentUsageResponse = components['schemas']['GetCurrentUsageResponse'];
+export type ImportError = components['schemas']['ImportError'];
+export type ImportJob = components['schemas']['ImportJob'];
+export type ImportJobState = components['schemas']['ImportJobState'];
+export type ImportPlan = components['schemas']['ImportPlan'];
+export type ImportPlanTable = components['schemas']['ImportPlanTable'];
+export type ImportProgress = components['schemas']['ImportProgress'];
+export type ImportResult = components['schemas']['ImportResult'];
 export type InclusionDefault = components['schemas']['InclusionDefault'];
 export type ListActiveSyncsResponse = components['schemas']['ListActiveSyncsResponse'];
 export type ListDeploymentAuditLogEventsResponse = components['schemas']['ListDeploymentAuditLogEventsResponse'];
@@ -2044,6 +2118,42 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import job ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJob"];
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Import job not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

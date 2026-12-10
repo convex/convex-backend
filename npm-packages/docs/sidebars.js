@@ -6,7 +6,7 @@ import { default as managementApiSidebar } from "./docs/management-api/sidebar";
 
 // Tags whose generated pages stay reachable by URL but are kept out of the
 // sidebar (e.g. early-access APIs shared by direct link only).
-const HIDDEN_API_TAGS = new Set();
+const HIDDEN_API_TAGS = new Set(["Imports"]);
 
 // Tag categories and top-level items (skip the info doc at index 0).
 // Flatten any UNTAGGED category so its items appear at the top level.

@@ -373,6 +373,7 @@ pub fn router(st: LocalAppState) -> Router {
             .merge(crate::canonical_urls::platform_router())
             .merge(crate::integrations::platform_router())
             .merge(crate::deployment_state::platform_router())
+            .merge(crate::snapshot_import::platform_router())
             // Streaming export ("data sync") API at /api/v1/data/sync.
             .merge(crate::streaming_export::platform_router())
             .split_for_parts();

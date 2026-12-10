@@ -1094,6 +1094,58 @@
         ]
       }
     },
+    "/imports/{id}": {
+      "get": {
+        "tags": [
+          "Imports"
+        ],
+        "summary": "Get an import job",
+        "operationId": "get_import",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Import job ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJob"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Import job not found"
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      }
+    },
     "/data/sync": {
       "post": {
         "tags": [
@@ -2668,6 +2720,201 @@
           },
           "seedStatus": {
             "$ref": "#/components/schemas/SeedStatusResponse"
+          }
+        }
+      },
+      "ImportError": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ImportJob": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ImportJobState"
+          },
+          {
+            "type": "object",
+            "required": [
+              "importId",
+              "createdAt"
+            ],
+            "properties": {
+              "importId": {
+                "type": "string"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        ]
+      },
+      "ImportJobState": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "preparing"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "plan": {
+                "$ref": "#/components/schemas/ImportPlan"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "awaiting_confirmation"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "progress",
+              "state"
+            ],
+            "properties": {
+              "progress": {
+                "$ref": "#/components/schemas/ImportProgress"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "running"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "result",
+              "state"
+            ],
+            "properties": {
+              "result": {
+                "$ref": "#/components/schemas/ImportResult"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "completed"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "error",
+              "state"
+            ],
+            "properties": {
+              "error": {
+                "$ref": "#/components/schemas/ImportError"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "failed"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "ImportPlan": {
+        "type": "object",
+        "required": [
+          "tables"
+        ],
+        "properties": {
+          "tables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportPlanTable"
+            }
+          }
+        }
+      },
+      "ImportPlanTable": {
+        "type": "object",
+        "required": [
+          "componentPath",
+          "tableName",
+          "existingDocuments",
+          "documentsToAdd",
+          "documentsToDelete"
+        ],
+        "properties": {
+          "componentPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null for the root app."
+          },
+          "tableName": {
+            "type": "string"
+          },
+          "existingDocuments": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "documentsToAdd": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "documentsToDelete": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ImportProgress": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "Human-readable import progress."
+          }
+        }
+      },
+      "ImportResult": {
+        "type": "object",
+        "required": [
+          "documentsWritten"
+        ],
+        "properties": {
+          "documentsWritten": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

@@ -10,14 +10,17 @@ use axum::{
         to_bytes,
         Body,
     },
+    extract::FromRef,
     response::IntoResponse,
 };
+use chrono::DateTime;
 use common::{
     components::ComponentPath,
     http::{
         extract::{
             Json,
             MtState,
+            Path,
             Query,
         },
         HttpResponseError,
@@ -29,9 +32,13 @@ use futures::{
     StreamExt,
     TryStreamExt,
 };
-use model::snapshot_imports::types::{
-    ImportFormat,
-    ImportMode,
+use model::snapshot_imports::{
+    types::{
+        ImportFormat,
+        ImportMode,
+        ImportState,
+    },
+    SnapshotImportModel,
 };
 use roles::RequireDeploymentOp;
 use serde::{
@@ -42,6 +49,8 @@ use storage::{
     ClientDrivenUploadPartToken,
     ClientDrivenUploadToken,
 };
+use utoipa::ToSchema;
+use utoipa_axum::router::OpenApiRouter;
 use value::{
     id_v6::DeveloperDocumentId,
     TableName,
@@ -51,6 +60,155 @@ use crate::{
     authentication::ExtractIdentity,
     LocalAppState,
 };
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ImportJob {
+    import_id: String,
+    #[schema(format = DateTime)]
+    created_at: String,
+    #[serde(flatten)]
+    state: ImportJobState,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ImportPlan {
+    tables: Vec<ImportPlanTable>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ImportPlanTable {
+    /// Null for the root app.
+    #[schema(required = true)]
+    component_path: Option<String>,
+    table_name: String,
+    existing_documents: i64,
+    documents_to_add: i64,
+    documents_to_delete: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case", tag = "state")]
+enum ImportJobState {
+    Preparing,
+    AwaitingConfirmation {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[schema(nullable = false)]
+        plan: Option<ImportPlan>,
+    },
+    Running {
+        progress: ImportProgress,
+    },
+    Completed {
+        result: ImportResult,
+    },
+    Failed {
+        error: ImportError,
+    },
+}
+
+#[derive(Serialize, ToSchema)]
+struct ImportProgress {
+    /// Human-readable import progress.
+    message: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ImportResult {
+    documents_written: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ImportError {
+    message: String,
+}
+
+/// Get an import job
+#[utoipa::path(
+    get,
+    path = "/imports/{id}",
+    tag = "Imports",
+    params(("id" = String, Path, description = "Import job ID")),
+    responses(
+        (status = 200, body = ImportJob),
+        (status = 403, description = "Permission denied"),
+        (status = 404, description = "Import job not found"),
+    ),
+    security(
+        ("Deploy Key" = []),
+        ("OAuth Team Token" = []),
+        ("Team Token" = []),
+        ("OAuth Project Token" = []),
+    ),
+)]
+pub async fn get_import(
+    MtState(st): MtState<LocalAppState>,
+    ExtractIdentity(identity): ExtractIdentity,
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, HttpResponseError> {
+    identity.require_operation(keybroker::DeploymentOp::ViewBackups)?;
+    let id = DeveloperDocumentId::decode(&id).context(ErrorMetadata::not_found(
+        "ImportNotFound",
+        "Import job not found",
+    ))?;
+    let mut tx = st.application.begin(identity).await?;
+    let import = SnapshotImportModel::new(&mut tx).must_get(id).await?;
+    let created_at = DateTime::from_timestamp_micros(
+        (f64::from(import.creation_time()) * 1_000.).round() as i64,
+    )
+    .context("Invalid import creation time")?
+    .to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true);
+    let import = import.into_value();
+    let state = match import.state {
+        ImportState::Uploaded => ImportJobState::Preparing,
+        ImportState::WaitingForConfirmation { .. } => ImportJobState::AwaitingConfirmation {
+            plan: import.checkpoints.map(|checkpoints| ImportPlan {
+                tables: checkpoints
+                    .into_iter()
+                    .map(|checkpoint| ImportPlanTable {
+                        component_path: checkpoint.component_path.serialize(),
+                        table_name: checkpoint.display_table_name.to_string(),
+                        existing_documents: checkpoint.existing_rows_in_table,
+                        documents_to_add: checkpoint.total_num_rows_to_write,
+                        documents_to_delete: checkpoint.existing_rows_to_delete,
+                    })
+                    .collect(),
+            }),
+        },
+        ImportState::InProgress {
+            progress_message, ..
+        } => ImportJobState::Running {
+            progress: ImportProgress {
+                message: progress_message,
+            },
+        },
+        ImportState::Completed {
+            num_rows_written, ..
+        } => ImportJobState::Completed {
+            result: ImportResult {
+                documents_written: num_rows_written,
+            },
+        },
+        ImportState::Failed(message) => ImportJobState::Failed {
+            error: ImportError { message },
+        },
+    };
+    Ok(Json(ImportJob {
+        import_id: id.encode(),
+        created_at,
+        state,
+    }))
+}
+
+pub fn platform_router<S>() -> OpenApiRouter<S>
+where
+    LocalAppState: FromRef<S>,
+    S: Clone + Send + Sync + 'static,
+{
+    OpenApiRouter::new().routes(utoipa_axum::routes!(get_import))
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
