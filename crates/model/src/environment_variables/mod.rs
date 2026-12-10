@@ -101,6 +101,11 @@ impl PreloadedEnvironmentVariables {
     }
 }
 
+pub struct CreatedEnvironmentVariable {
+    pub id: ResolvedDocumentId,
+    pub visibility: Option<EnvVarVisibility>,
+}
+
 impl<'a, RT: Runtime> EnvironmentVariablesModel<'a, RT> {
     pub fn new(tx: &'a mut Transaction<RT>) -> Self {
         Self { tx }
@@ -271,20 +276,24 @@ impl<'a, RT: Runtime> EnvironmentVariablesModel<'a, RT> {
         env_var: EnvironmentVariable,
         forbidden_names: &HashSet<EnvVarName>,
     ) -> anyhow::Result<ResolvedDocumentId> {
-        self.create_with_visibility(env_var, None, forbidden_names)
-            .await
+        Ok(self
+            .create_with_visibility(env_var, None, forbidden_names)
+            .await?
+            .id)
     }
 
+    /// Creates a variable, returning the visibility it was stored with, which
+    /// is what audit log events should record.
     pub async fn create_with_visibility(
         &mut self,
         variable: EnvironmentVariable,
         visibility: Option<EnvVarVisibility>,
         forbidden_names: &HashSet<EnvVarName>,
-    ) -> anyhow::Result<ResolvedDocumentId> {
+    ) -> anyhow::Result<CreatedEnvironmentVariable> {
         if forbidden_names.contains(variable.name()) {
             anyhow::bail!(env_var_name_forbidden(variable.name()));
         }
-        SystemMetadataModel::new_global(self.tx)
+        let id = SystemMetadataModel::new_global(self.tx)
             .insert(
                 &ENVIRONMENT_VARIABLES_TABLE,
                 PersistedEnvironmentVariable {
@@ -293,7 +302,8 @@ impl<'a, RT: Runtime> EnvironmentVariablesModel<'a, RT> {
                 }
                 .try_into()?,
             )
-            .await
+            .await?;
+        Ok(CreatedEnvironmentVariable { id, visibility })
     }
 
     pub async fn delete(
@@ -327,7 +337,7 @@ impl<'a, RT: Runtime> EnvironmentVariablesModel<'a, RT> {
 
         let changed_env_vars_ids: HashSet<ResolvedDocumentId> = changes.keys().cloned().collect();
 
-        let mut previous_env_vars: HashMap<ResolvedDocumentId, EnvironmentVariable> =
+        let mut previous_env_vars: HashMap<ResolvedDocumentId, PersistedEnvironmentVariable> =
             HashMap::new();
         for (id, environment_variable) in changes.clone() {
             let new_env_var_name = environment_variable.name().to_owned();
@@ -361,10 +371,17 @@ impl<'a, RT: Runtime> EnvironmentVariablesModel<'a, RT> {
                 )
                 .await?;
 
-            previous_env_vars.insert(id, previous_env_var.variable);
+            previous_env_vars.insert(id, previous_env_var);
         }
 
-        for (id, previous_env_var) in previous_env_vars {
+        for (
+            id,
+            PersistedEnvironmentVariable {
+                variable: previous_env_var,
+                visibility,
+            },
+        ) in previous_env_vars
+        {
             let new_env_var = changes
                 .get(&id)
                 .context("can’t find the matching new environment variable in changes")?;
@@ -381,6 +398,8 @@ impl<'a, RT: Runtime> EnvironmentVariablesModel<'a, RT> {
             if previous_env_var.value() != new_env_var.value() {
                 audit_events.push(DeploymentAuditLogEvent::UpdateEnvironmentVariable {
                     name: new_env_var.name().clone(),
+                    visibility: Some(visibility),
+                    previous_visibility: Some(visibility),
                 });
             };
         }

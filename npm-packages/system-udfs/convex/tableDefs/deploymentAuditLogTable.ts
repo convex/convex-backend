@@ -27,19 +27,28 @@ const auditLogEventValidator = <
     metadata: v.object(metadata),
   });
 
+// Whether the variable is a secret; null while that is undecided. Events
+// written before visibility was recorded have no such field.
+const recordedVisibility = v.optional(v.union(v.boolean(), v.null()));
+
 const createEnvironmentVariable = auditLogEventValidator(
   "create_environment_variable",
-  { variable_name: v.string() },
+  { variable_name: v.string(), secret: recordedVisibility },
 );
 
 const deleteEnvironmentVariable = auditLogEventValidator(
   "delete_environment_variable",
-  { variable_name: v.string() },
+  // `secret` is the visibility the variable had.
+  { variable_name: v.string(), secret: recordedVisibility },
 );
 
 const updateEnvironmentVariable = auditLogEventValidator(
   "update_environment_variable",
-  { variable_name: v.string() },
+  {
+    variable_name: v.string(),
+    secret: recordedVisibility,
+    previous_secret: recordedVisibility,
+  },
 );
 
 const replaceEnvironmentVariable = auditLogEventValidator(

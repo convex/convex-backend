@@ -2034,26 +2034,36 @@ impl<RT: Runtime> Application<RT> {
                 } => {
                     let name = variable.name().clone();
                     let existing = model.delete(&name).await?;
-                    if existing.is_some() {
-                        audit_events.push(DeploymentAuditLogEvent::UpdateEnvironmentVariable {
-                            name: name.clone(),
-                        });
-                    } else {
-                        audit_events.push(DeploymentAuditLogEvent::CreateEnvironmentVariable {
-                            name: name.clone(),
-                        });
-                    }
-                    let visibility =
-                        visibility.or(existing.and_then(|existing| existing.visibility));
-                    model
-                        .create_with_visibility(variable, visibility, &self.system_env_var_names)
-                        .await?;
+                    let previous_visibility = existing.map(|existing| existing.visibility);
+                    let visibility = model
+                        .create_with_visibility(
+                            variable,
+                            visibility.or(previous_visibility.flatten()),
+                            &self.system_env_var_names,
+                        )
+                        .await?
+                        .visibility;
+                    audit_events.push(match previous_visibility {
+                        Some(previous_visibility) => {
+                            DeploymentAuditLogEvent::UpdateEnvironmentVariable {
+                                name,
+                                visibility: Some(visibility),
+                                previous_visibility: Some(previous_visibility),
+                            }
+                        },
+                        None => DeploymentAuditLogEvent::CreateEnvironmentVariable {
+                            name,
+                            visibility: Some(visibility),
+                        },
+                    });
                 },
                 EnvVarChange::Unset(name) => {
-                    if let Some(_existing) = model.delete(&name).await? {
-                        audit_events
-                            .push(DeploymentAuditLogEvent::DeleteEnvironmentVariable { name });
-                    };
+                    if let Some(existing) = model.delete(&name).await? {
+                        audit_events.push(DeploymentAuditLogEvent::DeleteEnvironmentVariable {
+                            name,
+                            visibility: Some(existing.visibility),
+                        });
+                    }
                 },
             }
         }
@@ -2101,18 +2111,17 @@ impl<RT: Runtime> Application<RT> {
             total_size <= *ENV_VAR_TOTAL_SIZE_LIMIT,
             env_var_total_size_limit_met(total_size),
         );
-        for environment_variable in environment_variables.clone() {
-            self.create_one_environment_variable(tx, environment_variable)
+        let mut audit_events = Vec::with_capacity(environment_variables.len());
+        for environment_variable in environment_variables {
+            let name = environment_variable.name().to_owned();
+            let visibility = self
+                .create_one_environment_variable(tx, environment_variable)
                 .await?;
+            audit_events.push(DeploymentAuditLogEvent::CreateEnvironmentVariable {
+                name,
+                visibility: Some(visibility),
+            });
         }
-        let audit_events = environment_variables
-            .into_iter()
-            .map(
-                |env_variable| DeploymentAuditLogEvent::CreateEnvironmentVariable {
-                    name: env_variable.name().to_owned(),
-                },
-            )
-            .collect();
         Ok(audit_events)
     }
 
@@ -2120,7 +2129,7 @@ impl<RT: Runtime> Application<RT> {
         &self,
         tx: &mut Transaction<RT>,
         environment_variable: EnvironmentVariable,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<Option<EnvVarVisibility>> {
         let mut env_var_model = EnvironmentVariablesModel::new(tx);
         if env_var_model
             .get(environment_variable.name())
@@ -2129,10 +2138,10 @@ impl<RT: Runtime> Application<RT> {
         {
             anyhow::bail!(env_var_name_not_unique(None));
         }
-        env_var_model
-            .create(environment_variable, &self.system_env_var_names)
-            .await?;
-        Ok(())
+        Ok(env_var_model
+            .create_with_visibility(environment_variable, None, &self.system_env_var_names)
+            .await?
+            .visibility)
     }
 
     pub async fn set_initial_environment_variables(
@@ -2196,8 +2205,11 @@ impl<RT: Runtime> Application<RT> {
             ));
         };
         let name = env_var.name().to_owned();
-        model.delete(&name).await?;
-        Ok(DeploymentAuditLogEvent::DeleteEnvironmentVariable { name })
+        let visibility = model
+            .delete(&name)
+            .await?
+            .map(|existing| existing.visibility);
+        Ok(DeploymentAuditLogEvent::DeleteEnvironmentVariable { name, visibility })
     }
 
     pub async fn set_canonical_url(
