@@ -89,6 +89,8 @@ const AUDIT_LOG_ACTIONS = [
   "customRole:create",
   "customRole:update",
   "customRole:delete",
+  "agent:authorize",
+  "agent:delete",
 ] as const satisfies readonly AuditLogAction[];
 
 // Assert that AUDIT_LOG_ACTIONS is exhaustive

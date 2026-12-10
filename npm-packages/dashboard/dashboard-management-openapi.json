@@ -3860,7 +3860,9 @@
           "updateDeployment",
           "createCustomRole",
           "updateCustomRole",
-          "deleteCustomRole"
+          "deleteCustomRole",
+          "authorizeAgent",
+          "revokeAgent"
         ]
       },
       "AuditLogActor": {

@@ -2450,7 +2450,9 @@
                 "deployment:update",
                 "customRole:create",
                 "customRole:update",
-                "customRole:delete"
+                "customRole:delete",
+                "agent:authorize",
+                "agent:delete"
               ]
             }
           },
@@ -3278,7 +3280,9 @@
               "deployment:update",
               "customRole:create",
               "customRole:update",
-              "customRole:delete"
+              "customRole:delete",
+              "agent:authorize",
+              "agent:delete"
             ]
           },
           "createTime": {

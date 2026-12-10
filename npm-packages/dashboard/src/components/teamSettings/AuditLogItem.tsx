@@ -35,6 +35,9 @@ type AuditLogEntryMetadata = {
   noun?: string;
   previous?: Record<string, any> | null;
   current?: Record<string, any> | null;
+  // Set on `agent:authorize` when the claim moved the agent's guest team
+  // project into the team.
+  movedProject?: { name: string; slug: string } | null;
 };
 
 export function AuditLogItem({
@@ -773,6 +776,29 @@ function EntryAction({
       return (
         <span>
           {verb} the custom role <span className="font-semibold">{name}</span>
+        </span>
+      );
+    }
+    case "agent:authorize":
+    case "agent:delete": {
+      const name = metadata.current?.name || metadata.previous?.name;
+      if (!name) {
+        captureMessage(`Found malformed metadata for ${action}`, "error");
+        return <UnhandledAction action={action} />;
+      }
+      const { movedProject } = metadata;
+      return (
+        <span>
+          {action === "agent:authorize" ? "authorized" : "revoked"} the agent{" "}
+          <span className="font-semibold">{name}</span>
+          {movedProject && (
+            <>
+              {" "}
+              and moved its project{" "}
+              <span className="font-semibold">{movedProject.name}</span> into
+              the team
+            </>
+          )}
         </span>
       );
     }
