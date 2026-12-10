@@ -215,7 +215,7 @@ export function TransferDeployment() {
         destinationProjectId && (
           <ConfirmationDialog
             confirmText="Transfer"
-            validationText={`Transfer ${deployment.reference} to ${destinationProject.slug}`}
+            validationText={`Transfer ${deployment.reference}`}
             dialogTitle={`Transfer Deployment to ${destinationProject.name}?`}
             dialogBody={
               <div className="flex flex-col gap-2">

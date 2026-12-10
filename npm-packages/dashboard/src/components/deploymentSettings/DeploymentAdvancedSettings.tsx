@@ -592,7 +592,7 @@ export function DeploymentExpirySheet({
           confirmText="Save Changes"
           validationText={
             hasExpiry && isSecurityWarningDeployment(deploymentType)
-              ? "Automatically delete this deployment in the future"
+              ? "Enable auto-delete"
               : undefined
           }
           variant="danger"

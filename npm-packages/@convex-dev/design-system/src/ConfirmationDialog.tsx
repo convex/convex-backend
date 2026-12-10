@@ -1,4 +1,5 @@
-import React, { ReactNode, useState } from "react";
+import React, { ReactNode, useEffect, useState } from "react";
+import { CheckIcon, CopyIcon, Cross2Icon } from "@radix-ui/react-icons";
 import { TextInput } from "@ui/TextInput";
 import { Button } from "@ui/Button";
 import { Modal } from "@ui/Modal";
@@ -61,11 +62,7 @@ export function ConfirmationDialog({
         {validationText && (
           <>
             <div className="mt-4 text-sm">
-              Type{" "}
-              <code className="rounded-sm bg-background-tertiary p-1 text-sm text-content-primary">
-                {validationText}
-              </code>{" "}
-              in the box below to confirm.
+              Type <CopyableValidationText text={validationText} /> to confirm.
             </div>
             <TextInput
               id="validation"
@@ -108,5 +105,48 @@ export function ConfirmationDialog({
         </Button>
       </div>
     </Modal>
+  );
+}
+
+function CopyableValidationText({ text }: { text: string }) {
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">(
+    "idle",
+  );
+
+  useEffect(() => {
+    if (copyState === "idle") return;
+    const timeout = setTimeout(() => setCopyState("idle"), 1500);
+    return () => clearTimeout(timeout);
+  }, [copyState]);
+
+  return (
+    <Button
+      variant="unstyled"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setCopyState("copied");
+        } catch {
+          setCopyState("failed");
+        }
+      }}
+      aria-label={
+        copyState === "copied"
+          ? "Copied"
+          : copyState === "failed"
+            ? "Couldn't copy, type the text instead"
+            : `Copy "${text}"`
+      }
+      className="inline-flex max-w-full items-center gap-1.5 rounded-full border px-2 py-0.5 align-middle font-mono text-xs text-content-primary transition-colors hover:bg-background-tertiary"
+    >
+      <span className="text-left break-all">{text}</span>
+      {copyState === "copied" ? (
+        <CheckIcon className="size-3.5 shrink-0 text-content-success" />
+      ) : copyState === "failed" ? (
+        <Cross2Icon className="size-3.5 shrink-0 text-content-errorSecondary" />
+      ) : (
+        <CopyIcon className="size-3 shrink-0 text-content-secondary" />
+      )}
+    </Button>
   );
 }

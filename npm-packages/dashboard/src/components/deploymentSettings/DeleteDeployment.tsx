@@ -212,7 +212,7 @@ function DeleteDeploymentModal({
     deployment.deploymentType.charAt(0).toUpperCase() +
     deployment.deploymentType.slice(1);
 
-  const validationText = `Delete ${deployment.reference ?? deploymentTypeLabel} and all data`;
+  const validationText = `Delete ${deployment.reference ?? deploymentTypeLabel}`;
 
   return (
     <ConfirmationDialog

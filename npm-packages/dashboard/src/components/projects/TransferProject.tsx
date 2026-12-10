@@ -256,7 +256,7 @@ export function TransferProject() {
         showConfirmation && (
           <ConfirmationDialog
             confirmText="Transfer"
-            validationText={`Transfer ${project.slug} from ${originTeam.slug} to ${destinationTeam.slug}`}
+            validationText={`Transfer ${project.slug}`}
             dialogTitle={`Transfer Project to ${destinationTeam.name}?`}
             dialogBody={
               <div className="flex flex-col gap-2">

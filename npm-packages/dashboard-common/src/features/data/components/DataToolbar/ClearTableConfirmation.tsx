@@ -123,11 +123,7 @@ export function ClearTableConfirmation({
           toast("info", "Table partially cleared.");
         }
       }}
-      validationText={
-        isProd && !isClearing
-          ? `Delete all production documents in ${tableName}`
-          : undefined
-      }
+      validationText={isProd && !isClearing ? `Clear ${tableName}` : undefined}
       confirmText="Confirm"
       variant="danger"
       dialogTitle="Clear table"

@@ -70,7 +70,7 @@ export function DeleteProjectModal({
     <DeleteProjectDialog
       onClose={onClose}
       onConfirm={handleDelete}
-      validationText={`Delete ${project.name} and data in all deployments, including Production`}
+      validationText={`Delete ${project.slug}`}
     >
       <DeleteProjectModalContent team={team} />
     </DeleteProjectDialog>
@@ -119,11 +119,7 @@ function DeleteProjectModalContentWithDefaultProd({
     <DeleteProjectDialog
       onClose={onClose}
       onConfirm={handleDelete}
-      validationText={
-        shouldDisable
-          ? undefined
-          : `Delete ${project.name} and data in all deployments, including Production`
-      }
+      validationText={shouldDisable ? undefined : `Delete ${project.slug}`}
       disableConfirm={shouldDisable}
     >
       <LoadingTransition
