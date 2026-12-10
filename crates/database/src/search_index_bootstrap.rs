@@ -137,7 +137,7 @@ impl IndexesToBootstrap {
                             oldest_index_ts = min(oldest_index_ts, current_index_ts);
                             snapshot_info.ts
                         },
-                        VectorIndexState::Backfilling(_) => upper_bound.succ()?,
+                        VectorIndexState::Backfilling(_) => *upper_bound,
                     };
                     let vector_index_bootstrap_data = VectorIndexBootstrapData {
                         index_id: index_id.internal_id().into(),

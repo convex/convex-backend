@@ -299,7 +299,12 @@ impl VectorIndexManager {
                     let last_segment_ts = cursor.last_segment_ts;
                     self.indexes
                         .update(&id.internal_id().into(), None, |memory_index| {
-                            memory_index.truncate(last_segment_ts.succ()?)
+                            let new_min_ts = last_segment_ts.succ()?;
+                            // `min_ts` can be past the last backfilled segment after a bootstrap.
+                            if WriteTimestamp::Committed(new_min_ts) >= memory_index.min_ts() {
+                                memory_index.truncate(new_min_ts)?;
+                            }
+                            Ok(())
                         })?;
                 }
                 let (old_snapshot, new_snapshot, staged) =

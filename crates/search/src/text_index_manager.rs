@@ -343,9 +343,12 @@ impl TextIndexManager {
                         && let Some(cursor) = &next_backfill_state.cursor
                         && let Some(index) = indexes.get_mut(&IndexId::from(id.internal_id()))
                     {
-                        index
-                            .memory_index_mut()
-                            .truncate(cursor.last_segment_ts.succ()?)?;
+                        let memory_index = index.memory_index_mut();
+                        let new_min_ts = cursor.last_segment_ts.succ()?;
+                        // `min_ts` can be past the last backfilled segment after a bootstrap.
+                        if WriteTimestamp::Committed(new_min_ts) >= memory_index.min_ts() {
+                            memory_index.truncate(new_min_ts)?;
+                        }
                     }
                     let (old_snapshot, new_snapshot) =
                         match (&prev_metadata.config, &next_metadata.config) {
@@ -476,7 +479,7 @@ impl TextIndexManager {
                             } else {
                                 anyhow::ensure!(
                                     memory_index.min_ts()
-                                        <= WriteTimestamp::Committed(*disk_index_ts)
+                                        <= WriteTimestamp::Committed(disk_index_ts.succ()?)
                                 );
                             }
 
