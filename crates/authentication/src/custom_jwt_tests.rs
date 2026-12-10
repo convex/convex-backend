@@ -31,6 +31,10 @@ const AUDIENCE: &str = "test-audience";
 const RSA_3072_JWKS: &str = r#"{"keys":[{"kty":"RSA","n":"s5MYlBpmvJeQXlfkSdbiJ9ABh8cqM0yImFoDuH6x8DQbcQ3PgBUaMQN8d4YGbz5aP7gBJbSs99i04IzjBt3RvzZq24HYNp9sW0hldo1Y6ub8moxyrqCvvc5hh4ouucTcOAfsIe0lRNkHCDOPPmFyI9JuLCxAXvdL9TunTVtcXnjselEmQTH0GGyKFn0r5mCcskMWWct0RrUecxMf-JHYLQsxawA0mraAE77MhZlTDN1UytWvWa-erJ9YR1yibcsSYlkEazhV8bS7ltXSSocTJnkUBAjyFi1vyr1TRGVuQHTVy3ng-8vCpAL2UXDcg01JmlkC_s0P8zY_zrnI5ru_KINS3rMw-7cRUDm-RC4VKKPNA6wFWK-T8oGMOM16EMQJdmuYUNlYeu80wB7JBhah6dbyDlVOROTCl5-PvHu1B7R3toBsi4XPwnbNGGrTV3ucql7i-eml3DIYc-hH0dmY76HNWPKTPKUQCr-RwC-2_JNguYUZU8LLnEqHa8P3CwuL","e":"AQAB","alg":"RS256","use":"sig","kid":"rsa-3072"}]}"#;
 const RSA_3072_TOKEN: &str = "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6InJzYS0zMDcyIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci5leGFtcGxlLmNvbSIsImF1ZCI6InRlc3QtYXVkaWVuY2UiLCJzdWIiOiJ1c2VyfDEyMyIsImlhdCI6MTcwMDAwMDAwMCwiZXhwIjoxNzAwMDAzNjAwfQ.EgPUZlSEphhmkptEYnzSvmsQEigHrhOsEN22DrDJ0l9F983s5sWzt9mpmkuHZBY8SgJ2-J7TbQ-D4HG8c62YvCDulgixqfkrofTX5VDzVhQV4EMOXFecVxIiqpQ5bu65bdQR6Uoygp-GlxNZwLM3ftPtr83APnQhGW55-IbcCSRYD6VHdInFn-_JYhl_N_KJpvMd_pQVOcB_4jCD2n4P6j9rGrzBpWblOmPSnwjehzkv-O0yYG8HArFjW18vrhVE30lNV3-ZAYsBPtkxDb0OeAcgpdXJIavoJxADtiC_ZjCYETGkpRZkg2tgwKrzkXu-LjM-SBVuyuVhKSQxFRCxHUlrGzV3n5OTIrVMz2eU9s5BUa7IDleYjQbF02ZGbV6SxDAQq5y8eeCWSkPEXlirb7XzsC7lqg5X7-_uresc0p_o9Q16My98eJphGOhtJbmRyVLEf52G3S4SEWBLCrAJsrdz_RDJC8Xvbqpoeai80q0mtMn0Ztu3aj6nvLKa26px";
 
+/// An ES384 token signed with a P-384 key.
+const P_384_JWKS: &str = r#"{"keys":[{"kty":"EC","x":"-W_IWMleuvtIXpESepN-ktXPvLdT0rdR55P90emsFFPq5Uipxxzsp3UiJLSXTvda","y":"rRUggFF6ObYx8XbWl3q2bjSV-94grqCFn2bZbIdkFXZGUJxru8K8qQAiFCwDCUgT","crv":"P-384","alg":"ES384","use":"sig","kid":"p-384"}]}"#;
+const P_384_TOKEN: &str = "eyJhbGciOiJFUzM4NCIsInR5cCI6IkpXVCIsImtpZCI6InAtMzg0In0.eyJpc3MiOiJodHRwczovL2lzc3Vlci5leGFtcGxlLmNvbSIsImF1ZCI6InRlc3QtYXVkaWVuY2UiLCJzdWIiOiJ1c2VyfDEyMyIsImlhdCI6MTcwMDAwMDAwMCwiZXhwIjoxNzAwMDAzNjAwfQ.B01wU9brnG5mAsDLwaR6x2FsruaTyeP9NfhVGzDFCq0srYiblb3g_9fQuHjViusayXbFv_ZAEUW5CZMSY7V7ipkxC4TIFALif0I3rY3ZkETGy7A4gAt20uc_Ttf_8tJq";
+
 async fn validate(
     token: &str,
     jwks: &'static str,
@@ -66,4 +70,20 @@ async fn test_rs256_accepts_3072_bit_key() -> anyhow::Result<()> {
     assert_eq!(identity.issuer, ISSUER);
     assert_eq!(identity.subject, "user|123");
     Ok(())
+}
+
+#[tokio::test]
+async fn test_es384_accepts_p384_key() -> anyhow::Result<()> {
+    let identity = validate(P_384_TOKEN, P_384_JWKS, SignatureAlgorithm::ES384).await?;
+    assert_eq!(identity.issuer, ISSUER);
+    assert_eq!(identity.subject, "user|123");
+    Ok(())
+}
+
+/// The provider's configured algorithm must match the token's `alg`.
+#[tokio::test]
+async fn test_es384_token_rejected_by_es256_provider() {
+    assert!(validate(P_384_TOKEN, P_384_JWKS, SignatureAlgorithm::ES256)
+        .await
+        .is_err());
 }

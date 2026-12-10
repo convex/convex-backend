@@ -32,7 +32,8 @@ pub enum AuthInfo {
         /// The URL to fetch the JWKS (e.g. `https://auth.example.com/.well-known/jwks.json`)
         jwks: String,
         /// The algorithm used to sign the JWT tokens. Convex currently only
-        /// supports RS256 (with RSA keys from 2048 to 8192 bits) and ES256.
+        /// supports RS256 (with RSA keys from 2048 to 8192 bits), ES256 and
+        /// ES384.
         algorithm: SignatureAlgorithm,
     },
 }
@@ -86,6 +87,7 @@ impl AuthInfo {
 pub enum SignatureAlgorithm {
     RS256,
     ES256,
+    ES384,
 }
 
 impl From<SignatureAlgorithm> for biscuit::jwa::SignatureAlgorithm {
@@ -93,6 +95,7 @@ impl From<SignatureAlgorithm> for biscuit::jwa::SignatureAlgorithm {
         match algorithm {
             SignatureAlgorithm::RS256 => biscuit::jwa::SignatureAlgorithm::RS256,
             SignatureAlgorithm::ES256 => biscuit::jwa::SignatureAlgorithm::ES256,
+            SignatureAlgorithm::ES384 => biscuit::jwa::SignatureAlgorithm::ES384,
         }
     }
 }
@@ -111,7 +114,9 @@ impl FromStr for SignatureAlgorithm {
         serde_json::from_str(s).with_context(|| {
             ErrorMetadata::bad_request(
                 "InvalidSignatureAlgorithm",
-                format!("Invalid signature algorithm (only RS256 and ES256 are supported): {s}"),
+                format!(
+                    "Invalid signature algorithm (only RS256, ES256 and ES384 are supported): {s}"
+                ),
             )
         })
     }
