@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `npx convex dev` now exits with the error's exit code (1 unless the error sets
+  another) when a push fails with an error it can't retry, such as declining
+  the large index confirmation with `--prod`. Previously, it printed the error
+  and exited with code 0, with or without `--once`.
+
 ## 1.51.2
 
 - `npx convex dev` now adds a short section to your project's `AGENTS.md` file,

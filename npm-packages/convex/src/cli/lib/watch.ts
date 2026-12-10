@@ -88,11 +88,17 @@ function drain<T>(l: T[]): T[] {
 
 export class Crash extends Error {
   errorType?: ErrorType;
+  // The `exitCode` passed to `WatchContext.crash`. `watchAndPush` in dev.ts
+  // exits the process with it when a push fails with a "fatal" error.
+  exitCode?: number;
 
-  constructor(errorType?: ErrorType, err?: any) {
+  constructor(errorType?: ErrorType, err?: any, exitCode?: number) {
     super(err?.message);
     if (errorType) {
       this.errorType = errorType;
+    }
+    if (exitCode !== undefined) {
+      this.exitCode = exitCode;
     }
   }
 }
@@ -136,7 +142,7 @@ export class WatchContext implements Context {
     }
     // Okay to throw here. We've wrapped it in a Crash that we'll catch later.
     // eslint-disable-next-line no-restricted-syntax
-    throw new Crash(args.errorType, args.errForSentry);
+    throw new Crash(args.errorType, args.errForSentry, args.exitCode);
   }
 
   registerCleanup(fn: (exitCode: number, err?: any) => Promise<void>): string {
