@@ -20,8 +20,9 @@ export type Period = {
 function monthBefore(dateString: string): string {
   const [year, month, day] = dateString.split("-");
   const date = new Date(Number(year), Number(month) - 1, Number(day));
-  date.setMonth(date.getMonth() - 1);
-  return toDateInputValue(date);
+  // `subMonths` clamps to the last day of the earlier month ("2025-03-31" gives
+  // "2025-02-28"). `Date.setMonth` would roll Feb 31 over to Mar 3 instead.
+  return toDateInputValue(subMonths(date, 1));
 }
 
 function startOfDayUTC(date: string): Date {
