@@ -873,6 +873,38 @@ pub enum ResolvedHostnameSource {
     Local,
 }
 
+/// Which public services are blocked on a deployment's built-in domains, as
+/// stored in the Consul key `usher/blocked_domains/<deployment>`. Usher
+/// enforces it; `big-brain-tool blocked-domains` writes it. Both parse with
+/// this `FromStr`, so a value the tool accepts is one usher can load.
+#[derive(Copy, Clone, Debug, Default, strum::EnumString, Eq, PartialEq)]
+pub enum DefaultDomainPolicy {
+    #[default]
+    #[strum(disabled)]
+    Unrestricted,
+    #[strum(serialize = "api")]
+    BlockApi,
+    #[strum(serialize = "http")]
+    BlockHttp,
+    #[strum(serialize = "all")]
+    BlockAll,
+}
+
+impl DefaultDomainPolicy {
+    /// API restrictions also cover storage and WebSocket function dispatch.
+    pub fn is_cloud_api_restricted_for(&self, host: &ResolvedHostname) -> bool {
+        host.source == ResolvedHostnameSource::DefaultDomain
+            && host.destination == RequestDestination::ConvexCloud
+            && matches!(self, Self::BlockApi | Self::BlockAll)
+    }
+
+    /// HTTP actions are reachable through both `.site` and `.cloud/http`.
+    pub fn is_http_actions_restricted_for(&self, host: &ResolvedHostname) -> bool {
+        host.source == ResolvedHostnameSource::DefaultDomain
+            && matches!(self, Self::BlockHttp | Self::BlockAll)
+    }
+}
+
 pub const CONVEX_DOMAIN_REGEX_INSTANCE_CAPTURE: &str = "instance";
 pub const CONVEX_DOMAIN_REGEX_TLD_CAPTURE: &str = "tld";
 pub static CONVEX_DOMAIN_REGEX: LazyLock<Regex> = LazyLock::new(|| {
