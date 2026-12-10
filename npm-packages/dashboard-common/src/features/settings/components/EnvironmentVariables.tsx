@@ -65,7 +65,7 @@ export type BaseEnvironmentVariable = {
   value: string;
   // true: secret (write-only). false: config, chosen explicitly.
   // undefined: saved before types existed. Shown as "—", and its value
-  // masked until revealed.
+  // masked until revealed. Saving a variable takes a choice.
   secret?: boolean;
 };
 
@@ -89,6 +89,8 @@ function keepTouchedEdits<T extends BaseEnvironmentVariable>(
 
 const SECRET_NAME_FIXED_TIP =
   "A secret can’t be renamed. To rename it, add it again under the new name and delete this one.";
+
+const ERROR_KIND_UNDECIDED = "Choose Config or Secret.";
 
 type FormState<T extends BaseEnvironmentVariable> = {
   editedVars: {
@@ -296,6 +298,14 @@ export function EnvironmentVariables<T extends BaseEnvironmentVariable>({
               ERROR_SECRET_NEEDS_NEW_VALUE;
           }
         });
+
+        if (supportsSecrets) {
+          variablesToValidate.forEach(({ value, key }) => {
+            if (value.secret === undefined) {
+              errors[`${key}.secret`] = ERROR_KIND_UNDECIDED;
+            }
+          });
+        }
 
         return errors;
       }}
@@ -1416,37 +1426,58 @@ function EnvVarTypeDisplay({ secret }: { secret: boolean | undefined }) {
   );
 }
 
-// Sets `secret` on the variable at `formKey`. Nothing is selected while it's
-// undefined, and it stays so until someone chooses, so saving an unrelated
-// edit keeps the variable's kind.
+// Sets `secret` on the variable at `formKey`. Nothing is selected while it
+// is undefined, and saving then reports ERROR_KIND_UNDECIDED on the switch
+// through the browser's form validation.
 function EnvVarKindSwitch({ formKey }: { formKey: string }) {
   const formState = useFormikContext();
   const secret = getIn(formState.values, `${formKey}.secret`) as
     | boolean
     | undefined;
+  const validityInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    validityInput.current?.setCustomValidity(
+      secret === undefined ? ERROR_KIND_UNDECIDED : "",
+    );
+  }, [secret]);
   return (
     <div className="flex h-(--env-var-contents-height) shrink-0 items-center">
-      <SegmentedControl<EnvVarKind>
-        size="sm"
-        // Matches the height of the name and value inputs beside it.
-        className="h-full"
-        value={secret === undefined ? null : secret ? "secret" : "config"}
-        onChange={(kind) =>
-          void formState.setFieldValue(`${formKey}.secret`, kind === "secret")
-        }
-        options={[
-          {
-            value: "config",
-            label: <TextIcon aria-label="Config" className="size-3.5" />,
-            tip: CONFIG_TIP,
-          },
-          {
-            value: "secret",
-            label: <LockClosedIcon aria-label="Secret" className="size-3.5" />,
-            tip: SECRET_TIP,
-          },
-        ]}
-      />
+      {/* The switch is made of buttons, which take no part in form
+          validation. This input covers exactly the switch, so that the
+          browser points its validation message at the switch's center. */}
+      <div className="relative">
+        <input
+          ref={validityInput}
+          className="pointer-events-none absolute inset-0 opacity-0"
+          tabIndex={-1}
+          aria-hidden
+          value=""
+          onChange={() => {}}
+        />
+        <SegmentedControl<EnvVarKind>
+          size="sm"
+          // Matches the height of the name and value inputs beside it.
+          className="h-full"
+          value={secret === undefined ? null : secret ? "secret" : "config"}
+          onChange={(kind) =>
+            void formState.setFieldValue(`${formKey}.secret`, kind === "secret")
+          }
+          options={[
+            {
+              value: "config",
+              label: <TextIcon aria-label="Config" className="size-3.5" />,
+              tip: CONFIG_TIP,
+            },
+            {
+              value: "secret",
+              label: (
+                <LockClosedIcon aria-label="Secret" className="size-3.5" />
+              ),
+              tip: SECRET_TIP,
+            },
+          ]}
+        />
+      </div>
     </div>
   );
 }
