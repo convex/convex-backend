@@ -94,11 +94,9 @@ pub(crate) enum RejectedBeforeExecutionReason {
 impl RejectedBeforeExecutionReason {
     fn error_metadata(self) -> ErrorMetadata {
         match self {
-            Self::ExpiredInQueue => ErrorMetadata::rejected_before_execution(
-                "ExpiredInQueue",
-                "Too many concurrent requests in a short period of time. Spread your requests out \
-                 over time or throttle them to avoid errors.",
-            ),
+            Self::ExpiredInQueue => {
+                ErrorMetadata::rejected_before_execution("ExpiredInQueue", NO_AVAILABLE_WORKERS)
+            },
             Self::PerClientWorkerOverloaded | Self::WorkerPoolOverloaded => {
                 ErrorMetadata::rejected_before_execution("WorkerOverloaded", NO_AVAILABLE_WORKERS)
             },
@@ -110,11 +108,9 @@ impl RejectedBeforeExecutionReason {
                 "InitialPermitTimeoutError",
                 "Timed out waiting for capacity to run this function",
             ),
-            Self::ExecuteQueueFull => ErrorMetadata::rejected_before_execution(
-                "ExecuteFullError",
-                "Too many concurrent requests in a short period of time. Spread your requests out \
-                 over time or throttle them to avoid errors.",
-            ),
+            Self::ExecuteQueueFull => {
+                ErrorMetadata::rejected_before_execution("ExecuteFullError", NO_AVAILABLE_WORKERS)
+            },
         }
     }
 }
