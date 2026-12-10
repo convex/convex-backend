@@ -14,8 +14,8 @@ import {
 import { Button } from "@ui/Button";
 import { Modal } from "@ui/Modal";
 import { ClosePanelButton } from "@ui/ClosePanelButton";
-import { Tooltip } from "@ui/Tooltip";
-import Link from "next/link";
+import { ProBadge } from "@common/elements/ProBadge";
+import { DeploymentInfoContext } from "@common/lib/deploymentContext";
 import {
   IntegrationUnavailableReason,
   LogIntegration,
@@ -29,7 +29,7 @@ import {
   ANALYTICS_EXPORT_DESCRIPTION,
   AUTHENTICATION_DESCRIPTION,
 } from "@common/lib/integrationHelpers";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useContext } from "react";
 import { FivetranSyncStatus } from "./FivetranSyncProgress";
 import { IntegrationTitle } from "./IntegrationTitle";
 import { IntegrationOverflowMenu } from "./IntegrationOverflowMenu";
@@ -56,7 +56,6 @@ export type PanelCardProps = {
     | { kind: ExportIntegrationType }
     | { kind: ImportIntegrationType };
   unavailableReason: IntegrationUnavailableReason | null;
-  teamSlug?: string;
   onAddedIntegration?: (kind: string) => void;
   /** When true, disable the configure/delete/+ actions and surface
    *  `writeDisabledTip` on them. The card itself is still rendered so
@@ -67,29 +66,10 @@ export type PanelCardProps = {
   configureDisabledTip?: React.ReactNode;
 };
 
-function ProBadge({ teamSlug }: { teamSlug?: string }) {
-  const badge = (
-    <span className="cursor-pointer rounded-sm bg-util-accent px-1.5 py-0.5 text-xs font-semibold tracking-wider text-white uppercase">
-      Pro
-    </span>
-  );
-
-  if (!teamSlug) {
-    return <Tooltip tip="Only available on the Pro plan">{badge}</Tooltip>;
-  }
-
-  return (
-    <Tooltip tip="Only available on the Pro plan">
-      <Link href={`/${teamSlug}/settings/billing`}>{badge}</Link>
-    </Tooltip>
-  );
-}
-
 export function PanelCard({
   className,
   integration,
   unavailableReason,
-  teamSlug,
   onAddedIntegration,
   writeDisabled = false,
   writeDisabledTip,
@@ -103,6 +83,7 @@ export function PanelCard({
     className,
   );
   const { logo } = integrationToLogo(integration.kind);
+  const { teamsURI } = useContext(DeploymentInfoContext);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -142,7 +123,7 @@ export function PanelCard({
             {/* The listing endpoint 403s without the entitlement, so a team
                 that can't have a sync never asks for one. */}
             {unavailableReason === "MissingEntitlement" ? (
-              <ProBadge teamSlug={teamSlug} />
+              <ProBadge href={`${teamsURI}/settings/billing`} />
             ) : (
               <FivetranSyncStatus
                 setupHref={exportSetupLink(integration.kind)}
@@ -207,7 +188,7 @@ export function PanelCard({
               <IntegrationStatus integration={integration} />
             )}
             {unavailableReason === "MissingEntitlement" ? (
-              <ProBadge teamSlug={teamSlug} />
+              <ProBadge href={`${teamsURI}/settings/billing`} />
             ) : (
               <IntegrationOverflowMenu
                 integration={integration}

@@ -95,7 +95,11 @@ export function TeamSettingsLayout({
               href={`/t/${selectedTeam?.slug}/settings/audit-log`}
               Icon={TEAM_SETTINGS_PAGE_ICONS["audit-log"]}
               disabled={!auditLogsEnabled}
-              proBadge={!auditLogsEnabled}
+              proBadgeHref={
+                auditLogsEnabled
+                  ? undefined
+                  : `/t/${selectedTeam?.slug}/settings/billing`
+              }
             >
               Audit Log
             </SidebarLink>

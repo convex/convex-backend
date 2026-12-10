@@ -6,6 +6,7 @@ import {
 } from "@radix-ui/react-icons";
 import { captureException, captureMessage } from "@sentry/nextjs";
 import { Button } from "@ui/Button";
+import { ProBadge } from "@common/elements/ProBadge";
 import { ClosePanelButton } from "@ui/ClosePanelButton";
 import { toast } from "@common/lib/utils";
 import { Sheet } from "@ui/Sheet";
@@ -40,6 +41,7 @@ export function useCanSubmitSupportTicket() {
 
 export function SupportWidget() {
   const { user } = useWorkOS();
+  const team = useCurrentTeam();
   const [openState, setOpenState] = useSupportFormOpen();
   const canSubmitTicket = useCanSubmitSupportTicket();
 
@@ -84,30 +86,27 @@ export function SupportWidget() {
             >
               Join the Discord community
             </Button>
-            <Button
-              inline
-              onClick={() =>
-                setOpenState({ defaultSubject: "", defaultMessage: "" })
-              }
-              icon={<ChatBubbleIcon />}
-              tip={
-                !canSubmitTicket &&
-                "Email support is available on the Pro plan."
-              }
-              tipSide="left"
-              disabled={!canSubmitTicket}
-              className={canSubmitTicket ? "text-content-primary" : ""}
-            >
-              File a support ticket{" "}
-              {!canSubmitTicket && (
-                <span
-                  className="w-fit rounded-sm bg-util-accent px-1.5 py-0.5 text-xs font-semibold tracking-wider text-white uppercase"
-                  title="Only available on the Pro plan"
-                >
-                  Pro
-                </span>
+            <div className="flex items-center gap-2">
+              <Button
+                inline
+                onClick={() =>
+                  setOpenState({ defaultSubject: "", defaultMessage: "" })
+                }
+                icon={<ChatBubbleIcon />}
+                tip={
+                  !canSubmitTicket &&
+                  "Email support is available on the Pro plan."
+                }
+                tipSide="left"
+                disabled={!canSubmitTicket}
+                className={canSubmitTicket ? "text-content-primary" : ""}
+              >
+                File a support ticket
+              </Button>
+              {!canSubmitTicket && team && (
+                <ProBadge href={`/t/${team.slug}/settings/billing`} />
               )}
-            </Button>
+            </div>
           </div>
         </>
       ) : (

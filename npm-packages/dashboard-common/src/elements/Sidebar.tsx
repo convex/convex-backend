@@ -9,6 +9,7 @@ import {
 } from "@radix-ui/react-icons";
 import { TooltipSide } from "@ui/Tooltip";
 import { Button } from "@ui/Button";
+import { ProBadge } from "@common/elements/ProBadge";
 
 export type SidebarItem = {
   key: string | null;
@@ -116,7 +117,7 @@ export function SidebarLink({
   isActive,
   disabled,
   muted,
-  proBadge,
+  proBadgeHref,
   small,
   tip,
   tipSide,
@@ -130,14 +131,14 @@ export function SidebarLink({
   Icon?: React.FC<{ className?: string }>;
   disabled?: boolean;
   muted?: boolean;
-  proBadge?: boolean;
+  proBadgeHref?: string;
   small?: boolean;
   tip?: string;
   tipSide?: TooltipSide;
   target?: "_blank";
 }) {
   const { query: currentQuery } = useRouter();
-  return (
+  const link = (
     <Button
       tip={tip}
       tipSide={tipSide}
@@ -173,15 +174,16 @@ export function SidebarLink({
       <span className={classNames("select-none", collapsed && "sm:hidden")}>
         {children}
       </span>
-      {proBadge && (
-        <span
-          className="rounded-sm bg-util-accent px-1.5 py-0.5 text-xs font-semibold tracking-wider text-white uppercase"
-          title="Only available on the Pro plan"
-        >
-          Pro
-        </span>
-      )}
     </Button>
+  );
+  if (proBadgeHref === undefined) {
+    return link;
+  }
+  return (
+    <div className="flex items-center gap-2">
+      {link}
+      <ProBadge href={proBadgeHref} />
+    </div>
   );
 }
 

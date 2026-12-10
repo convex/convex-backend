@@ -1,5 +1,6 @@
 import { Button } from "@ui/Button";
 import { Tooltip } from "@ui/Tooltip";
+import { ProBadge } from "@common/elements/ProBadge";
 import { TimestampDistance } from "@common/elements/TimestampDistance";
 import { toast } from "@common/lib/utils";
 import { Sheet } from "@ui/Sheet";
@@ -128,23 +129,17 @@ export function Backups({
                 canDisablePeriodic={canDisablePeriodic}
               />
             ) : (
-              <Tooltip
-                tip="Automatic backups are only available on the Pro plan."
-                className="flex items-center gap-3"
-              >
-                <div className="flex items-center gap-2 text-sm">
-                  <span>Backup</span>
-                  <span className="w-fit cursor-not-allowed rounded-md border bg-background-secondary px-3 py-1.5 text-content-secondary">
-                    Never
-                  </span>
-                </div>
-                <span
-                  className="h-fit rounded-sm bg-util-accent px-1.5 py-1 text-xs font-semibold tracking-wider text-white uppercase"
-                  title="Only available on the Pro plan"
-                >
-                  Pro
-                </span>
-              </Tooltip>
+              <div className="flex items-center gap-3">
+                <Tooltip tip="Automatic backups are only available on the Pro plan.">
+                  <div className="flex items-center gap-2 text-sm">
+                    <span>Backup</span>
+                    <span className="w-fit cursor-not-allowed rounded-md border bg-background-secondary px-3 py-1.5 text-content-secondary">
+                      Never
+                    </span>
+                  </div>
+                </Tooltip>
+                <ProBadge href={`/t/${team.slug}/settings/billing`} />
+              </div>
             )}
           </div>
           <BackupProCallouts

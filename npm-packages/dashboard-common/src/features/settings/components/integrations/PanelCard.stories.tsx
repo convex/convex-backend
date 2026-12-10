@@ -104,11 +104,10 @@ const activeSyncs: ActiveDataSync[] = [snapshottingSync, airbyteSync];
 const meta = {
   component: PanelCard,
   parameters: {
-    // Matches the Integrations page story. Three checks fail on markup this
+    // Matches the Integrations page story. Two checks fail on markup this
     // card shares with every other integration, none of it introduced here:
     // HealthIndicator's "active" green (4.4:1) and "pending" yellow (3.3:1)
-    // against the Sheet, and ProBadge nesting a link inside the Tooltip's
-    // button. Enforcing here would only pin those in place.
+    // against the Sheet. Enforcing here would only pin those in place.
     a11y: { test: "todo" },
   },
   // The integrations page lays these cards out inside a Sheet; rendering one
@@ -124,7 +123,6 @@ const meta = {
   args: {
     integration: { kind: "fivetran" as const },
     unavailableReason: null,
-    teamSlug: "acme",
   },
   // Stand in for the listing request, honoring the `enabled` gate the card
   // passes so a story can assert the card never asks in the first place.

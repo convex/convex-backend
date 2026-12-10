@@ -187,7 +187,6 @@ export function Integrations({
                   ? streamingExportIntegrationUnavailableReason
                   : logIntegrationUnvaliableReason
               }
-              teamSlug={team?.slug}
               onAddedIntegration={onAddedIntegration}
               writeDisabled={!canWriteIntegrations}
               writeDisabledTip={integrationWriteTip}
@@ -205,7 +204,6 @@ export function Integrations({
               key={i}
               integration={{ kind: i }}
               unavailableReason={streamingExportIntegrationUnavailableReason}
-              teamSlug={team?.slug}
               onAddedIntegration={onAddedIntegration}
               writeDisabled={!canWriteIntegrations}
               writeDisabledTip={integrationWriteTip}
@@ -216,7 +214,6 @@ export function Integrations({
               key={i}
               integration={{ kind: i }}
               unavailableReason={null}
-              teamSlug={team?.slug}
               onAddedIntegration={onAddedIntegration}
             />
           ))}
