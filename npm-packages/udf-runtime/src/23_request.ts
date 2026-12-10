@@ -10,17 +10,9 @@ import {
   ReadableStream,
 } from "./06_streams.js";
 
-function isValidMethod(m: string) {
-  return (
-    m === "DELETE" ||
-    m === "GET" ||
-    m === "HEAD" ||
-    m === "OPTIONS" ||
-    m === "PATCH" ||
-    m === "POST" ||
-    m === "PUT"
-  );
-}
+// The methods that normalization uppercases. Every other method, `PATCH`
+// included, keeps its case. https://fetch.spec.whatwg.org/#concept-method-normalize
+const NORMALIZED_METHODS = ["DELETE", "GET", "HEAD", "OPTIONS", "POST", "PUT"];
 
 export interface RequestInit {
   /** A string to set request's method. */
@@ -222,7 +214,7 @@ export class Request {
     }
 
     if (typeof initMethod === "string") {
-      if (isValidMethod(initMethod.toUpperCase())) {
+      if (NORMALIZED_METHODS.includes(initMethod.toUpperCase())) {
         this._method = initMethod.toUpperCase();
       } else {
         this._method = initMethod;
