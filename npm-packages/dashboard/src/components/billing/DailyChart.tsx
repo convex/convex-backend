@@ -1,7 +1,6 @@
 import {
   Children,
   createContext,
-  Fragment,
   isValidElement,
   useContext,
   useEffect,
@@ -9,6 +8,9 @@ import {
   useRef,
 } from "react";
 import { createPortal } from "react-dom";
+import { cn } from "@ui/cn";
+import { useScrollFadeMask } from "@common/lib/useScrollFadeMask";
+import { USAGE_LEGEND_STRIPE_CLASS_NAME } from "./UsageLegend";
 import {
   BarChart,
   CartesianGrid,
@@ -133,13 +135,21 @@ function UsageChartTooltip({
   items,
   quantityType,
   listRef,
+  striped,
 }: {
   date: number;
   items: UsageChartTooltipItem[];
   quantityType: QuantityType;
-  listRef: React.Ref<HTMLDivElement>;
+  listRef: React.RefObject<HTMLDivElement | null>;
+  striped: boolean;
 }) {
+  const rowClassName = cn(
+    "col-span-3 -mx-1.5 grid grid-cols-subgrid items-center rounded-sm px-1.5",
+    striped ? ["py-1", USAGE_LEGEND_STRIPE_CLASS_NAME] : "py-0.5",
+  );
   const showTotal = items.length > 1;
+  const { ref: scrollRef, style: fadeStyle } =
+    useScrollFadeMask<HTMLDivElement>(`${date}-${items.length}`);
   return (
     <div className="max-w-96 min-w-48 rounded-md border bg-background-secondary px-3 py-2 text-xs text-content-primary shadow-md">
       <div className="mb-1.5 font-semibold">
@@ -155,11 +165,15 @@ function UsageChartTooltip({
           wheel events. Keyed by day so each day's list starts at the top. */}
       <div
         key={date}
-        ref={listRef}
-        className="-mr-2 scrollbar grid max-h-[min(20rem,calc(100dvh-10rem))] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 overflow-y-auto pr-2"
+        ref={(element) => {
+          scrollRef.current = element;
+          listRef.current = element;
+        }}
+        style={fadeStyle}
+        className="-mx-2 scrollbar grid max-h-[min(20rem,calc(100dvh-10rem))] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 overflow-y-auto px-2"
       >
         {items.map(({ key, name, value, className }) => (
-          <Fragment key={key}>
+          <div key={key} className={rowClassName}>
             <svg className="size-2.5" viewBox="0 0 10 10" aria-hidden>
               <circle cx="5" cy="5" r="5" className={className} />
             </svg>
@@ -167,7 +181,7 @@ function UsageChartTooltip({
             <span className="text-right font-medium tabular-nums">
               {formatQuantity(value, quantityType)}
             </span>
-          </Fragment>
+          </div>
         ))}
       </div>
       {showTotal && (
@@ -193,6 +207,7 @@ export function DailyChart({
   yAxisWidth = 60,
   tooltipNames,
   hideTooltip = false,
+  striped = false,
 }: React.PropsWithChildren<{
   data: { dateNumeric: number }[];
   quantityType: QuantityType;
@@ -201,6 +216,8 @@ export function DailyChart({
   /** Tooltip names by series `dataKey`. Defaults to each series' `name`. */
   tooltipNames?: Map<string, React.ReactNode>;
   hideTooltip?: boolean;
+  /** Stripes the tooltip rows, matching a striped legend. */
+  striped?: boolean;
 }>) {
   const { daysWithValues, minDate, daysCount } = useMemo(() => {
     const values = new Set(data.map(({ dateNumeric }) => dateNumeric));
@@ -370,6 +387,7 @@ export function DailyChart({
                       items={items}
                       quantityType={quantityType}
                       listRef={tooltipListRef}
+                      striped={striped}
                     />
                   </PortalTooltip>
                 );

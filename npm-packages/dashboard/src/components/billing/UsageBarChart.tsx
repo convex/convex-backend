@@ -9,6 +9,7 @@ import { QuantityType } from "./lib/formatQuantity";
 import { UsageNoDataError } from "./TeamUsageError";
 import { DailyChart, useChartDays } from "./DailyChart";
 import { InlineDetailList, InlineDetailItem } from "./InlineDetailList";
+import { usageLegendValueHeader } from "./UsageLegend";
 
 // When there is only a data point, we have to set the bar width manually to make it appear (https://github.com/recharts/recharts/issues/3640).
 // This value has been measured manually on a desktop screen size, but it should also look good in other contexts where there is only one bar.
@@ -28,6 +29,8 @@ export function UsageStackedBarChart({
   selectedDate,
   setSelectedDate,
   note,
+  legendHeader,
+  striped = false,
 }: {
   rows: DailyPerTagMetrics[];
   categories: {
@@ -50,6 +53,10 @@ export function UsageStackedBarChart({
   selectedDate: number | null;
   setSelectedDate: (date: number | null) => void;
   note?: ReactNode;
+  /** The legend's name column header, e.g. "Type". */
+  legendHeader: string;
+  /** Stripes the legend and tooltip, for data-driven categories such as models. */
+  striped?: boolean;
 }) {
   const { days, firstDataDay, lastDataDay } = useChartDays(rows);
   const chartData = useMemo(() => {
@@ -176,6 +183,7 @@ export function UsageStackedBarChart({
           colorMap={colorMap}
           yAxisWidth={quantityType === "actionCompute" ? 80 : 60}
           hideTooltip={selectedDate !== null}
+          striped={striped}
         >
           {Object.entries(categories).map(([tag, { name, color }]) => (
             <Bar
@@ -232,6 +240,9 @@ export function UsageStackedBarChart({
         items={detailItems}
         quantityType={quantityType}
         showZeroValues={showEmptyCategories}
+        nameHeader={legendHeader}
+        striped={striped}
+        valueHeader={usageLegendValueHeader(selectedDate, isGauge)}
       />
     </div>
   );

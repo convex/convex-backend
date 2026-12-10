@@ -4,9 +4,13 @@ import sumBy from "lodash/sumBy";
 import { toNumericUTC } from "@common/lib/format";
 import { Bar, Rectangle, ReferenceArea } from "recharts";
 import { UsageNoDataError } from "./TeamUsageError";
-import { QuantityType, formatQuantity } from "./lib/formatQuantity";
-import { cn } from "@ui/cn";
+import { QuantityType } from "./lib/formatQuantity";
 import { DailyChart, useChartDays } from "./DailyChart";
+import {
+  UsageLegend,
+  UsageLegendRow,
+  usageLegendValueHeader,
+} from "./UsageLegend";
 
 // When there is only a data point, we have to set the bar width manually to make it appear (https://github.com/recharts/recharts/issues/3640).
 // This value has been measured manually on a desktop screen size, but it should also look good in other contexts where there is only one bar.
@@ -41,51 +45,6 @@ interface SeriesDetailItem {
   color: string;
 }
 
-function SeriesDetailRow({
-  item,
-  total,
-  quantityType,
-  SeriesLabel,
-  striped,
-}: {
-  item: SeriesDetailItem;
-  total: number;
-  quantityType: QuantityType;
-  SeriesLabel: SeriesLabelComponent;
-  striped: boolean;
-}) {
-  const percentage = total > 0 ? (item.value / total) * 100 : 0;
-
-  return (
-    <div
-      className={cn(
-        "flex items-center justify-between gap-4 rounded-sm px-2 text-sm hover:bg-slate-900/5 dark:hover:bg-white/5",
-        striped
-          ? "py-1.5 even:bg-slate-900/2.5 dark:even:bg-white/2.5"
-          : "py-1",
-      )}
-    >
-      <span className="flex min-w-0 items-center gap-2">
-        <span
-          className="size-2.5 shrink-0 rounded-full"
-          style={{
-            backgroundColor: `var(--color-${item.color.replace("fill-", "")})`,
-          }}
-        />
-        <span className="truncate">
-          <SeriesLabel series={item.series} />
-        </span>
-      </span>
-      <span className="flex shrink-0 items-center gap-3 tabular-nums">
-        <span>{formatQuantity(item.value, quantityType)}</span>
-        <span className="w-12 text-right opacity-70">
-          {percentage.toFixed(1)}%
-        </span>
-      </span>
-    </div>
-  );
-}
-
 /**
  * Daily bars stacked by series (projects, functions, ...), with a legend that
  * lists each series' total. The `_rest` series always stacks last.
@@ -98,7 +57,7 @@ export function UsageBySeriesChart({
   setSelectedDate,
   SeriesLabel,
   LegendLabel = SeriesLabel,
-  striped = false,
+  seriesHeader,
 }: {
   rows: UsageSeriesRow[];
   quantityType?: QuantityType;
@@ -109,8 +68,8 @@ export function UsageBySeriesChart({
   SeriesLabel: SeriesLabelComponent;
   /** The series' label in the legend, when it differs from the chart tooltip's. */
   LegendLabel?: SeriesLabelComponent;
-  /** Alternates the legend rows' background, for multi-line legend labels. */
-  striped?: boolean;
+  /** The legend's name column header, e.g. "Project". */
+  seriesHeader: string;
 }) {
   const { days, firstDataDay, lastDataDay } = useChartDays(rows);
   const { chartData, seriesKeys, totalBySeries } = useMemo(() => {
@@ -226,6 +185,18 @@ export function UsageBySeriesChart({
     [detailItems],
   );
 
+  const legendItems = useMemo(
+    () =>
+      detailItems
+        .filter((item) => (item.sortValue ?? item.value) > 0)
+        .sort((a, b) => {
+          if (a.series === REST_SERIES) return 1;
+          if (b.series === REST_SERIES) return -1;
+          return (b.sortValue ?? b.value) - (a.sortValue ?? a.value);
+        }),
+    [detailItems],
+  );
+
   if (!rows.some((row) => row.value > 0)) {
     return <UsageNoDataError />;
   }
@@ -239,6 +210,7 @@ export function UsageBySeriesChart({
           yAxisWidth={quantityType === "actionCompute" ? 80 : 60}
           hideTooltip={selectedDate !== null}
           tooltipNames={tooltipNames}
+          striped
         >
           {seriesKeys.map((series, index) => {
             const color = SERIES_COLORS[index % SERIES_COLORS.length];
@@ -296,27 +268,30 @@ export function UsageBySeriesChart({
         </DailyChart>
       </div>
 
-      {/* Caps the legend so a long list scrolls inside the card, which keeps
-          the chart above it on screen. */}
-      <div className="scrollbar flex max-h-[max(10rem,calc(100dvh-38rem))] flex-col gap-1 overflow-y-auto">
-        {detailItems
-          .filter((item) => (item.sortValue ?? item.value) > 0)
-          .sort((a, b) => {
-            if (a.series === REST_SERIES) return 1;
-            if (b.series === REST_SERIES) return -1;
-            return (b.sortValue ?? b.value) - (a.sortValue ?? a.value);
-          })
-          .map((item, index) => (
-            <SeriesDetailRow
-              key={index}
-              item={item}
-              total={detailTotal}
-              quantityType={quantityType}
-              SeriesLabel={LegendLabel}
-              striped={striped}
-            />
-          ))}
-      </div>
+      <UsageLegend
+        nameHeader={seriesHeader}
+        valueHeader={usageLegendValueHeader(
+          selectedDate !== null &&
+            chartData.some(({ dateNumeric }) => dateNumeric === selectedDate)
+            ? selectedDate
+            : null,
+          isGauge,
+        )}
+        showShare
+        rowCount={legendItems.length}
+      >
+        {legendItems.map((item) => (
+          <UsageLegendRow
+            key={item.series}
+            color={item.color}
+            label={<LegendLabel series={item.series} />}
+            value={item.value}
+            quantityType={quantityType}
+            percentage={detailTotal > 0 ? (item.value / detailTotal) * 100 : 0}
+            striped
+          />
+        ))}
+      </UsageLegend>
     </div>
   );
 }

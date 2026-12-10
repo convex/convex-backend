@@ -69,6 +69,7 @@ export function UsageByTableChart({
       selectedDate={selectedDate}
       setSelectedDate={setSelectedDate}
       SeriesLabel={TableDisplayName}
+      seriesHeader="Table"
     />
   );
 }

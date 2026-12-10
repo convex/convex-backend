@@ -810,6 +810,7 @@ function DeploymentCountUsage({
             <UsageStackedBarChart
               rows={deploymentCountByType}
               categories={deploymentTypeCategories}
+              legendHeader="Type"
               selectedDate={selectedDate}
               setSelectedDate={setSelectedDate}
               isGauge
@@ -850,6 +851,7 @@ function DeploymentCountUsage({
                 <UsageStackedBarChart
                   rows={deploymentCountByStatus}
                   categories={DEPLOYMENT_STATUS_CATEGORIES}
+                  legendHeader="Status"
                   selectedDate={selectedDate}
                   setSelectedDate={setSelectedDate}
                   isGauge
@@ -867,6 +869,7 @@ function DeploymentCountUsage({
           <UsageStackedBarChart
             rows={deploymentsByClass}
             categories={DEPLOYMENT_CLASS_CATEGORIES}
+            legendHeader="Deployment class"
             selectedDate={selectedDate}
             setSelectedDate={setSelectedDate}
             isGauge
@@ -1250,6 +1253,7 @@ export function FunctionCallsUsage({
                 <UsageStackedBarChart
                   rows={callsByTag}
                   categories={TAG_CATEGORIES}
+                  legendHeader="Type"
                   categoryRenames={CATEGORY_RENAMES}
                   selectedDate={selectedDate}
                   setSelectedDate={setSelectedDate}
@@ -1274,6 +1278,7 @@ export function FunctionCallsUsage({
               <UsageStackedBarChart
                 rows={callsByClass}
                 categories={DEPLOYMENT_CLASS_CATEGORIES}
+                legendHeader="Deployment class"
                 selectedDate={selectedDate}
                 setSelectedDate={setSelectedDate}
               />
@@ -1369,6 +1374,7 @@ function ComputeUsage({
                 <UsageStackedBarChart
                   rows={daily}
                   categories={categories}
+                  legendHeader="Type"
                   quantityType="actionCompute"
                   selectedDate={selectedDate}
                   setSelectedDate={setSelectedDate}
@@ -1506,6 +1512,7 @@ function DatabaseStorageUsage({
                 <UsageStackedBarChart
                   rows={daily}
                   categories={DATABASE_STORAGE_CATEGORIES}
+                  legendHeader="Type"
                   quantityType="storage"
                   isGauge
                   selectedDate={selectedDate}
@@ -1547,6 +1554,7 @@ function DatabaseStorageUsage({
               <UsageStackedBarChart
                 rows={dailyByClass}
                 categories={DEPLOYMENT_CLASS_CATEGORIES}
+                legendHeader="Deployment class"
                 quantityType="storage"
                 isGauge
                 selectedDate={selectedDate}
@@ -1673,6 +1681,7 @@ function DatabaseIOUsage({
                 <UsageStackedBarChart
                   rows={daily}
                   categories={DATABASE_IO_CATEGORIES}
+                  legendHeader="Type"
                   quantityType="storage"
                   selectedDate={selectedDate}
                   setSelectedDate={setSelectedDate}
@@ -1698,6 +1707,7 @@ function DatabaseIOUsage({
               <UsageStackedBarChart
                 rows={dailyByClass}
                 categories={DEPLOYMENT_CLASS_CATEGORIES}
+                legendHeader="Deployment class"
                 quantityType="storage"
                 selectedDate={selectedDate}
                 setSelectedDate={setSelectedDate}
@@ -1760,6 +1770,7 @@ function SearchStorageUsage({
                 <UsageStackedBarChart
                   rows={daily}
                   categories={SEARCH_STORAGE_CATEGORIES}
+                  legendHeader="Type"
                   quantityType="storage"
                   isGauge
                   selectedDate={selectedDate}
@@ -1937,6 +1948,8 @@ function AiGatewayCostUsage({
               <UsageStackedBarChart
                 rows={byModel}
                 categories={modelCategories(byModel)}
+                legendHeader="Model"
+                striped
                 quantityType="currency"
                 selectedDate={selectedDate}
                 setSelectedDate={setSelectedDate}
@@ -2028,6 +2041,7 @@ function DataEgressUsage({
                 <UsageStackedBarChart
                   rows={daily}
                   categories={categories}
+                  legendHeader="Type"
                   categoryRenames={categoryRenames}
                   quantityType="storage"
                   selectedDate={selectedDate}
@@ -2118,6 +2132,7 @@ function SearchQueriesUsage({
                 <UsageStackedBarChart
                   rows={daily}
                   categories={SEARCH_QUERIES_CATEGORIES}
+                  legendHeader="Type"
                   quantityType="textSearch"
                   selectedDate={selectedDate}
                   setSelectedDate={setSelectedDate}

@@ -92,7 +92,7 @@ export function UsageByFunctionChart({
         LegendLabel={
           showProject ? FunctionWithProjectLegendLabel : FunctionSeriesLabel
         }
-        striped
+        seriesHeader="Function"
       />
       {hiddenSeriesCount > 0 && (
         <Button

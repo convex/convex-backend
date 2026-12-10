@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
+import { useScrollFadeMask } from "@common/lib/useScrollFadeMask";
 import {
   FunctionRateHeatmapData,
   useTopKFunctionRateHeatmap,
@@ -278,34 +279,11 @@ function HeatmapGrid({
     return () => observer.disconnect();
   }, []);
 
-  // Fade the scroll container's top/bottom edges only when there's content
-  // hidden past them, so the mask acts as a scroll affordance rather than
-  // always-on decoration. Recompute on scroll and on content/size changes.
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const [fadeTop, setFadeTop] = useState(false);
-  const [fadeBottom, setFadeBottom] = useState(false);
-  // Generous epsilon (4px) to absorb subpixel rounding and the scrollbar
-  // gutter so the fade flips off cleanly when you're visually at the edge.
-  const EPS = 4;
-  const recomputeFade = (el: HTMLDivElement) => {
-    const { scrollTop, scrollHeight, clientHeight } = el;
-    setFadeTop(scrollTop > EPS);
-    setFadeBottom(scrollHeight - scrollTop - clientHeight > EPS);
-  };
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return undefined;
-    const update = () => recomputeFade(el);
-    update();
-    el.addEventListener("scroll", update, { passive: true });
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    for (const child of Array.from(el.children)) observer.observe(child);
-    return () => {
-      el.removeEventListener("scroll", update);
-      observer.disconnect();
-    };
-  }, [sortedRows.length]);
+  const {
+    ref: scrollRef,
+    refresh: refreshFade,
+    style: fadeStyle,
+  } = useScrollFadeMask<HTMLDivElement>(sortedRows.length);
   // On mount (and whenever row count changes), scroll to the bottom so the
   // user sees the last (worst-performing) rows first. Without this, the
   // default scrollTop=0 would land us at the top with the bottom fade on.
@@ -315,18 +293,8 @@ function HeatmapGrid({
     const el = scrollRef.current;
     if (!el) return;
     el.scrollTop = el.scrollHeight;
-    recomputeFade(el);
-  }, [sortedRows.length]);
-  // Fade to a translucent-black endpoint (rather than fully transparent) for a
-  // softer affordance. 12px tall on a 144px container is ~8%.
-  const FADE_PX = 12;
-  const FADE_ALPHA = "rgba(0,0,0,0.35)";
-  const maskImage = `linear-gradient(to bottom, ${
-    fadeTop ? FADE_ALPHA : "black"
-  } 0, black ${fadeTop ? `${FADE_PX}px` : "0"}, black ${
-    fadeBottom ? `calc(100% - ${FADE_PX}px)` : "100%"
-  }, ${fadeBottom ? FADE_ALPHA : "black"} 100%)`;
-
+    refreshFade();
+  }, [sortedRows.length, scrollRef, refreshFade]);
   // Rows and the timestamp row live in separate grids so only the rows can
   // scroll. Both grids use the same fixed label-column width so their cells
   // columns line up — an `auto` column would size independently per grid.
@@ -341,7 +309,7 @@ function HeatmapGrid({
       <div
         ref={scrollRef}
         className="scrollbar flex scrollbar-gutter-stable flex-col overflow-y-auto pr-1"
-        style={{ maskImage, WebkitMaskImage: maskImage, maxHeight: "9rem" }}
+        style={{ ...fadeStyle, maxHeight: "9rem" }}
       >
         <div
           className="grid items-end gap-x-2"

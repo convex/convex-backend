@@ -24,6 +24,7 @@ function UsageStackedBarChartWrapper(
 const meta = {
   component: UsageStackedBarChartWrapper,
   args: {
+    legendHeader: "Type",
     categories: {
       cats: {
         name: "Cats",

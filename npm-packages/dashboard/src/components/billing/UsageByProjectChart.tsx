@@ -75,6 +75,7 @@ export function UsageByProjectChart({
       selectedDate={selectedDate}
       setSelectedDate={setSelectedDate}
       SeriesLabel={ProjectSeriesLabel}
+      seriesHeader="Project"
     />
   );
 }
