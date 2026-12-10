@@ -14,7 +14,7 @@ const envListInputSchema = z.object({
     .boolean()
     .optional()
     .describe(
-      "Also return each variable's value. Values are often secrets like API keys, so leave this off unless you need every value, and use envGet to read a single variable instead.",
+      "Also return the value of each variable that isn't a secret. Values are often sensitive, like API keys, so leave this off unless you need every value, and use envGet to read a single variable instead.",
     ),
 });
 
@@ -25,7 +25,16 @@ const envListOutputSchema = z.object({
       value: z
         .string()
         .optional()
-        .describe("Only present when includeValues is true."),
+        .describe(
+          "Only present when includeValues is true and the variable isn't a secret.",
+        ),
+      secret: z
+        .boolean()
+        .nullable()
+        .optional()
+        .describe(
+          "True for a secret: its value can't be read once saved. False for a config. `null` for a variable saved before you could choose config or secret: its value can be read, like a config's.",
+        ),
     }),
   ),
 });
@@ -52,9 +61,11 @@ export const EnvListTool: ConvexTool<
       args: {},
     })) as EnvVar[];
     return {
-      variables: variables.map(({ name, value }) =>
-        args.includeValues ? { name, value } : { name },
-      ),
+      variables: variables.map(({ name, value, secret }) => ({
+        name,
+        ...(args.includeValues && !secret ? { value } : {}),
+        ...(secret === undefined ? {} : { secret }),
+      })),
     };
   },
 };
