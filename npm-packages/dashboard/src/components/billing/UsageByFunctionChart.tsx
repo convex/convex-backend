@@ -13,6 +13,10 @@ import { useProjectById } from "api/projects";
 import { deploymentTypeLabel } from "@common/lib/deploymentTypeColorClasses";
 import { QuantityType } from "./lib/formatQuantity";
 import {
+  getSpecialRowKind,
+  renderSpecialRowLabel,
+} from "./specialFunctionRows";
+import {
   REST_SERIES,
   UsageBySeriesChart,
   UsageSeriesRow,
@@ -56,7 +60,7 @@ export function UsageByFunctionChart({
           : [
               row.projectId,
               row.componentPath,
-              row.function,
+              seriesFunctionPath(row.function),
               row.deploymentType ?? "",
             ].join(SERIES_SEPARATOR),
       value: getValue(row),
@@ -121,6 +125,13 @@ export function UsageByFunctionChart({
   );
 }
 
+// Every dashboard function (`_system/...`) is one series.
+const DASHBOARD_SERIES_PATH = "_system/";
+
+function seriesFunctionPath(path: string) {
+  return getSpecialRowKind(path) === "dashboard" ? DASHBOARD_SERIES_PATH : path;
+}
+
 function parseFunctionSeries(series: string) {
   const [projectId, componentPath, path, deploymentType] =
     series.split(SERIES_SEPARATOR);
@@ -166,10 +177,15 @@ function FunctionSeriesLabel({
     return <>All other functions</>;
   }
   const { componentPath, path, deploymentType } = parseFunctionSeries(series);
+  const specialKind = getSpecialRowKind(path);
   return (
     <span className="flex min-w-0 flex-col">
       <span className="truncate text-content-primary">
-        <FunctionName componentPath={componentPath} path={path} />
+        {specialKind !== null ? (
+          renderSpecialRowLabel(specialKind)
+        ) : (
+          <FunctionName componentPath={componentPath} path={path} />
+        )}
       </span>
       <span className="truncate text-xs text-content-secondary">
         {projectName !== undefined && `${projectName} · `}

@@ -71,6 +71,13 @@ const FUNCTIONS = [
   { function: "/api/palantir", componentPath: "", weight: 3 },
   { function: "bakery.js:bakeLembas", componentPath: "lembas", weight: 2 },
   { function: "eagles.js:dispatch", componentPath: "", weight: 1 },
+  {
+    function: "_system/frontend/tableSize.js:default",
+    componentPath: "",
+    weight: 3,
+  },
+  { function: "_system/cli/tables.js:default", componentPath: "", weight: 2 },
+  { function: "_system_job/cloud_backup", componentPath: "", weight: 2.5 },
   { function: "_rest", componentPath: "-root-component-", weight: 1.5 },
 ];
 

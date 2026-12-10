@@ -1,28 +1,24 @@
-import {
-  ChevronDownIcon,
-  DesktopIcon,
-  DotsHorizontalIcon,
-  DownloadIcon,
-  FileIcon,
-  PaperPlaneIcon,
-  UploadIcon,
-} from "@radix-ui/react-icons";
+import { ChevronDownIcon } from "@radix-ui/react-icons";
 import classNames from "classnames";
 import { Button } from "@ui/Button";
 import { Tooltip } from "@ui/Tooltip";
 import {
   AggregatedFunctionMetrics,
-  REST_OF_FUNCTIONS,
   UsageDeploymentType,
 } from "hooks/usageMetrics";
 import { usePostHog } from "hooks/usePostHog";
 import { rootComponentPath } from "api/usage";
 import Link from "next/link";
-import { ReactNode, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { PlatformDeploymentResponse } from "@convex-dev/platform/managementApi";
 import { TeamResponse, ProjectDetails } from "generatedApi";
 import { PuzzlePieceIcon } from "@common/elements/icons";
 import { BANDWIDTH_CATEGORIES } from "./lib/teamUsageCategories";
+import {
+  SpecialRowKind,
+  getSpecialRowKind,
+  renderSpecialRowLabel,
+} from "./specialFunctionRows";
 import { deploymentTypeColorClasses } from "@common/lib/deploymentTypeColorClasses";
 import {
   QuantityType,
@@ -33,72 +29,6 @@ import { cn } from "@ui/cn";
 
 const ITEMS_SHOWN_INITIALLY = 6;
 const ITEMS_SHOW_MORE_INCREMENT = 20;
-
-// Rows labelled by what they represent rather than by a function path.
-type SpecialRowKind =
-  | "dashboard"
-  | "cloudBackup"
-  | "logStreaming"
-  | "streamingExport"
-  | "fileServing"
-  | "restOfFunctions";
-
-function getSpecialRowKind(fn: string): SpecialRowKind | null {
-  if (fn.startsWith("_system/")) return "dashboard";
-  if (fn === "_system_job/cloud_backup") return "cloudBackup";
-  if (fn === "_system_job/log_stream_payload") return "logStreaming";
-  if (fn === "_system_job/streaming_export") return "streamingExport";
-  if (fn === "_system_job/get_range") return "fileServing";
-  if (fn === REST_OF_FUNCTIONS) return "restOfFunctions";
-  return null;
-}
-
-function renderSpecialRowLabel(kind: SpecialRowKind): ReactNode {
-  switch (kind) {
-    case "dashboard":
-      return (
-        <span className="flex items-center gap-1.5">
-          <DesktopIcon />
-          Dashboard
-        </span>
-      );
-    case "cloudBackup":
-      return (
-        <span className="flex items-center gap-1.5">
-          <DownloadIcon />
-          Cloud Backup Generation
-        </span>
-      );
-    case "logStreaming":
-      return (
-        <span className="flex items-center gap-1.5">
-          <PaperPlaneIcon />
-          Log Streaming
-        </span>
-      );
-    case "streamingExport":
-      return (
-        <span className="flex items-center gap-1.5">
-          <UploadIcon />
-          Streaming Export
-        </span>
-      );
-    case "fileServing":
-      return (
-        <span className="flex items-center gap-1.5">
-          <FileIcon />
-          File Serving
-        </span>
-      );
-    case "restOfFunctions":
-      return (
-        <span className="flex items-center gap-1.5">
-          <DotsHorizontalIcon />
-          All other functions
-        </span>
-      );
-  }
-}
 
 type DeploymentTypeRow = {
   key: string;
