@@ -25,7 +25,8 @@ pub(super) struct Settings {
     pub(super) apply_wait: Duration,
     /// Shutdown's budget to drain the queue and write the clean-shutdown
     /// certificate once source calls have finished. With `apply_wait` for
-    /// those calls, the total stays under Nomad's 15 s kill timeout.
+    /// those calls, the total fits in the 15 s left after the 15 s request
+    /// drain under Nomad's 30 s kill timeout.
     pub(super) shutdown_wait: Duration,
     /// Queue overflow retires the replica to bound memory use. A pending
     /// writer applies nothing until its predecessor certifies, so the queue
