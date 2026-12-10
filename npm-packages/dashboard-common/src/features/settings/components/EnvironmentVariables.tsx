@@ -1562,6 +1562,13 @@ function EnvVarValueInput({
   const hasReturnCharacter = value.includes("\n");
   const emptyStringWarning =
     touched && value === "" ? "This value is an empty string." : "";
+  // Pasting `NAME=[Secret omitted]` (the uncommented form) keeps the text as
+  // the value: unlike the CLI's `env set --from-file`, which skips it, the
+  // form can say what saving it does.
+  const secretPlaceholderWarning =
+    value === SECRET_ENV_VAR_PLACEHOLDER
+      ? `This is the placeholder Convex shows in place of a secret’s value, not the secret itself. Saving sets the value to the literal text “${SECRET_ENV_VAR_PLACEHOLDER}”.`
+      : "";
 
   // Build whitespace warning message
   let whitespaceWarning = "";
@@ -1611,17 +1618,22 @@ function EnvVarValueInput({
           hint: error,
           hintStyle: "error" as const,
         }
-      : emptyStringWarning
+      : secretPlaceholderWarning
         ? {
-            hint: emptyStringWarning,
+            hint: secretPlaceholderWarning,
             hintStyle: "warning" as const,
           }
-        : whitespaceWarning
+        : emptyStringWarning
           ? {
-              hint: whitespaceWarning,
+              hint: emptyStringWarning,
               hintStyle: "warning" as const,
             }
-          : { hint: null, hintStyle: null };
+          : whitespaceWarning
+            ? {
+                hint: whitespaceWarning,
+                hintStyle: "warning" as const,
+              }
+            : { hint: null, hintStyle: null };
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
