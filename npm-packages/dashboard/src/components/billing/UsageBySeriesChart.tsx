@@ -58,6 +58,7 @@ export function UsageBySeriesChart({
   SeriesLabel,
   LegendLabel = SeriesLabel,
   seriesHeader,
+  legendScrollToEndKey,
   seriesAction,
 }: {
   rows: UsageSeriesRow[];
@@ -71,6 +72,8 @@ export function UsageBySeriesChart({
   LegendLabel?: SeriesLabelComponent;
   /** The legend's name column header, e.g. "Project". */
   seriesHeader: string;
+  /** Scrolls the legend to its end when this changes. */
+  legendScrollToEndKey?: number;
   seriesAction?: (series: string) => ReactNode;
 }) {
   const { days, firstDataDay, lastDataDay } = useChartDays(rows);
@@ -282,6 +285,7 @@ export function UsageBySeriesChart({
         showShare
         showAction={seriesAction !== undefined}
         rowCount={legendItems.length}
+        scrollToEndKey={legendScrollToEndKey}
       >
         {legendItems.map((item) => (
           <UsageLegendRow

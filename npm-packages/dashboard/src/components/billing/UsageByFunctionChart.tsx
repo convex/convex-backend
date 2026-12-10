@@ -101,6 +101,7 @@ export function UsageByFunctionChart({
           showProject ? FunctionWithProjectLegendLabel : FunctionSeriesLabel
         }
         seriesHeader="Function"
+        legendScrollToEndKey={shownSeriesCount}
       />
       {hiddenSeriesCount > 0 && (
         <Button

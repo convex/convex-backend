@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 import { cn } from "@ui/cn";
 import { useScrollFadeMask } from "@common/lib/useScrollFadeMask";
 import { QuantityType, formatQuantity } from "./lib/formatQuantity";
@@ -19,6 +19,7 @@ export function UsageLegend({
   showShare,
   showAction = false,
   rowCount,
+  scrollToEndKey,
   children,
 }: {
   nameHeader: string;
@@ -27,9 +28,20 @@ export function UsageLegend({
   showAction?: boolean;
   /** Re-measures the scroll fade when the number of rows changes. */
   rowCount: number;
+  /** Scrolls the list to its end when this changes, e.g. after Show more. */
+  scrollToEndKey?: number;
   children: ReactNode;
 }) {
   const { ref, style } = useScrollFadeMask<HTMLDivElement>(rowCount);
+  const lastScrollToEndKey = useRef(scrollToEndKey);
+  useEffect(() => {
+    if (scrollToEndKey === lastScrollToEndKey.current) {
+      return;
+    }
+    lastScrollToEndKey.current = scrollToEndKey;
+    const el = ref.current;
+    el?.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [scrollToEndKey, ref]);
   return (
     <div className="-mx-4 flex flex-col">
       {/* The header reserves the same scrollbar gutter as the rows so the
