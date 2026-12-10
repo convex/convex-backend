@@ -51,6 +51,10 @@ export type UnitPrice = {
   hasDiscount: boolean;
 };
 
+export type CloudImportSource =
+  | { sourceCloudBackupId: number }
+  | { sourceDeploymentName: string; sourceRequestedTime: number };
+
 export type DeploymentInfo = (
   | {
       ok: true;
@@ -330,7 +334,7 @@ export type DeploymentInfo = (
       workosTeamId: string;
     }>;
   };
-  CloudImport(props: { sourceCloudBackupId: number }): JSX.Element;
+  CloudImport(props: CloudImportSource): JSX.Element;
   TeamMemberLink(props: {
     memberId?: number | null;
     name: string;

@@ -78,8 +78,12 @@ export const mockDeploymentInfo: DeploymentInfo = {
   useIsOperationAllowed: () => true,
   useIsDeploymentPaused: () => false,
   useProjectEnvironmentVariables: () => ({ configs: [] }),
-  CloudImport: ({ sourceCloudBackupId }: { sourceCloudBackupId: number }) => (
-    <div>{sourceCloudBackupId}</div>
+  CloudImport: (source) => (
+    <div>
+      {"sourceCloudBackupId" in source
+        ? source.sourceCloudBackupId
+        : source.sourceDeploymentName}
+    </div>
   ),
   ErrorBoundary: ({ children }: { children: React.ReactNode }) => (
     <>{children}</>

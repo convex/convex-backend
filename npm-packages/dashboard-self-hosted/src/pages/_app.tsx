@@ -315,8 +315,12 @@ const deploymentInfo: Omit<DeploymentInfo, "deploymentUrl" | "adminKey"> = {
         workosTeamId: "",
       }),
   },
-  CloudImport: ({ sourceCloudBackupId }: { sourceCloudBackupId: number }) => (
-    <div>{sourceCloudBackupId}</div>
+  CloudImport: (source) => (
+    <div>
+      {"sourceCloudBackupId" in source
+        ? source.sourceCloudBackupId
+        : source.sourceDeploymentName}
+    </div>
   ),
   TeamMemberLink: () => (
     <Tooltip tip="Identity management is not available in self-hosted deployments.">

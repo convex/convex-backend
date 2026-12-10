@@ -27,7 +27,9 @@ function CancelExportButton({ snapshotId }: { snapshotId: Id<"_exports"> }) {
           confirmText="Cancel export"
           dialogTitle="Cancel export"
           dialogBody="Canceling this export will discard its progress. You will need to start a new export to try again."
-          onConfirm={() => cancelExport(snapshotId)}
+          onConfirm={async () => {
+            await cancelExport(snapshotId);
+          }}
           onClose={() => setShowDialog(false)}
         />
       )}

@@ -306,6 +306,16 @@ export function ActionText({ event }: { event: DeploymentAuditLogEvent }) {
           />
         );
       }
+      if (event.metadata.requestor.type === "restore") {
+        const { sourceDeploymentName, sourceRequestedTime } =
+          event.metadata.requestor;
+        return (
+          <CloudImport
+            sourceDeploymentName={sourceDeploymentName}
+            sourceRequestedTime={Number(sourceRequestedTime)}
+          />
+        );
+      }
       let format = "";
       switch (event.metadata.import_format.format) {
         case "csv":

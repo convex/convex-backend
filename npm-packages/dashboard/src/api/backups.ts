@@ -1,11 +1,24 @@
-import { components, CloudBackupResponse } from "generatedApi";
+import {
+  components,
+  CloudBackupResponse,
+  RequestCloudBackupArgs,
+} from "generatedApi";
 import { PlatformDeploymentResponse } from "@convex-dev/platform/managementApi";
 import { Id } from "system-udfs/convex/_generated/dataModel";
+import { usePaginatedQuery_experimental } from "convex/react";
+import { useEffect } from "react";
+import { useInterval, useUpdate } from "react-use";
+import udfs from "@common/udfs";
+import { useRequestDeploymentBackup } from "hooks/deploymentApi";
+import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 import { useBBQuery, useBBMutation } from "./api";
 
 // Annotate the backup response with a bit more information.
 // TODO: Figure out how to type the enum better on big brain's end.
-export type BackupResponse = Omit<CloudBackupResponse, "snapshotId" | "state"> &
+type BigBrainBackupResponse = Omit<
+  CloudBackupResponse,
+  "snapshotId" | "state"
+> &
   (
     | {
         state: "complete" | "inProgress";
@@ -14,6 +27,79 @@ export type BackupResponse = Omit<CloudBackupResponse, "snapshotId" | "state"> &
       }
     | { state: "requested" | "failed" | "canceled" }
   );
+
+type DeploymentBackupResponse = Omit<
+  BigBrainBackupResponse,
+  "id" | "expirationTime" | "snapshotId"
+> & {
+  id: null;
+  snapshotId: Id<"_exports">;
+  expirationTime: number | null;
+  progressMessage?: string | null;
+};
+
+export type BackupResponse = BigBrainBackupResponse | DeploymentBackupResponse;
+
+const backupPageSize = 50;
+
+export function useListDeploymentCloudBackups(
+  deployment:
+    | Extract<PlatformDeploymentResponse, { kind: "cloud" }>
+    | undefined,
+) {
+  const { data, canLoadMore, loadMore, error, status } =
+    usePaginatedQuery_experimental({
+      query: udfs.latestExport.listCloudBackups,
+      args: deployment ? {} : "skip",
+      initialNumItems: backupPageSize,
+    });
+  useEffect(() => {
+    if (canLoadMore) loadMore(backupPageSize);
+  }, [canLoadMore, loadMore]);
+
+  const now = Date.now();
+  const backups =
+    deployment && status === "success" && !canLoadMore
+      ? data
+          .map(
+            (backup): DeploymentBackupResponse => ({
+              id: null,
+              snapshotId: backup._id,
+              sourceDeploymentId: deployment.id,
+              sourceDeploymentName: deployment.name,
+              requestedTime: backup._creationTime,
+              includeStorage: backup.format.include_storage,
+              expirationTime: timestampMillis(backup.expiration_ts),
+              completedTime: timestampMillis(backup.complete_ts),
+              progressMessage: backup.progress_message,
+              state:
+                backup.state === "completed"
+                  ? "complete"
+                  : backup.state === "in_progress"
+                    ? "inProgress"
+                    : backup.state,
+            }),
+          )
+          .filter(
+            (backup) =>
+              backup.state === "requested" ||
+              backup.state === "inProgress" ||
+              backup.expirationTime === null ||
+              backup.expirationTime > now,
+          )
+      : undefined;
+  const update = useUpdate();
+  // A subscription can stay idle as a backup's expiration passes.
+  useInterval(
+    update,
+    backups?.some((backup) => backup.state === "complete") ? 5000 : null,
+  );
+  return { backups, error };
+}
+
+function timestampMillis(timestamp: bigint | undefined) {
+  return timestamp === undefined ? null : Number(timestamp / BigInt(1000000));
+}
 
 export type PeriodicBackupConfig = {
   sourceDeploymentId: number;
@@ -65,7 +151,9 @@ export function useGetCloudBackup(cloudBackupId?: number) {
 export function useRequestCloudBackup(
   deploymentId?: components["schemas"]["DeploymentId"],
 ) {
-  return useBBMutation({
+  const { deploymentCloudBackups } = useLaunchDarkly();
+  const requestDeploymentBackup = useRequestDeploymentBackup();
+  const requestBigBrainBackup = useBBMutation({
     path: `/deployments/{deployment_id}/request_cloud_backup`,
     pathParams: {
       deployment_id: deploymentId?.toString() || "",
@@ -76,6 +164,10 @@ export function useRequestCloudBackup(
     },
     successToast: "Started a new backup.",
   });
+  return (args: RequestCloudBackupArgs) =>
+    deploymentCloudBackups && deploymentId !== undefined
+      ? requestDeploymentBackup(args)
+      : requestBigBrainBackup(args);
 }
 
 export function useDeleteCloudBackup(

@@ -11,8 +11,8 @@ import { PlatformDeploymentResponse } from "@convex-dev/platform/managementApi";
 import udfs from "@common/udfs";
 import { CheckCircledIcon, CrossCircledIcon } from "@radix-ui/react-icons";
 import { ProgressBar } from "@ui/ProgressBar";
-import { useGetCloudBackup, BackupResponse } from "api/backups";
-import { TransferSummary } from "./BackupListItem";
+import { useGetCloudBackup } from "api/backups";
+import { BackupSummaryProps, TransferSummary } from "./BackupListItem";
 import { ImportSummary } from "./SnapshotImport";
 
 export function BackupRestoreStatus({
@@ -22,14 +22,19 @@ export function BackupRestoreStatus({
 }) {
   const currentRestore = useLatestRestore();
   const requestor = currentRestore?.requestor;
-  if (requestor && requestor.type !== "cloudRestore") {
-    throw new Error("Unexpected requestor for restore");
-  }
-  const sourceCloudBackupId = requestor?.sourceCloudBackupId;
-
-  const backup = useGetCloudBackup(
-    sourceCloudBackupId !== undefined ? Number(sourceCloudBackupId) : undefined,
+  const legacyBackup = useGetCloudBackup(
+    requestor?.type === "cloudRestore"
+      ? Number(requestor.sourceCloudBackupId)
+      : undefined,
   );
+  const backup =
+    requestor?.type === "restore"
+      ? {
+          sourceDeploymentName: requestor.sourceDeploymentName,
+          requestedTime: Number(requestor.sourceRequestedTime),
+          includeStorage: requestor.sourceIncludeStorage,
+        }
+      : legacyBackup;
 
   // Automatically call confirmImport when the current backup is waiting for confirmation.
   // This is necessary because the snapshot import flow has a confirmation step, but for backups
@@ -77,12 +82,23 @@ export function BackupRestoreStatus({
   }
 }
 
-export function useLatestRestore():
-  | Doc<"_snapshot_imports">
-  | null
-  | undefined {
+type SnapshotImport = Doc<"_snapshot_imports">;
+export type BackupRestoreRequestor = Exclude<
+  SnapshotImport["requestor"],
+  { type: "snapshotImport" }
+>;
+
+export function useLatestRestore() {
   const allImports = useQuery(udfs.snapshotImport.list);
-  return allImports?.find((i) => i.requestor.type === "cloudRestore") ?? null;
+  return (
+    allImports?.find(
+      (
+        entry,
+      ): entry is SnapshotImport & { requestor: BackupRestoreRequestor } =>
+        entry.requestor.type === "cloudRestore" ||
+        entry.requestor.type === "restore",
+    ) ?? null
+  );
 }
 
 export function BackupRestoreFail({
@@ -94,7 +110,7 @@ export function BackupRestoreFail({
   errorMessage: string;
   restoreStartTime: Date;
   deployment: PlatformDeploymentResponse;
-  backup: BackupResponse | null;
+  backup: BackupSummaryProps["backup"];
 }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -158,7 +174,7 @@ export function BackupRestoreSuccess({
   restoredRowsCount: bigint | number;
 
   deployment: PlatformDeploymentResponse;
-  backup: BackupResponse | null;
+  backup: BackupSummaryProps["backup"];
   snapshotImportCheckpoints: Doc<"_snapshot_imports">["checkpoints"] | null;
 }) {
   const [isModalOpen, setIsModalOpen] = useState(false);

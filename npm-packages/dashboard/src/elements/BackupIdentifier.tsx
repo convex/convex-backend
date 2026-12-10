@@ -1,27 +1,39 @@
+import type { CloudImportSource } from "@common/lib/deploymentContext";
 import { BackupResponse, useGetCloudBackup } from "api/backups";
 import { useDeploymentByName } from "api/deployments";
 import { useCurrentTeam } from "api/teams";
 import { useProjectById } from "api/projects";
 import { Loading } from "@ui/Loading";
 
-export function BackupIdentifier({ backup }: { backup: BackupResponse }) {
+type BackupIdentity = Pick<
+  BackupResponse,
+  "sourceDeploymentName" | "requestedTime"
+>;
+
+export function BackupIdentifier({ backup }: { backup: BackupIdentity }) {
   const team = useCurrentTeam();
   const { deployment } = useDeploymentByName(backup.sourceDeploymentName);
   const { project } = useProjectById(deployment?.projectId);
+  const prefix = team && project ? `${team.slug}-${project.slug}-` : "";
   return (
     <span className="text-xs text-content-secondary">
-      {team?.slug}-{project?.slug}-{deployment?.name}-
-      {new Date(backup.requestedTime).getTime()}
+      {prefix}
+      {backup.sourceDeploymentName}-{new Date(backup.requestedTime).getTime()}
     </span>
   );
 }
 
-export function CloudImport({
-  sourceCloudBackupId,
-}: {
-  sourceCloudBackupId: number;
-}) {
-  const backup = useGetCloudBackup(sourceCloudBackupId);
+export function CloudImport(source: CloudImportSource) {
+  const legacyBackup = useGetCloudBackup(
+    "sourceCloudBackupId" in source ? source.sourceCloudBackupId : undefined,
+  );
+  const backup =
+    "sourceDeploymentName" in source
+      ? {
+          sourceDeploymentName: source.sourceDeploymentName,
+          requestedTime: source.sourceRequestedTime,
+        }
+      : legacyBackup;
   const ident = backup ? (
     <BackupIdentifier backup={backup} />
   ) : (

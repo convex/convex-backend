@@ -19,7 +19,7 @@ import { Callout } from "@ui/Callout";
 import { Modal } from "@ui/Modal";
 import { Checkbox } from "@ui/Checkbox";
 import { Menu, MenuItem } from "@ui/Menu";
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { PlatformDeploymentResponse } from "@convex-dev/platform/managementApi";
 import { ProjectDetails } from "generatedApi";
 import { useDeploymentByName } from "api/deployments";
@@ -42,6 +42,15 @@ import { BackupIdentifier } from "elements/BackupIdentifier";
 import { permissionDeniedTip } from "elements/permissionDeniedTip";
 import { cn } from "@ui/cn";
 import { getDeploymentLabel } from "elements/DeploymentDisplay";
+import {
+  useCancelExport,
+  useDeleteDeploymentBackup,
+} from "hooks/deploymentApi";
+import {
+  ConnectedDeployment,
+  ConnectedDeploymentContext,
+} from "@common/lib/deploymentContext";
+import type { useRestoreDeploymentBackup } from "hooks/deploymentApi";
 import { BackupNowButton } from "./BackupNowButton";
 
 export function BackupListItem({
@@ -51,6 +60,7 @@ export function BackupListItem({
   someBackupInProgress,
   someRestoreInProgress,
   latestBackupInTargetDeployment,
+  targetBackups,
   targetDeployment,
   canCreate,
   canImport,
@@ -58,6 +68,9 @@ export function BackupListItem({
   downloadZipExport,
   maxCloudBackups,
   progressMessage,
+  sourceConnection,
+  restoreDeploymentBackup,
+  canCancel: canCancelFromSource,
 }: {
   teamId: number;
   backup: BackupResponse;
@@ -65,6 +78,7 @@ export function BackupListItem({
   someBackupInProgress: boolean;
   someRestoreInProgress: boolean;
   latestBackupInTargetDeployment: BackupResponse | null;
+  targetBackups?: BackupResponse[] | null;
   targetDeployment: PlatformDeploymentResponse;
   canCreate: boolean;
   canImport: boolean;
@@ -72,6 +86,9 @@ export function BackupListItem({
   downloadZipExport: (snapshotId: Id<"_exports">) => Promise<void>;
   maxCloudBackups: number;
   progressMessage: string | null;
+  sourceConnection?: ConnectedDeployment;
+  restoreDeploymentBackup?: ReturnType<typeof useRestoreDeploymentBackup>;
+  canCancel?: boolean;
 }) {
   const [modal, setModal] = useState<
     null | "suggestBackup" | "restoreConfirmation" | "delete" | "cancel"
@@ -81,6 +98,14 @@ export function BackupListItem({
     targetDeployment.kind === "cloud" ? targetDeployment.id : null;
   const restoreBlockedByDedicated =
     targetDeployment.kind === "cloud" && targetDeployment.class.startsWith("d");
+  const targetBackupStatusUnavailable =
+    backup.id === null && targetBackups === undefined;
+  const connected = useContext(ConnectedDeploymentContext);
+  const canCancel =
+    canCancelFromSource ?? (backup.id === null ? canImport : canDelete);
+  const canCancelState =
+    backup.state === "inProgress" ||
+    (backup.id === null && backup.state === "requested");
 
   const previousState = useRef(backup.state);
   useEffect(() => {
@@ -193,15 +218,17 @@ export function BackupListItem({
                   <MenuItem
                     variant="danger"
                     action={() => setModal("cancel")}
-                    disabled={backup.state !== "inProgress" || !canDelete}
+                    disabled={!canCancelState || !canCancel}
                     tipSide="left"
                     tip={
-                      backup.state !== "inProgress"
+                      !canCancelState
                         ? "This backup hasn't started yet."
-                        : !canDelete
+                        : !canCancel
                           ? permissionDeniedTip(
                               "You do not have permission to cancel backups.",
-                              "deployment:backups:delete",
+                              backup.id === null
+                                ? "deployment:backups:import"
+                                : "deployment:backups:delete",
                             )
                           : undefined
                     }
@@ -244,6 +271,7 @@ export function BackupListItem({
                     backup.state !== "complete" ||
                     someRestoreInProgress ||
                     someBackupInProgress ||
+                    targetBackupStatusUnavailable ||
                     !canImport ||
                     restoreBlockedByDedicated
                   }
@@ -262,7 +290,9 @@ export function BackupListItem({
                                   "You do not have permission to restore backups.",
                                   "deployment:backups:import",
                                 )
-                              : undefined
+                              : targetBackupStatusUnavailable
+                                ? "Could not determine the destination deployment's backup status yet."
+                                : undefined
                   }
                 >
                   Restore
@@ -273,6 +303,7 @@ export function BackupListItem({
                   disabled={
                     backup.state === "inProgress" ||
                     backup.state === "requested" ||
+                    (backup.id === null && backup.state !== "complete") ||
                     !canDelete
                   }
                   tipSide="left"
@@ -280,12 +311,14 @@ export function BackupListItem({
                     backup.state === "inProgress" ||
                     backup.state === "requested"
                       ? backupStateDescription
-                      : !canDelete
-                        ? permissionDeniedTip(
-                            "You do not have permission to delete backups.",
-                            "deployment:backups:delete",
-                          )
-                        : undefined
+                      : backup.id === null && backup.state !== "complete"
+                        ? "Only completed backups can be deleted."
+                        : !canDelete
+                          ? permissionDeniedTip(
+                              "You do not have permission to delete backups.",
+                              "deployment:backups:delete",
+                            )
+                          : undefined
                   }
                 >
                   Delete
@@ -313,26 +346,36 @@ export function BackupListItem({
               onClose={() => setModal(null)}
               onContinue={() => setModal("restoreConfirmation")}
               latestBackupInTargetDeployment={latestBackupInTargetDeployment}
+              targetBackups={targetBackups}
               maxCloudBackups={maxCloudBackups}
               canCreate={canCreate}
             />
-          ) : (
+          ) : backup.state === "complete" ? (
             <RestoreConfirmation
               backup={backup}
+              restoreDeploymentBackup={restoreDeploymentBackup}
               targetDeployment={targetDeployment}
               latestBackupInTargetDeployment={latestBackupInTargetDeployment}
               onClose={() => setModal(null)}
             />
-          )}
+          ) : null}
         </Modal>
       )}
 
       {(modal === "delete" || modal === "cancel") && (
-        <DeleteOrCancelBackupModal
-          action={modal}
-          backup={backup}
-          onClose={() => setModal(null)}
-        />
+        <ConnectedDeploymentContext.Provider
+          value={
+            sourceConnection
+              ? { deployment: sourceConnection, isDisconnected: false }
+              : connected
+          }
+        >
+          <DeleteOrCancelBackupModal
+            action={modal}
+            backup={backup}
+            onClose={() => setModal(null)}
+          />
+        </ConnectedDeploymentContext.Provider>
       )}
     </>
   );
@@ -344,6 +387,7 @@ function SuggestBackup({
   onClose,
   onContinue,
   latestBackupInTargetDeployment,
+  targetBackups,
   maxCloudBackups,
   canCreate,
 }: {
@@ -352,6 +396,7 @@ function SuggestBackup({
   onClose: () => void;
   onContinue: () => void;
   latestBackupInTargetDeployment: BackupResponse | null;
+  targetBackups: BackupResponse[] | null | undefined;
   maxCloudBackups: number;
   canCreate: boolean;
 }) {
@@ -372,6 +417,7 @@ function SuggestBackup({
           deployment={targetDeployment}
           maxCloudBackups={maxCloudBackups}
           canCreate={canCreate}
+          backups={targetBackups}
           onBackupRequested={onClose}
         />
         <Button variant="primary" onClick={onContinue}>
@@ -384,11 +430,13 @@ function SuggestBackup({
 
 function RestoreConfirmation({
   backup,
+  restoreDeploymentBackup,
   targetDeployment,
   latestBackupInTargetDeployment,
   onClose,
 }: {
   backup: BackupResponse;
+  restoreDeploymentBackup?: ReturnType<typeof useRestoreDeploymentBackup>;
   targetDeployment: PlatformDeploymentResponse;
   latestBackupInTargetDeployment: BackupResponse | null;
   onClose: () => void;
@@ -444,9 +492,17 @@ function RestoreConfirmation({
           onClick={async () => {
             setIsSubmitting(true);
             try {
-              await requestRestore({
-                id: backup.id,
-              });
+              if (backup.id === null) {
+                if (
+                  !(await restoreDeploymentBackup?.({
+                    sourceDeploymentName: backup.sourceDeploymentName,
+                    exportId: backup.snapshotId,
+                  }))
+                )
+                  return;
+              } else {
+                await requestRestore({ id: backup.id });
+              }
             } finally {
               setIsSubmitting(false);
             }
@@ -472,8 +528,16 @@ function DeleteOrCancelBackupModal({
   backup: BackupResponse;
   onClose: () => void;
 }) {
-  const doDelete = useDeleteCloudBackup(backup.sourceDeploymentId, backup.id);
-  const doCancel = useCancelCloudBackup(backup.sourceDeploymentId, backup.id);
+  const doDelete = useDeleteCloudBackup(
+    backup.sourceDeploymentId,
+    backup.id ?? undefined,
+  );
+  const doCancel = useCancelCloudBackup(
+    backup.sourceDeploymentId,
+    backup.id ?? undefined,
+  );
+  const deleteDeploymentBackup = useDeleteDeploymentBackup();
+  const cancelExport = useCancelExport();
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -492,12 +556,14 @@ function DeleteOrCancelBackupModal({
           onClick={async () => {
             setIsSubmitting(true);
             try {
-              if (action === "delete") {
+              if (backup.id === null) {
+                const run =
+                  action === "delete" ? deleteDeploymentBackup : cancelExport;
+                if (!(await run(backup.snapshotId))) return;
+              } else if (action === "delete") {
                 await doDelete();
-              } else if (action === "cancel") {
-                await doCancel();
               } else {
-                action satisfies never;
+                await doCancel();
               }
             } finally {
               setIsSubmitting(false);
@@ -514,8 +580,15 @@ function DeleteOrCancelBackupModal({
   );
 }
 
+type BackupSource = Pick<
+  BackupResponse,
+  "requestedTime" | "sourceDeploymentName"
+> & {
+  includeStorage?: boolean;
+};
+
 export type BackupSummaryProps = {
-  backup: BackupResponse | null;
+  backup: BackupSource | null;
   sourceDeploymentAppearance: null | "inline" | "differentDeploymentWarning";
 };
 
@@ -524,17 +597,19 @@ function BackupSummary({
   sourceDeploymentAppearance,
 }: BackupSummaryProps) {
   const { deployment: backupDeployment } = useDeploymentByName(
-    backup?.sourceDeploymentName,
+    sourceDeploymentAppearance === null
+      ? undefined
+      : backup?.sourceDeploymentName,
   );
-  const sourceDeployment = backupDeployment ? (
-    <Tooltip tip={<code>{backupDeployment.name}</code>}>
-      <FullDeploymentName deployment={backupDeployment} />
-    </Tooltip>
-  ) : (
-    <div className="h-16 min-w-52">
-      <Loading />
-    </div>
-  );
+  const sourceDeployment =
+    backupDeployment &&
+    backupDeployment.name === backup?.sourceDeploymentName ? (
+      <Tooltip tip={<code>{backupDeployment.name}</code>}>
+        <FullDeploymentName deployment={backupDeployment} />
+      </Tooltip>
+    ) : (
+      <span>{backup?.sourceDeploymentName}</span>
+    );
 
   return (
     <div className="my-4 flex flex-col items-center gap-2">
@@ -553,9 +628,13 @@ function BackupSummary({
             <p className="text-xs text-content-secondary">
               (<TimestampDistance date={new Date(backup.requestedTime)} />)
             </p>
-            <p className="text-xs text-content-secondary">
-              {backup.includeStorage ? "Includes file storage" : "Tables only"}
-            </p>
+            {backup.includeStorage !== undefined && (
+              <p className="text-xs text-content-secondary">
+                {backup.includeStorage
+                  ? "Includes file storage"
+                  : "Tables only"}
+              </p>
+            )}
           </>
         ) : (
           <em>Unknown backup</em>
@@ -609,7 +688,7 @@ export function TransferSummary({
   targetDeployment,
   latestBackupInTargetDeployment,
 }: {
-  backup: BackupResponse | null;
+  backup: BackupSource | null;
   targetDeployment: PlatformDeploymentResponse;
   latestBackupInTargetDeployment: BackupResponse | null | undefined;
 }) {
@@ -620,7 +699,7 @@ export function TransferSummary({
         sourceDeploymentAppearance={
           backup &&
           targetDeployment.kind === "cloud" &&
-          backup.sourceDeploymentId !== targetDeployment.id
+          backup.sourceDeploymentName !== targetDeployment.name
             ? "differentDeploymentWarning"
             : null
         }

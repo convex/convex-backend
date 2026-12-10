@@ -2,10 +2,7 @@ import { PlatformDeploymentResponse } from "@convex-dev/platform/managementApi";
 import { ArchiveIcon } from "@radix-ui/react-icons";
 import { Button } from "@ui/Button";
 import { Modal } from "@ui/Modal";
-import {
-  useListCloudBackupsIfAvailable,
-  useRequestCloudBackup,
-} from "api/backups";
+import { BackupResponse, useRequestCloudBackup } from "api/backups";
 import { permissionDeniedTip } from "elements/permissionDeniedTip";
 import { usePostHog } from "hooks/usePostHog";
 import { useState } from "react";
@@ -17,14 +14,15 @@ export function BackupNowButton({
   maxCloudBackups,
   canCreate,
   onBackupRequested,
+  backups,
 }: {
   teamId: number;
   deployment: PlatformDeploymentResponse;
   maxCloudBackups: number;
   canCreate: boolean;
   onBackupRequested?: () => void;
+  backups: BackupResponse[] | null | undefined;
 }) {
-  const backups = useListCloudBackupsIfAvailable(deployment);
   const nonFailedBackupsForDeployment = backups?.filter(
     (backup) =>
       backup.state === "requested" ||
@@ -42,7 +40,7 @@ export function BackupNowButton({
   const doBackup = async () => {
     setIsOngoing(true);
     try {
-      await requestBackup({ includeStorage });
+      if ((await requestBackup({ includeStorage })) === false) return;
       capture("created_backup", { includedStorage: includeStorage });
     } finally {
       setIsOngoing(false);

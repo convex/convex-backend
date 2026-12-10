@@ -1,10 +1,7 @@
 import { PlatformDeploymentResponse } from "@convex-dev/platform/managementApi";
 import { Meta, StoryObj } from "@storybook/nextjs";
 import { Sheet } from "@ui/Sheet";
-import {
-  useListCloudBackupsIfAvailable,
-  useRequestCloudBackup,
-} from "api/backups";
+import { useRequestCloudBackup } from "api/backups";
 import {
   type BackupStorageSummary,
   useBackupStorageSummary,
@@ -42,11 +39,11 @@ const meta = {
     teamId: 2,
     deployment,
     maxCloudBackups: 10,
+    backups: [],
     canCreate: true,
     onBackupRequested: fn(),
   },
   beforeEach: () => {
-    mocked(useListCloudBackupsIfAvailable).mockReturnValue([]);
     mocked(useRequestCloudBackup).mockReturnValue(fn());
     mocked(useBackupStorageSummary).mockReturnValue({
       data: usageSummary,

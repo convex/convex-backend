@@ -49,6 +49,7 @@ const meta = {
     restoring: false,
     someBackupInProgress: false,
     someRestoreInProgress: false,
+    targetBackups: [],
     latestBackupInTargetDeployment: {
       ...backup,
       requestedTime: +oneWeekAgo,

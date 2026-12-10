@@ -85,7 +85,7 @@ export function useCancelImport(): (
   );
 }
 
-export function useCancelExport(): (id: Id<"_exports">) => Promise<void> {
+export function useCancelExport(): (id: Id<"_exports">) => Promise<boolean> {
   const deploymentUrl = useDeploymentUrl();
   const authHeader = useDeploymentAuthHeader();
   return useCallback(
@@ -98,10 +98,73 @@ export function useCancelExport(): (id: Id<"_exports">) => Promise<void> {
         const err = await res.json();
         reportHttpError("POST", res.url, err);
         toast("error", err.message);
+        return false;
       }
+      return true;
     },
     [deploymentUrl, authHeader],
   );
+}
+
+export function useRequestDeploymentBackup() {
+  const post = useDeploymentBackupPost();
+  return (args: { includeStorage: boolean }) =>
+    post("/api/v1/backups/request", args, "Started a new backup.");
+}
+
+export function useRestoreDeploymentBackup() {
+  const post = useDeploymentBackupPost();
+  return (args: { sourceDeploymentName: string; exportId: Id<"_exports"> }) =>
+    post(
+      "/api/v1/backups/restore",
+      args,
+      "Cloud backup restoration successfully requested.",
+    );
+}
+
+export function useDeleteDeploymentBackup() {
+  const post = useDeploymentBackupPost();
+  return (id: Id<"_exports">) =>
+    post(
+      `/api/export/set_expiration/${id}`,
+      { expirationTsNs: Date.now() * 1_000_000 },
+      "Backup deleted.",
+    );
+}
+
+function useDeploymentBackupPost() {
+  const deploymentUrl = useDeploymentUrl();
+  const authHeader = useDeploymentAuthHeader();
+  return async (path: string, body: object, successToast: string) => {
+    const url = deploymentUrl + path;
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          Authorization: authHeader,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const error = await res.json().catch(() => null);
+        reportHttpError("POST", url, {
+          code: error?.code ?? String(res.status),
+          message: error?.message ?? res.statusText,
+        });
+        toast(
+          "error",
+          error?.message ?? `Backup operation failed (HTTP ${res.status}).`,
+        );
+        return false;
+      }
+      toast("success", successToast);
+      return true;
+    } catch {
+      toast("error", "Could not reach the deployment.");
+      return false;
+    }
+  };
 }
 
 export function useConfirmImport(): (
