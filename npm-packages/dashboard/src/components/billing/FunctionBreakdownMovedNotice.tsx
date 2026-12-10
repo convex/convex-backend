@@ -2,6 +2,7 @@ import { FunctionIcon } from "@common/elements/icons";
 import { useGlobalLocalStorage } from "@common/lib/useGlobalLocalStorage";
 import { Link } from "@ui/Link";
 import { useRouter } from "next/router";
+import { useFeedbackFormOpen, usageFeedback } from "elements/FeedbackForm";
 import type { UsageSectionId } from "./TeamUsage";
 
 const LINKS: {
@@ -41,6 +42,7 @@ export function FunctionBreakdownMovedNotice({
 }: {
   isBusinessPlan: boolean;
 }) {
+  const [, setFeedbackOpen] = useFeedbackFormOpen();
   const links = [
     LINKS[0],
     {
@@ -55,8 +57,22 @@ export function FunctionBreakdownMovedNotice({
       <FunctionIcon className="size-6 text-content-tertiary" />
       <h4 className="mt-1">Breakdown by function has moved</h4>
       <p className="max-w-prose text-sm text-balance text-content-secondary">
-        Use <span className="font-semibold">Group by: Function</span> on each
-        metric.
+        Click on the metrics above to drill down into their usage. Those pages
+        now offer a <span className="font-semibold">Group by: Function</span>{" "}
+        option to see usage by function.
+      </p>
+      <p className="max-w-prose text-sm text-balance text-content-secondary">
+        We think you’ll like this new experience more, but{" "}
+        <Link
+          href="#"
+          onClick={(e) => {
+            e.preventDefault();
+            setFeedbackOpen(usageFeedback);
+          }}
+        >
+          let us know
+        </Link>{" "}
+        if something’s missing.
       </p>
       <div className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm">
         {links.map((link) => (
