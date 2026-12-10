@@ -14,7 +14,10 @@ const teams = [
 
 const meta = {
   component: ClaimAgent,
-  parameters: { layout: "fullscreen" },
+  parameters: {
+    layout: "fullscreen",
+    nextjs: { router: { query: { name: "Gandalf" } } },
+  },
   beforeEach: () => {
     document.cookie = `${CLAIM_TOKEN_COOKIE}=01CLAIM; Path=/`;
     mocked(useTeams).mockReturnValue({ selectedTeamSlug: "fellowship", teams });
@@ -33,7 +36,7 @@ const meta = {
       fn(async () => ({
         registrationId: "agent_reg_01",
         userCode: "MRDR-9KT4",
-        movedProject: null,
+        movedProject: { name: "Bag End", slug: "bag-end" },
       })) as any,
     );
     return () => {
@@ -45,7 +48,15 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+const claim = async () => {
+  await userEvent.click(await screen.findByRole("button", { name: /^Claim/ }));
+};
+
 export const Authorize: Story = {};
+
+export const NoSuggestedName: Story = {
+  parameters: { nextjs: { router: { query: { name: "" } } } },
+};
 
 export const Failed: Story = {
   beforeEach: () => {
@@ -58,18 +69,33 @@ export const Failed: Story = {
     );
   },
   play: async () => {
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Authorize/ }),
-    );
+    await claim();
     await screen.findByText(/could not be claimed/);
+  },
+};
+
+export const NoGuestProject: Story = {
+  beforeEach: () => {
+    mocked(useLinkAgentClaim).mockReturnValue(
+      fn(async () => {
+        throw Object.assign(
+          new Error(
+            "This agent has no project to claim. Convex only supports claiming agents that built a project before they had an account.",
+          ),
+          { code: "AgentClaimHasNoGuestProject" },
+        );
+      }) as any,
+    );
+  },
+  play: async () => {
+    await claim();
+    await screen.findByText(/no project to claim/);
   },
 };
 
 export const UserCode: Story = {
   play: async () => {
-    await userEvent.click(
-      await screen.findByRole("button", { name: /Authorize/ }),
-    );
+    await claim();
     await screen.findByText("MRDR-9KT4");
   },
 };

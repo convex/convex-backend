@@ -17,7 +17,12 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
     "Set-Cookie",
     `${CLAIM_TOKEN_COOKIE}=${encodeURIComponent(token)}; Path=/agents/claim;${secure} SameSite=Lax; Max-Age=${60 * 60}`,
   );
-  return { redirect: { destination: "/agents/claim", permanent: false } };
+  const { name } = context.query;
+  const destination =
+    typeof name === "string"
+      ? `/agents/claim?${new URLSearchParams({ name })}`
+      : "/agents/claim";
+  return { redirect: { destination, permanent: false } };
 };
 
 export default withAuthenticatedPage(ClaimAgent);

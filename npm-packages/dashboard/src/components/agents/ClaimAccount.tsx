@@ -49,10 +49,8 @@ export function ClaimAccount() {
       }}
     >
       <MenuItem action={() => logout()}>
-        <div className="flex w-full items-center justify-between gap-4">
-          Switch accounts
-          <ExitIcon className="text-content-secondary" />
-        </div>
+        <ExitIcon className="text-content-secondary" />
+        Switch accounts
       </MenuItem>
     </Menu>
   );

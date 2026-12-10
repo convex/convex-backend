@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Head from "next/head";
+import { useRouter } from "next/router";
 import { ConvexLogo } from "@common/elements/ConvexLogo";
 import { copyTextToClipboard } from "@common/lib/utils";
 import { Button } from "@ui/Button";
@@ -9,10 +10,12 @@ import { Combobox } from "@ui/Combobox";
 import { Link } from "@ui/Link";
 import { Loading } from "@ui/Loading";
 import { Sheet } from "@ui/Sheet";
+import { TextInput } from "@ui/TextInput";
 import { useLinkAgentClaim } from "api/agents";
 import { useProfile } from "api/profile";
 import { useTeams } from "api/teams";
 import { useCreateTeamModalOpen } from "hooks/useCreateTeamModal";
+import type { MovedProjectResponse } from "generatedApi";
 import { ClaimAccount } from "./ClaimAccount";
 
 export const CLAIM_TOKEN_COOKIE = "agent_claim_token";
@@ -25,8 +28,19 @@ function readClaimToken() {
   return value ? decodeURIComponent(value) : "";
 }
 
+const MAX_AGENT_NAME_LENGTH = 128;
+
+/** The claim link's `name` query parameter, which the agent sets. */
+function useSuggestedName() {
+  const { query } = useRouter();
+  return typeof query.name === "string"
+    ? query.name.trim().slice(0, MAX_AGENT_NAME_LENGTH)
+    : "";
+}
+
 export function ClaimAgent() {
   const [token] = useState(readClaimToken);
+  const suggestedName = useSuggestedName();
 
   const { selectedTeamSlug, teams } = useTeams();
   const [, setCreateTeamOpen] = useCreateTeamModalOpen();
@@ -34,7 +48,11 @@ export function ClaimAgent() {
   const team = teams?.find((t) => t.slug === (teamSlug ?? selectedTeamSlug));
 
   const profile = useProfile();
-  const [name, setName] = useState("AI agent");
+  const [name, setName] = useState(suggestedName);
+  const [nameTouched, setNameTouched] = useState(false);
+  const [movedProject, setMovedProject] = useState<MovedProjectResponse | null>(
+    null,
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [userCode, setUserCode] = useState<string | null>(null);
@@ -55,6 +73,7 @@ export function ClaimAgent() {
         name: trimmedName,
       });
       setUserCode(response.userCode);
+      setMovedProject(response.movedProject ?? null);
       document.cookie = `${CLAIM_TOKEN_COOKIE}=; Path=/agents/claim; Max-Age=0`;
     } catch (e) {
       setSubmitError(
@@ -105,6 +124,14 @@ export function ClaimAgent() {
             </span>
           </Button>
         </div>
+        {team && movedProject && (
+          <p className="text-sm">
+            <Link href={`/t/${team.slug}/${movedProject.slug}`}>
+              {movedProject.name}
+            </Link>{" "}
+            is now in {team.name}.
+          </p>
+        )}
         {team && (
           <p className="text-sm text-content-secondary">
             You can review or revoke this agent's access anytime in{" "}
@@ -147,31 +174,43 @@ export function ClaimAgent() {
     content = (
       <>
         <div className="flex flex-col gap-1">
-          <h3 className="leading-normal">
-            <AgentNameInput value={name} onChange={setName} /> is requesting
-            access to Convex
-          </h3>
-          {trimmedName === "" && (
-            <p className="text-xs text-content-error" role="alert">
-              Enter a name for this agent.
-            </p>
-          )}
+          <h3>Claim your agent's Convex project</h3>
           <p className="text-sm text-content-secondary">
-            It can do most of what you can do in this team. It can't manage
-            billing, members, access tokens, SSO, or a few other settings.
+            Your agent created a Convex project before it had an account.
+            Claiming it moves that project into the team you choose, and your
+            agent will be able to do anything you can do in it.
           </p>
         </div>
+        <TextInput
+          id="agentName"
+          label="Agent name"
+          placeholder="Agent name"
+          maxLength={MAX_AGENT_NAME_LENGTH}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => setNameTouched(true)}
+          description={
+            suggestedName
+              ? "Your agent suggested this name. Change it to one you'll recognize in your team's agent settings."
+              : "Pick a name you'll recognize in your team's agent settings."
+          }
+          error={
+            nameTouched && trimmedName === ""
+              ? "Enter a name for this agent."
+              : undefined
+          }
+        />
         {/* Combobox renders its label and button as siblings, so this keeps
             the page's gap from separating them. */}
         <div className="flex flex-col gap-1">
           {teams.length === 1 ? (
             <>
-              <span className="text-sm font-semibold">Team</span>
+              <span className="text-sm">Team</span>
               <span className="text-sm">{team?.name}</span>
             </>
           ) : (
             <Combobox
-              label={<span className="font-semibold">Team</span>}
+              label="Team"
               labelHidden={false}
               buttonClasses="w-full"
               options={teams.map((t) => ({ label: t.name, value: t.slug }))}
@@ -191,7 +230,7 @@ export function ClaimAgent() {
           disabled={!team || trimmedName === ""}
           className="w-full justify-center"
         >
-          {profile ? `Authorize as ${profile.email}` : "Authorize"}
+          {profile ? `Claim as ${profile.email}` : "Claim"}
         </Button>
       </>
     );
@@ -210,45 +249,5 @@ export function ClaimAgent() {
         <Sheet className="flex w-full max-w-xl flex-col gap-4">{content}</Sheet>
       </div>
     </div>
-  );
-}
-
-const PLACEHOLDER = "Agent name";
-
-/** The hidden copy of the value sizes the input to its contents. */
-function AgentNameInput({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  const invalid = value.trim() === "";
-  return (
-    <span
-      className={cn(
-        "inline-grid max-w-full rounded-md border align-baseline transition-colors",
-        "bg-background-tertiary focus-within:border-border-selected hover:border-border-selected",
-        invalid ? "border-content-error" : "border-transparent",
-      )}
-    >
-      <span
-        aria-hidden
-        className="invisible col-start-1 row-start-1 truncate px-1.5 whitespace-pre"
-      >
-        {value || PLACEHOLDER}
-      </span>
-      <input
-        aria-label="Agent name"
-        placeholder={PLACEHOLDER}
-        title="Rename this agent"
-        size={1}
-        maxLength={128}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onFocus={(e) => e.target.select()}
-        className="col-start-1 row-start-1 min-w-0 bg-transparent px-1.5 outline-hidden placeholder:font-normal placeholder:text-content-tertiary"
-      />
-    </span>
   );
 }
