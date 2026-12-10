@@ -32,6 +32,7 @@ export function UsageByFunctionChart({
   showProject,
   selectedDate,
   setSelectedDate,
+  onShowMore,
 }: {
   rows: DailyFunctionMetrics[];
   getValue: (row: DailyFunctionMetrics) => number;
@@ -40,11 +41,13 @@ export function UsageByFunctionChart({
   showProject: boolean;
   selectedDate: number | null;
   setSelectedDate: (date: number | null) => void;
+  /** Called with the number of functions listed after a Show more click, and the total. */
+  onShowMore?: (shownCount: number, totalCount: number) => void;
 }) {
   const [shownSeriesCount, setShownSeriesCount] = useState(
     INITIAL_FUNCTION_SERIES,
   );
-  const { seriesRows, hiddenSeriesCount } = useMemo(() => {
+  const { seriesRows, hiddenSeriesCount, rankedSeriesCount } = useMemo(() => {
     const withSeries = rows.map((row) => ({
       ds: row.ds,
       series:
@@ -76,6 +79,7 @@ export function UsageByFunctionChart({
           topSeries.has(row.series) ? row : { ...row, series: REST_SERIES },
       ),
       hiddenSeriesCount: Math.max(rankedSeries.length - shownSeriesCount, 0),
+      rankedSeriesCount: rankedSeries.length,
     };
   }, [rows, getValue, shownSeriesCount]);
 
@@ -100,11 +104,15 @@ export function UsageByFunctionChart({
           variant="neutral"
           size="xs"
           icon={<ChevronDownIcon />}
-          onClick={() =>
-            setShownSeriesCount(
-              (count) => count + FUNCTION_SERIES_SHOW_MORE_INCREMENT,
-            )
-          }
+          onClick={() => {
+            const nextCount =
+              shownSeriesCount + FUNCTION_SERIES_SHOW_MORE_INCREMENT;
+            setShownSeriesCount(nextCount);
+            onShowMore?.(
+              Math.min(nextCount, rankedSeriesCount),
+              rankedSeriesCount,
+            );
+          }}
         >
           Show more
         </Button>

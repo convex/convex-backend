@@ -1,7 +1,7 @@
 import { BusinessPlanSummary } from "components/billing/PlanSummary";
 import { useUsageByPricingPeriod } from "hooks/useUsageByPricingPeriod";
 import { useLaunchDarkly } from "hooks/useLaunchDarkly";
-import { usePostHog } from "hooks/usePostHog";
+import { UsageMetricKey, usePostHog } from "hooks/usePostHog";
 import { Sheet } from "@ui/Sheet";
 import { Spinner } from "@ui/Spinner";
 import { Button } from "@ui/Button";
@@ -783,6 +783,7 @@ function DeploymentCountUsage({
         <>
           <h3 className="py-2">Deployments</h3>
           <GroupBySelector
+            metric="deployments"
             value={viewMode}
             onChange={setViewMode}
             options={DEPLOYMENT_GROUP_BY_OPTIONS}
@@ -1045,6 +1046,7 @@ function FunctionUsageView({
   getValue,
   quantityType,
   entity,
+  metric,
   selectedDate,
   setSelectedDate,
 }: {
@@ -1055,9 +1057,11 @@ function FunctionUsageView({
   getValue: (row: DailyFunctionMetrics) => number;
   quantityType: QuantityType;
   entity: string;
+  metric: UsageMetricKey;
   selectedDate: number | null;
   setSelectedDate: (date: number | null) => void;
 }) {
+  const { capture } = usePostHog();
   const { data, error } = useFunctionUsagePerDay(
     teamId,
     dateRange,
@@ -1073,6 +1077,13 @@ function FunctionUsageView({
   return (
     <UsageByFunctionChart
       rows={data}
+      onShowMore={(shownCount, totalCount) =>
+        capture("usage_function_view_show_more_clicked", {
+          metric,
+          shownCount,
+          totalCount,
+        })
+      }
       getValue={getValue}
       quantityType={quantityType}
       showProject={projectId === null}
@@ -1216,6 +1227,7 @@ export function FunctionCallsUsage({
         <>
           <h3 className="py-2">Function calls</h3>
           <GroupBySelector
+            metric="functionCalls"
             value={viewMode}
             onChange={setViewMode}
             options={
@@ -1230,6 +1242,7 @@ export function FunctionCallsUsage({
       <div className="px-4">
         {viewMode === "byFunction" ? (
           <FunctionUsageView
+            metric="functionCalls"
             teamId={team.id}
             dateRange={dateRange}
             projectId={projectId}
@@ -1337,6 +1350,7 @@ function ComputeUsage({
         <>
           <h3 className="py-2">{title}</h3>
           <GroupBySelector
+            metric="compute"
             value={viewMode}
             onChange={setViewMode}
             options={
@@ -1349,6 +1363,7 @@ function ComputeUsage({
       <div className="px-4">
         {viewMode === "byFunction" ? (
           <FunctionUsageView
+            metric="compute"
             teamId={team.id}
             dateRange={dateRange}
             projectId={projectId}
@@ -1486,6 +1501,7 @@ function DatabaseStorageUsage({
               }}
             />
             <GroupBySelector
+              metric="databaseStorage"
               value={viewMode}
               onChange={setViewMode}
               options={
@@ -1644,6 +1660,7 @@ function DatabaseIOUsage({
         <>
           <h3 className="py-2">Database I/O</h3>
           <GroupBySelector
+            metric="databaseIO"
             value={viewMode}
             onChange={setViewMode}
             options={
@@ -1658,6 +1675,7 @@ function DatabaseIOUsage({
       <div className="px-4">
         {viewMode === "byFunction" ? (
           <FunctionUsageView
+            metric="databaseIO"
             teamId={team.id}
             dateRange={dateRange}
             projectId={projectId}
@@ -1749,6 +1767,7 @@ function SearchStorageUsage({
         <>
           <h3 className="py-2">Search Storage</h3>
           <GroupBySelector
+            metric="searchStorage"
             value={viewMode}
             onChange={setViewMode}
             options={GROUP_BY_OPTIONS}
@@ -1913,6 +1932,7 @@ function AiGatewayCostUsage({
           <>
             <h3 className="py-2">AI Gateway</h3>
             <GroupBySelector
+              metric="aiGateway"
               value={viewMode}
               onChange={setViewMode}
               options={
@@ -1929,6 +1949,7 @@ function AiGatewayCostUsage({
         <div className="px-4">
           {viewMode === "byFunction" ? (
             <FunctionUsageView
+              metric="aiGateway"
               teamId={team.id}
               dateRange={dateRange}
               projectId={projectId}
@@ -2006,6 +2027,7 @@ function DataEgressUsage({
         <>
           <h3 className="py-2">Data Egress</h3>
           <GroupBySelector
+            metric="dataEgress"
             value={viewMode}
             onChange={setViewMode}
             options={
@@ -2018,6 +2040,7 @@ function DataEgressUsage({
       <div className="px-4">
         {viewMode === "byFunction" ? (
           <FunctionUsageView
+            metric="dataEgress"
             teamId={team.id}
             dateRange={dateRange}
             projectId={projectId}
@@ -2097,6 +2120,7 @@ function SearchQueriesUsage({
         <>
           <h3 className="py-2">Search Queries</h3>
           <GroupBySelector
+            metric="searchQueries"
             value={viewMode}
             onChange={setViewMode}
             options={
@@ -2109,6 +2133,7 @@ function SearchQueriesUsage({
       <div className="px-4">
         {viewMode === "byFunction" ? (
           <FunctionUsageView
+            metric="searchQueries"
             teamId={team.id}
             dateRange={dateRange}
             projectId={projectId}

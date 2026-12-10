@@ -1,6 +1,7 @@
 import { Combobox, Option } from "@ui/Combobox";
 import { Tooltip } from "@ui/Tooltip";
 import { ReactNode } from "react";
+import { UsageMetricKey, usePostHog } from "hooks/usePostHog";
 
 // Base type for most sections (no byTable)
 export type GroupBy = "byType" | "byProject";
@@ -84,17 +85,21 @@ export const BUSINESS_FUNCTION_GROUP_BY_OPTIONS: Option<BusinessFunctionGroupBy>
   ];
 
 export function GroupBySelector<T extends string>({
+  metric,
   value,
   onChange,
   options,
   disabledOptions,
 }: {
+  /** Identifies the metric in analytics events. */
+  metric: UsageMetricKey;
   value: T;
   onChange: (newValue: T) => void;
   options: Option<T>[];
   /** Map of option value -> tooltip explaining why it is disabled. */
   disabledOptions?: Partial<Record<T, ReactNode>>;
 }) {
+  const { capture } = usePostHog();
   const mergedOptions = disabledOptions
     ? options.map((option) =>
         disabledOptions[option.value] !== undefined
@@ -109,6 +114,13 @@ export function GroupBySelector<T extends string>({
       selectedOption={value}
       setSelectedOption={(newValue) => {
         if (newValue !== null) {
+          if (newValue !== value) {
+            capture("usage_group_by_changed", {
+              metric,
+              from: value,
+              to: newValue,
+            });
+          }
           onChange(newValue);
         }
       }}

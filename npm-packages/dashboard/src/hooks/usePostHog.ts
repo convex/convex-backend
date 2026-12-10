@@ -60,7 +60,31 @@ export type PostHogEventMap = {
     shownCount: number;
     totalCount: number;
   };
+  // A usage metric's "Group by" selection changed, e.g. from "byProject" to
+  // "byFunction".
+  usage_group_by_changed: {
+    metric: UsageMetricKey;
+    from: string;
+    to: string;
+  };
+  usage_function_view_show_more_clicked: {
+    metric: UsageMetricKey;
+    // Number of functions listed after the click, excluding "All other functions".
+    shownCount: number;
+    totalCount: number;
+  };
 };
+
+export type UsageMetricKey =
+  | "deployments"
+  | "functionCalls"
+  | "compute"
+  | "databaseStorage"
+  | "databaseIO"
+  | "searchStorage"
+  | "aiGateway"
+  | "dataEgress"
+  | "searchQueries";
 
 export type PostHogEvent = keyof PostHogEventMap;
 
