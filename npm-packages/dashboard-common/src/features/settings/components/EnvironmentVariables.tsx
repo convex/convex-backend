@@ -40,7 +40,7 @@ import { cn } from "@ui/cn";
 import cloneDeep from "lodash/cloneDeep";
 import { formatEnvValueForDotfile } from "./formatEnvValueForDotfile";
 
-// Copied in place of a secret's value, which the dashboard never receives.
+// Stands for a secret's value in .env text, as in `npx convex env list`.
 const SECRET_ENV_VAR_PLACEHOLDER = "[Secret omitted]";
 
 export const ENVIRONMENT_VARIABLES_ROW_CLASSES =
@@ -540,15 +540,28 @@ export function defaultValidateNameUniqueness<
 // Adapted from https://github.com/motdotla/dotenv/blob/cf4c56957974efb7238ecaba6f16e0afa895c194/lib/main.js#L12
 const LINE =
   /(?:^|^)\s*(?:export\s+)?([\w.-]+)(?:\s*=\s*?|:\s+?)(\s*'(?:\\'|[^'])*'|\s*"(?:\\"|[^"])*"|\s*`(?:\\`|[^`])*`|[^#\r\n]+)?\s*(?:#.*)?(?:$|$)/gm;
-function _parseEnvVars(input: string): Record<string, string> {
-  const obj: Record<string, string> = {};
+type ParsedEnvVar = {
+  name: string;
+  value: string;
+  // Where the variable's match starts in the text.
+  index: number;
+  // Where its value, quotes included, starts and ends in the text. A quoted
+  // value can span lines.
+  valueStart: number;
+  valueEnd: number;
+};
 
-  // Convert line breaks to same format
-  const lines = input.replace(/\r\n?/gm, "\n");
+// Each variable of .env text whose line breaks are "\n".
+function _parseEnvVars(lines: string): Array<ParsedEnvVar> {
+  const variables: Array<ParsedEnvVar> = [];
 
   let match = LINE.exec(lines);
   while (match !== null) {
     const key = match[1];
+    // The value group starts right after the first "=" or ":", since neither
+    // can appear in a key or before it.
+    const valueStart = match.index + match[0].search(/[=:]/) + 1;
+    const valueEnd = valueStart + (match[2]?.length ?? 0);
 
     // Default undefined or null to empty string
     let value = match[2] || "";
@@ -568,26 +581,63 @@ function _parseEnvVars(input: string): Record<string, string> {
       value = value.replace(/\\r/g, "\r");
     }
 
-    // Add to object
-    obj[key] = value;
+    variables.push({
+      name: key,
+      value,
+      index: match.index,
+      valueStart,
+      valueEnd,
+    });
     match = LINE.exec(lines);
   }
 
-  return obj;
+  return variables;
 }
 
+// A secret as "Copy All" and `npx convex env list` write it: a comment, so
+// that the text is a valid .env file that holds no fake value.
+const COMMENTED_SECRET =
+  /^[ \t]*#[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*\[Secret omitted\][ \t]*$/gm;
+
+/**
+ * Parses pasted .env text. A secret exported without its value, as a comment,
+ * becomes a secret with an empty value for the person to fill in.
+ */
 export function parseEnvVars(
   input: string,
 ): Array<BaseEnvironmentVariable> | null {
-  const parsedEnvVars = _parseEnvVars(input);
-  // Ignore if the pasted string does not match an environment variable string
-  if (Object.keys(parsedEnvVars).length === 0) {
+  const lines = input.replace(/\r\n?/gm, "\n");
+  const parsed = _parseEnvVars(lines);
+  // A line inside a quoted multiline value is part of that value, even when
+  // it reads like a commented secret.
+  const secrets = [...lines.matchAll(COMMENTED_SECRET)]
+    .filter(
+      (match) =>
+        !parsed.some(
+          ({ valueStart, valueEnd }) =>
+            valueStart <= match.index && match.index < valueEnd,
+        ),
+    )
+    .map((match) => ({
+      name: match[1],
+      value: "",
+      secret: true,
+      index: match.index,
+    }));
+  const variables = [
+    ...parsed.map(({ name, value, index }) => ({ name, value, index })),
+    ...secrets,
+  ].sort((a, b) => a.index - b.index);
+  if (variables.length === 0) {
     return null;
   }
-  return Object.entries(parsedEnvVars).map(([name, value]) => ({
-    name,
-    value,
-  }));
+  // A name set more than once keeps the place of its first line and the
+  // value of its last, as in a .env file.
+  const byName = new Map<string, BaseEnvironmentVariable>();
+  for (const { index: _, ...variable } of variables) {
+    byName.set(variable.name, variable);
+  }
+  return [...byName.values()];
 }
 
 function DisplayEnvVar<T extends BaseEnvironmentVariable>({
@@ -1036,8 +1086,10 @@ function NewEnvVars<T extends BaseEnvironmentVariable>({
     index: number,
     envVars: Array<BaseEnvironmentVariable>,
   ) => {
-    const pastedVars = envVars.map(({ name, value }) =>
-      initEnvVar({ name, value }),
+    const pastedVars = envVars.map(({ name, value, secret }) =>
+      secret && supportsSecrets
+        ? { ...initEnvVar({ name, value }), secret }
+        : initEnvVar({ name, value }),
     );
     const { newVars } = formState.values;
     const previousTouched = formState.touched.newVars;
@@ -1134,16 +1186,22 @@ function NewEnvVars<T extends BaseEnvironmentVariable>({
               onClick={async () => {
                 const formattedEnvVars = existingEnvVars.map(
                   ({ name, value, secret }) => {
-                    const { formatted, warning } = formatEnvValueForDotfile(
-                      secret ? SECRET_ENV_VAR_PLACEHOLDER : value,
-                    );
-                    return { name, formatted, warning };
+                    if (secret) {
+                      // A comment, so that the copied text is a valid .env
+                      // file that holds no fake value.
+                      return {
+                        name,
+                        line: `# ${name}=${SECRET_ENV_VAR_PLACEHOLDER}`,
+                        warning: undefined,
+                      };
+                    }
+                    const { formatted, warning } =
+                      formatEnvValueForDotfile(value);
+                    return { name, line: `${name}=${formatted}`, warning };
                   },
                 );
                 await copyTextToClipboard(
-                  formattedEnvVars
-                    .map(({ name, formatted }) => `${name}=${formatted}`)
-                    .join("\n"),
+                  formattedEnvVars.map(({ line }) => line).join("\n"),
                 );
 
                 const warnings = formattedEnvVars.flatMap(
