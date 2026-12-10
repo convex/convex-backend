@@ -36,9 +36,9 @@ export function UsageLegend({
           value columns line up. */}
       <div className="flex scrollbar-gutter-stable items-center justify-between gap-4 overflow-y-hidden border-y px-6 py-2 text-xs font-medium text-content-secondary">
         <span>{nameHeader}</span>
-        <span className="flex shrink-0 items-center gap-3">
+        <span className="flex shrink-0 items-center gap-8">
           <span className="text-right">{valueHeader}</span>
-          {showShare && <span className="w-12 text-right">Share</span>}
+          {showShare && <span className="w-20 text-right">% of total</span>}
           {showAction && <span className="w-6" />}
         </span>
       </div>
@@ -88,10 +88,10 @@ export function UsageLegendRow({
         />
         <span className="min-w-0 truncate">{label}</span>
       </span>
-      <span className="flex shrink-0 items-center gap-3 tabular-nums">
+      <span className="flex shrink-0 items-center gap-8 tabular-nums">
         <span>{formatQuantity(value, quantityType)}</span>
         {percentage !== undefined && (
-          <span className="w-12 text-right opacity-70">
+          <span className="w-20 text-right opacity-70">
             {percentage.toFixed(1)}%
           </span>
         )}
