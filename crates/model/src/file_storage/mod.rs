@@ -73,6 +73,7 @@ use crate::{
     SystemTable,
 };
 
+pub mod deletions;
 pub mod types;
 pub mod virtual_table;
 

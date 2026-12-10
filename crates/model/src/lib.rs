@@ -145,6 +145,10 @@ use exports::{
 };
 use external_packages::ExternalPackagesTable;
 use file_storage::{
+    deletions::{
+        FileStorageDeletionsTable,
+        FILE_STORAGE_DELETIONS_TABLE,
+    },
     FileStorageTable,
     FILE_STORAGE_ID_INDEX,
     FILE_STORAGE_TABLE,
@@ -311,9 +315,10 @@ enum DefaultTableNumber {
     SchemaValidations = 43,
     S3ExportState = 44,
     BackupSchedule = 45,
+    FileStorageDeletions = 46,
     // Keep this number and your user name up to date. The number makes it easy to know
     // what to use next. The username on the same line detects merge conflicts
-    // Next Number - 46 - nipunn
+    // Next Number - 47 - andy
 }
 
 impl From<DefaultTableNumber> for TableNumber {
@@ -346,6 +351,7 @@ impl From<DefaultTableNumber> for &'static dyn ErasedSystemTable {
             DefaultTableNumber::Integrations => &IntegrationsTable,
             DefaultTableNumber::S3ExportState => &S3ExportStateTable,
             DefaultTableNumber::BackupSchedule => &BackupScheduleTable,
+            DefaultTableNumber::FileStorageDeletions => &FileStorageDeletionsTable,
             DefaultTableNumber::BackendState => &BackendStateTable,
             DefaultTableNumber::ExternalPackages => &ExternalPackagesTable,
             DefaultTableNumber::ScheduledJobs => &ScheduledJobsTable,
@@ -608,6 +614,7 @@ pub fn app_system_tables() -> Vec<&'static dyn ErasedSystemTable> {
         &BackendStateTable,
         &ExportsTable,
         &BackupScheduleTable,
+        &FileStorageDeletionsTable,
         &SnapshotImportsTable,
         &FunctionHandlesTable,
         &CanonicalUrlsTable,
@@ -681,6 +688,7 @@ pub static FIRST_SEEN_TABLE: LazyLock<BTreeMap<TableName, DatabaseVersion>> = La
         SESSION_REQUESTS_TABLE.clone() => 44,
         AUTH_TABLE.clone() => 44,
         FILE_STORAGE_TABLE.clone() => 44,
+        FILE_STORAGE_DELETIONS_TABLE.clone() => 136,
         UDF_CONFIG_TABLE.clone() => 44,
         BACKEND_STATE_TABLE.clone() => 75,
         CRON_JOBS_TABLE.clone() => 47,
