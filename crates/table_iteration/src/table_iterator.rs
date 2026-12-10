@@ -10,6 +10,7 @@ use std::{
 
 use anyhow::Context;
 use common::{
+    backoff::Backoff,
     bootstrap_model::index::database_index::IndexedFields,
     document::ResolvedDocument,
     errors::DatabaseTimeoutError,
@@ -21,6 +22,9 @@ use common::{
     knobs::{
         DOCUMENTS_IN_MEMORY,
         TABLE_ITERATOR_MAX_RETRIES,
+        TABLE_ITERATOR_PAGE_SIZE_GROWTH_FULL_PAGES,
+        TABLE_ITERATOR_TIMEOUT_INITIAL_BACKOFF,
+        TABLE_ITERATOR_TIMEOUT_MAX_BACKOFF,
     },
     persistence::{
         index_scan_attribution::{
@@ -67,7 +71,11 @@ use value::{
     TabletId,
 };
 
-use crate::metrics::page_timer;
+use crate::metrics::{
+    log_page_size,
+    log_page_size_reduction,
+    page_timer,
+};
 
 /// A cursor for use while scanning a table by ID.
 ///
@@ -130,14 +138,14 @@ impl<RT: Runtime> TableIterator<RT> {
                 runtime,
                 persistence,
                 retention_validator,
-                page_size,
+                page_size: AdaptivePageSize::new(page_size),
                 snapshot_ts,
             },
         }
     }
 
     pub fn with_page_size(mut self, page_size: usize) -> Self {
-        self.inner.page_size = page_size;
+        self.inner.page_size = AdaptivePageSize::new(page_size);
         self
     }
 
@@ -190,7 +198,7 @@ impl<RT: Runtime> TableIterator<RT> {
     }
 
     pub async fn fetch_page(
-        &self,
+        &mut self,
         index_id: IndexRef,
         tablet_id: TabletId,
         cursor: &mut TableScanCursor,
@@ -274,7 +282,7 @@ impl<RT: Runtime> TableIterator<RT> {
     /// page read after the change.
     #[try_stream(ok = SnapshotIndexEntry, error = anyhow::Error)]
     pub async fn stream_documents_in_table_by_index_unordered(
-        self,
+        mut self,
         tablet_id: TabletId,
         index_id: IndexRef,
         indexed_fields: IndexedFields,
@@ -359,7 +367,7 @@ pub struct LatestTableIterator<RT: Runtime> {
     min_ts: RepeatableTimestamp,
     persistence: Arc<dyn PersistenceReader>,
     retention_validator: Arc<dyn RetentionValidator>,
-    page_size: usize,
+    page_size: AdaptivePageSize,
     latest_ts_source: LatestTsSource,
 }
 
@@ -386,7 +394,7 @@ impl<RT: Runtime> LatestTableIterator<RT> {
             min_ts,
             persistence,
             retention_validator,
-            page_size,
+            page_size: AdaptivePageSize::new(page_size),
             latest_ts_source,
         }
     }
@@ -394,7 +402,7 @@ impl<RT: Runtime> LatestTableIterator<RT> {
     /// Stream every document in the table with the timestamp its page was
     /// read at.
     #[try_stream(ok = (LatestDocument, RepeatableTimestamp), error = anyhow::Error)]
-    pub async fn stream_documents_in_table(self, tablet_id: TabletId, by_id: IndexRef) {
+    pub async fn stream_documents_in_table(mut self, tablet_id: TabletId, by_id: IndexRef) {
         let mut cursor = TableScanCursor::default();
         loop {
             let pause_client = self.runtime.pause_client();
@@ -405,9 +413,10 @@ impl<RT: Runtime> LatestTableIterator<RT> {
                 next_cursor,
                 terminal_error,
             } = fetch_page(
+                &self.runtime,
                 &self.persistence,
                 &self.retention_validator,
-                self.page_size,
+                &mut self.page_size,
                 self.min_ts,
                 Some(&self.latest_ts_source),
                 by_id,
@@ -434,7 +443,7 @@ struct TableIteratorInner<RT: Runtime> {
     runtime: RT,
     persistence: Arc<dyn PersistenceReader>,
     retention_validator: Arc<dyn RetentionValidator>,
-    page_size: usize,
+    page_size: AdaptivePageSize,
     snapshot_ts: RepeatableTimestamp,
 }
 pub struct MultiTableIterator<RT: Runtime> {
@@ -806,15 +815,16 @@ impl<RT: Runtime> TableIteratorInner<RT> {
     }
 
     async fn fetch_page(
-        &self,
+        &mut self,
         index_id: IndexRef,
         tablet_id: TabletId,
         cursor: &TableScanCursor,
     ) -> anyhow::Result<IndexPage> {
         fetch_page(
+            &self.runtime,
             &self.persistence,
             &self.retention_validator,
-            self.page_size,
+            &mut self.page_size,
             self.snapshot_ts,
             None,
             index_id,
@@ -840,7 +850,7 @@ impl<RT: Runtime> TableIteratorInner<RT> {
 
         // Note even though `previous_revisions` can paginate internally, we don't want
         // to hold the entire result set in memory, because documents can be large.
-        let id_chunks = ids.try_chunks2(self.page_size);
+        let id_chunks = ids.try_chunks2(self.page_size.configured);
         pin_mut!(id_chunks);
 
         let snapshot_ts_succ = self.snapshot_ts.succ()?;
@@ -1056,13 +1066,16 @@ struct IndexPage {
 /// A `latest_ts_source` replaces `new_static_repeatable_recent` and must
 /// satisfy the same properties (see [`LatestTsSource`]).
 ///
-/// Reads that fall out of retention or time out are retried at a fresh
-/// timestamp up to `TABLE_ITERATOR_MAX_RETRIES` times.
+/// Reads that fall out of retention are retried at a fresh timestamp up to
+/// `TABLE_ITERATOR_MAX_RETRIES` times. Timeouts are retried at the same cursor
+/// after a backoff, halving `page_size` each time, then up to
+/// `TABLE_ITERATOR_MAX_RETRIES` times at size 1.
 #[fastrace::trace]
-async fn fetch_page(
+async fn fetch_page<RT: Runtime>(
+    runtime: &RT,
     persistence: &Arc<dyn PersistenceReader>,
     retention_validator: &Arc<dyn RetentionValidator>,
-    page_size: usize,
+    page_size: &mut AdaptivePageSize,
     min_ts: RepeatableTimestamp,
     latest_ts_source: Option<&LatestTsSource>,
     index_id: IndexRef,
@@ -1071,8 +1084,18 @@ async fn fetch_page(
 ) -> anyhow::Result<IndexPage> {
     // An empty page never advances the cursor, so a zero page size would loop
     // forever.
-    anyhow::ensure!(page_size > 0, "table iterator page size must be positive");
+    anyhow::ensure!(
+        page_size.current > 0,
+        "table iterator page size must be positive"
+    );
+    let mut backoff = Backoff::new(
+        *TABLE_ITERATOR_TIMEOUT_INITIAL_BACKOFF,
+        *TABLE_ITERATOR_TIMEOUT_MAX_BACKOFF,
+    );
+    let mut out_of_retention_retries = 0;
+    let mut timeouts_at_min_page_size = 0;
     'retry: for attempt in 0.. {
+        let size = page_size.current;
         let recent_ts = {
             let _timer = page_timer("ts");
             match latest_ts_source {
@@ -1085,19 +1108,13 @@ async fn fetch_page(
             RepeatablePersistence::new(persistence.clone(), ts, retention_validator.clone());
         let reader = repeatable_persistence.read_snapshot(ts)?;
         let stream = attribute_index_scan(
-            reader.index_scan(
-                index_id,
-                tablet_id,
-                &cursor.interval(),
-                Order::Asc,
-                page_size,
-            ),
+            reader.index_scan(index_id, tablet_id, &cursor.interval(), Order::Asc, size),
             IndexScanCaller::TableIterator,
             IndexScanKind::Unknown,
             None,
         );
         let scan_timer = page_timer("scan");
-        let stream = stream.take(page_size);
+        let stream = stream.take(size);
         pin_mut!(stream);
         let mut documents = Vec::new();
         let mut terminal_error = None;
@@ -1109,21 +1126,50 @@ async fn fetch_page(
                     break;
                 },
                 Err(error)
-                    if attempt < *TABLE_ITERATOR_MAX_RETRIES
-                        && (error.is_out_of_retention() || error.is::<DatabaseTimeoutError>()) =>
+                    if error.is_out_of_retention()
+                        && out_of_retention_retries < *TABLE_ITERATOR_MAX_RETRIES =>
                 {
+                    out_of_retention_retries += 1;
                     tracing::warn!("TableIterator hit retriable error {error}, retrying...");
+                    continue 'retry;
+                },
+                Err(error) if error.is::<DatabaseTimeoutError>() => {
+                    if let Some(new_size) =
+                        page_size.shrink(persistence.max_index_scan_query_rows())
+                    {
+                        log_page_size_reduction();
+                        tracing::warn!(
+                            "TableIterator page read timed out on attempt {attempt}, reducing \
+                             page size from {size} to {new_size}: {error}"
+                        );
+                    } else if timeouts_at_min_page_size < *TABLE_ITERATOR_MAX_RETRIES {
+                        timeouts_at_min_page_size += 1;
+                        tracing::warn!(
+                            "TableIterator page read timed out on attempt {attempt} at page size \
+                             {size}, retrying: {error}"
+                        );
+                    } else {
+                        return Err(error);
+                    }
+                    let delay = backoff.fail(&mut runtime.rng());
+                    runtime.wait(delay).await;
                     continue 'retry;
                 },
                 Err(error) => return Err(error),
             }
         }
         drop(scan_timer);
+        log_page_size(size);
         let mut next_cursor = cursor.clone();
-        if documents.len() < page_size && terminal_error.is_none() {
+        if documents.len() < size && terminal_error.is_none() {
             next_cursor.advance(CursorPosition::End)?;
-        } else if let Some((index_key, ..)) = documents.last() {
-            next_cursor.advance(CursorPosition::After(index_key.clone()))?;
+        } else {
+            if terminal_error.is_none() {
+                page_size.record_full_page();
+            }
+            if let Some((index_key, ..)) = documents.last() {
+                next_cursor.advance(CursorPosition::After(index_key.clone()))?;
+            }
         }
         return Ok(IndexPage {
             documents,
@@ -1133,4 +1179,41 @@ async fn fetch_page(
         });
     }
     unreachable!()
+}
+
+#[derive(Debug)]
+struct AdaptivePageSize {
+    configured: usize,
+    current: usize,
+    full_pages: u32,
+}
+
+impl AdaptivePageSize {
+    fn new(configured: usize) -> Self {
+        Self {
+            configured,
+            current: configured,
+            full_pages: 0,
+        }
+    }
+
+    /// Returns the halved size, or `None` at 1. Halves from `max_query_rows`
+    /// if smaller: a larger page is read in queries of that many rows anyway.
+    fn shrink(&mut self, max_query_rows: Option<usize>) -> Option<usize> {
+        self.full_pages = 0;
+        if self.current <= 1 {
+            return None;
+        }
+        let query_rows = max_query_rows.map_or(self.current, |rows| self.current.min(rows));
+        self.current = cmp::max(query_rows / 2, 1);
+        Some(self.current)
+    }
+
+    fn record_full_page(&mut self) {
+        self.full_pages += 1;
+        if self.full_pages >= *TABLE_ITERATOR_PAGE_SIZE_GROWTH_FULL_PAGES {
+            self.full_pages = 0;
+            self.current = cmp::min(self.current.saturating_mul(2), self.configured);
+        }
+    }
 }

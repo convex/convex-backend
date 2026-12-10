@@ -701,7 +701,7 @@ impl PersistenceReader for SqlitePersistence {
         size_hint: usize,
         retention_validator: Arc<dyn RetentionValidator>,
     ) -> IndexStream<'_> {
-        let batch_size = size_hint.clamp(1, 5000);
+        let batch_size = size_hint.clamp(1, MAX_INDEX_SCAN_BATCH_SIZE);
         self._index_scan_paginated(
             index.id(),
             tablet_id,
@@ -724,7 +724,13 @@ impl PersistenceReader for SqlitePersistence {
     fn version(&self) -> PersistenceVersion {
         PersistenceVersion::V5
     }
+
+    fn max_index_scan_query_rows(&self) -> Option<usize> {
+        Some(MAX_INDEX_SCAN_BATCH_SIZE)
+    }
 }
+
+const MAX_INDEX_SCAN_BATCH_SIZE: usize = 5000;
 
 const DOCUMENTS_INIT: &str = r#"
 CREATE TABLE IF NOT EXISTS documents (

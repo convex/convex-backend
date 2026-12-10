@@ -25,6 +25,7 @@ use common::{
         lease_lost_error,
     },
     interval::Interval,
+    knobs::MYSQL_MAX_QUERY_BATCH_SIZE,
     persistence::{
         ConflictStrategy,
         DocumentLogEntry,
@@ -1052,6 +1053,10 @@ impl<RT: Runtime> PersistenceReader for Reader<RT> {
 
     fn version(&self) -> PersistenceVersion {
         PersistenceVersion::V6
+    }
+
+    fn max_index_scan_query_rows(&self) -> Option<usize> {
+        Some(*MYSQL_MAX_QUERY_BATCH_SIZE)
     }
 
     fn needs_index_retention_deletes(&self) -> bool {

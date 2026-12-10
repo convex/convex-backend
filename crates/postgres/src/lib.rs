@@ -173,6 +173,7 @@ const NUM_INDEX_PARAMS: usize = 8;
 // Maximum number of writes within a single transaction. This is the sum of
 // TRANSACTION_MAX_SYSTEM_NUM_WRITES and TRANSACTION_MAX_NUM_USER_WRITES.
 const MAX_INSERT_SIZE: usize = 56000;
+const MAX_INDEX_SCAN_BATCH_SIZE: usize = 5000;
 static PIPELINE_QUERIES: LazyLock<usize> = LazyLock::new(|| env_config("PIPELINE_QUERIES", 16));
 
 pub struct PostgresPersistence {
@@ -1098,7 +1099,7 @@ impl PostgresReader {
         // We use the size_hint to determine the batch size. This means in the
         // common case we should do a single query. Exceptions are if the size_hint
         // is wrong or if we truncate it or if we observe too many deletes.
-        let batch_size = size_hint.clamp(1, 5000);
+        let batch_size = size_hint.clamp(1, MAX_INDEX_SCAN_BATCH_SIZE);
         let (tx, mut rx) = mpsc::channel(batch_size);
         let task = AbortOnDropHandle::new(common::runtime::tokio_spawn(
             func_path!(),
@@ -1705,6 +1706,10 @@ impl PersistenceReader for PostgresReader {
 
     fn version(&self) -> PersistenceVersion {
         self.version
+    }
+
+    fn max_index_scan_query_rows(&self) -> Option<usize> {
+        Some(MAX_INDEX_SCAN_BATCH_SIZE)
     }
 
     async fn table_size_stats(&self) -> anyhow::Result<Vec<PersistenceTableSize>> {

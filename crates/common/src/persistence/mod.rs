@@ -731,6 +731,12 @@ pub trait PersistenceReader: Send + Sync + 'static {
 
     fn version(&self) -> PersistenceVersion;
 
+    /// The most rows one `index_scan` query reads, if the backend caps it;
+    /// larger scans take several queries.
+    fn max_index_scan_query_rows(&self) -> Option<usize> {
+        None
+    }
+
     /// Whether the database must run the index retention worker. Backends with
     /// independent index history maintenance return `false`, and their index
     /// retention persistence globals are not maintained.

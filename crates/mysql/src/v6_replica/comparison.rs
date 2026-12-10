@@ -270,6 +270,10 @@ impl<RT: Runtime> PersistenceReader for ComparingV5Reader<RT> {
         self.v5.version()
     }
 
+    fn max_index_scan_query_rows(&self) -> Option<usize> {
+        self.v5.max_index_scan_query_rows()
+    }
+
     fn needs_index_retention_deletes(&self) -> bool {
         self.v5.needs_index_retention_deletes()
     }

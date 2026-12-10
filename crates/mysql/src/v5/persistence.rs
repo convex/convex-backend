@@ -1310,6 +1310,10 @@ impl<RT: Runtime> PersistenceReader for Reader<RT> {
         PersistenceVersion::V5
     }
 
+    fn max_index_scan_query_rows(&self) -> Option<usize> {
+        Some(*MYSQL_MAX_QUERY_BATCH_SIZE)
+    }
+
     async fn table_size_stats(&self) -> anyhow::Result<Vec<PersistenceTableSize>> {
         let mut client = self
             .read_pool
