@@ -2594,17 +2594,16 @@ impl<RT: Runtime> Application<RT> {
                 .all_modules(&app_functions)
                 .cloned()
                 .collect();
-            let app_pkg = self
-                .upload_package(
-                    &app_modules,
+            let app_pkgs = self
+                .upload_source_packages(
+                    app_modules,
                     external_deps_id_and_pkg.clone(),
                     config.node_version,
                     config.node_default_memory_mb,
-                    SourcePackageEnvironment::Combined,
                 )
                 .await?;
             drop(permit);
-            Ok((external_deps_id_and_pkg, app_pkg))
+            Ok((external_deps_id_and_pkg, app_pkgs))
         };
 
         let mut component_pkg_futures = JoinSet::new();
@@ -2618,17 +2617,11 @@ impl<RT: Runtime> Application<RT> {
                 let permit = upload_limit.acquire().await?;
                 // Components share the deployment's Lambda, so their Node actions
                 // run and bill at the app's size.
-                let component_pkg = app
-                    .upload_package(
-                        &component_modules,
-                        None,
-                        None,
-                        node_default_memory_mb,
-                        SourcePackageEnvironment::Combined,
-                    )
+                let component_pkgs = app
+                    .upload_source_packages(component_modules, None, None, node_default_memory_mb)
                     .await?;
                 drop(permit);
-                anyhow::Ok((definition_path, component_pkg))
+                anyhow::Ok((definition_path, component_pkgs))
             };
             component_pkg_futures.spawn("upload_package", component_pkg_future);
         }
@@ -2641,27 +2634,28 @@ impl<RT: Runtime> Application<RT> {
             anyhow::Ok(result)
         };
 
-        let ((external_deps, app_pkg), component_pkgs) =
+        let ((external_deps, app_pkgs), component_pkgs) =
             tokio::try_join!(root_future, component_pkg_future)?;
 
         let mut total_size = PackageSize::default();
         if let Some((_, ref pkg)) = external_deps {
             total_size += pkg.package_size;
         }
-        total_size += app_pkg.package_size;
-        for (_, pkg) in &component_pkgs {
+        for pkg in app_pkgs.iter() {
             total_size += pkg.package_size;
+        }
+        for (_, pkgs) in &component_pkgs {
+            for pkg in pkgs.iter() {
+                total_size += pkg.package_size;
+            }
         }
         total_size.verify_size()?;
 
         let mut component_definition_packages = BTreeMap::new();
-        component_definition_packages.insert(
-            ComponentDefinitionPath::root(),
-            PushSourcePackages::Combined(app_pkg),
-        );
-        for (definition_path, component_pkg) in component_pkgs {
+        component_definition_packages.insert(ComponentDefinitionPath::root(), app_pkgs);
+        for (definition_path, pkgs) in component_pkgs {
             anyhow::ensure!(component_definition_packages
-                .insert(definition_path, PushSourcePackages::Combined(component_pkg))
+                .insert(definition_path, pkgs)
                 .is_none());
         }
 
@@ -2809,6 +2803,41 @@ impl<RT: Runtime> Application<RT> {
             .application_storage
             .snapshot_imports_storage
             .fully_qualified_key(&object_key))
+    }
+
+    async fn upload_source_packages(
+        &self,
+        modules: Vec<ModuleConfig>,
+        external_deps_id_and_pkg: Option<(ExternalDepsPackageId, ExternalDepsPackage)>,
+        node_version: Option<NodeVersion>,
+        node_default_memory_mb: Option<u32>,
+    ) -> anyhow::Result<PushSourcePackages> {
+        let (node_modules, isolate_modules): (Vec<_>, Vec<_>) = modules
+            .into_iter()
+            .partition(|m| m.environment == ModuleEnvironment::Node);
+        let upload_isolate = self.upload_package(
+            &isolate_modules,
+            None,
+            None,
+            None,
+            SourcePackageEnvironment::Isolate,
+        );
+        let upload_node = async {
+            if node_modules.is_empty() {
+                return Ok(None);
+            }
+            self.upload_package(
+                &node_modules,
+                external_deps_id_and_pkg,
+                node_version,
+                node_default_memory_mb,
+                SourcePackageEnvironment::Node,
+            )
+            .await
+            .map(Some)
+        };
+        let (isolate, node) = tokio::try_join!(upload_isolate, upload_node)?;
+        Ok(PushSourcePackages::Split { isolate, node })
     }
 
     #[fastrace::trace]
