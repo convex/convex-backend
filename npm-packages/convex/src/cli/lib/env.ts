@@ -8,7 +8,7 @@ import {
   logOutput,
 } from "../../bundler/log.js";
 import { runSystemQuery } from "./run.js";
-import { deploymentFetch, logAndHandleFetchError } from "./utils/utils.js";
+import { typedDeploymentClient } from "./utils/utils.js";
 import { readFromStdin } from "./utils/stdin.js";
 import { promptSecret } from "./utils/prompts.js";
 import { detectAiAgent } from "./utils/aiAgent.js";
@@ -128,15 +128,10 @@ export function deploymentEnvBackend(
       })) as EnvVar[];
     },
     async update(changes) {
-      const fetch = deploymentFetch(ctx, deployment);
-      try {
-        await fetch("/api/update_environment_variables", {
-          body: JSON.stringify({ changes }),
-          method: "POST",
-        });
-      } catch (e) {
-        return await logAndHandleFetchError(ctx, e);
-      }
+      await typedDeploymentClient(ctx, deployment).POST(
+        "/update_environment_variables",
+        { body: { changes } },
+      );
     },
     notice: deployment.deploymentNotice ?? "",
   };
