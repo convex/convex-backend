@@ -12,12 +12,12 @@ import {
   InfoCircledIcon,
   EyeNoneIcon,
   EyeOpenIcon,
+  GearIcon,
   LockClosedIcon,
   MinusCircledIcon,
   Pencil2Icon,
   PlusCircledIcon,
   ResetIcon,
-  TextIcon,
 } from "@radix-ui/react-icons";
 
 import classNames from "classnames";
@@ -1359,7 +1359,7 @@ function EnvVarTypeHeader() {
         tip={
           <div className="flex max-w-64 flex-col gap-2 text-left">
             <div className="flex gap-1.5">
-              <TextIcon className="mt-0.5 size-3.5 shrink-0 text-content-secondary" />
+              <GearIcon className="mt-0.5 size-3.5 shrink-0 text-content-secondary" />
               <span>{CONFIG_TIP}</span>
             </div>
             <div className="flex gap-1.5">
@@ -1417,7 +1417,7 @@ function EnvVarTypeDisplay({ secret }: { secret: boolean | undefined }) {
       </div>
     );
   }
-  const Icon = secret ? LockClosedIcon : TextIcon;
+  const Icon = secret ? LockClosedIcon : GearIcon;
   return (
     <div className="flex h-(--env-var-contents-height) items-center gap-1.5 text-xs text-content-secondary">
       <Icon className="size-3.5 shrink-0" />
@@ -1465,7 +1465,7 @@ function EnvVarKindSwitch({ formKey }: { formKey: string }) {
           options={[
             {
               value: "config",
-              label: <TextIcon aria-label="Config" className="size-3.5" />,
+              label: <GearIcon aria-label="Config" className="size-3.5" />,
               tip: CONFIG_TIP,
             },
             {
