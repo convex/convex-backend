@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `customJwt` auth providers accept `algorithm: "ES384"`, for JWTs signed with
+  P-384 keys.
+
 ## 1.51.2
 
 - `npx convex dev` now adds a short section to your project's `AGENTS.md` file,

@@ -64,9 +64,10 @@ export type AuthProvider =
 
       /**
        * The algorithm used to sign the JWT tokens. Convex currently only
-       * supports RS256 (with RSA keys from 2048 to 8192 bits) and ES256.
+       * supports RS256 (with RSA keys from 2048 to 8192 bits), ES256 (with
+       * P-256 keys) and ES384 (with P-384 keys).
        */
-      algorithm: "RS256" | "ES256";
+      algorithm: "RS256" | "ES256" | "ES384";
     };
 
 /**
