@@ -31,7 +31,7 @@ export function useUpdateEnvVars(): (
   return async (changes) => {
     const body = JSON.stringify({ changes });
     const res = await fetch(
-      `${deploymentUrl}/api/update_environment_variables`,
+      `${deploymentUrl}/api/v1/update_environment_variables`,
       {
         method: "POST",
         headers: {
