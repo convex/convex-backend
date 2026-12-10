@@ -22,10 +22,14 @@ use common::{
         Reference,
         Resource,
     },
+    schemas::validator::Validator,
     types::HttpActionRoute,
 };
 use errors::ErrorMetadata;
-use sync_types::path::PathComponent;
+use sync_types::{
+    path::PathComponent,
+    CanonicalizedUdfPath,
+};
 use value::identifier::Identifier;
 
 use super::{
@@ -150,9 +154,7 @@ impl<'a> TypecheckContext<'a> {
             })
             .collect();
 
-        // Instantiate our children in order, since we'd like to support one
-        // instantiation depending on another (e.g. passing a function reference
-        // from one component as an argument to another).
+        // Instantiate children in the order of the TS API's `.use()` calls.
         for instantiation in &evaluated.definition.child_components {
             let child_component_path = component_path.push(instantiation.name.clone());
 
@@ -200,8 +202,14 @@ impl<'a> TypecheckContext<'a> {
                         };
                         resolved.clone()
                     },
+                    // Resolve sibling function references from evaluated definitions.
                     EnvBinding::Reference(reference) => {
-                        anyhow::bail!("Unsupported env function reference {reference:?}")
+                        ResolvedEnvBinding::Function(self.resolve_env_function_reference(
+                            &builder,
+                            &child_component_path,
+                            child_key,
+                            reference,
+                        )?)
                     },
                 };
                 resolved_env.insert(child_key.clone(), resolved);
@@ -247,6 +255,89 @@ impl<'a> TypecheckContext<'a> {
 
         Ok(component)
     }
+
+    fn resolve_env_function_reference(
+        &self,
+        parent: &CheckedComponentBuilder<'_>,
+        child_component_path: &ComponentPath,
+        env_name: &Identifier,
+        reference: &Reference,
+    ) -> anyhow::Result<CanonicalizedComponentFunctionPath> {
+        let invalid = |msg: String| {
+            ErrorMetadata::bad_request(
+                "TypecheckError",
+                format!("Component {child_component_path} env var \"{env_name}\" {msg}"),
+            )
+        };
+        let path = match reference {
+            Reference::Function(udf_path) => parent
+                .resolve_function(udf_path)
+                .ok_or_else(|| invalid(format!("references {udf_path}, which doesn't exist")))?,
+            Reference::ChildComponent {
+                component,
+                attributes,
+            } => {
+                let sibling_path = parent.component_path.push(component.clone());
+                anyhow::ensure!(
+                    &sibling_path != child_component_path,
+                    invalid("references its own component".to_string())
+                );
+                let sibling_name = &**component;
+                let sibling = parent
+                    .evaluated
+                    .definition
+                    .child_components
+                    .iter()
+                    .find(|child| &child.name == component)
+                    .ok_or_else(|| {
+                        invalid(format!(
+                            "references unknown sibling component {sibling_name}"
+                        ))
+                    })?;
+                // Use the evaluated definition because it is available even if the sibling has
+                // not been instantiated yet.
+                let definition =
+                    self.evaluated_definitions
+                        .get(&sibling.path)
+                        .ok_or_else(|| {
+                            invalid(format!(
+                                "references component {sibling_name}, whose definition is missing"
+                            ))
+                        })?;
+
+                let not_exported = || {
+                    invalid(format!(
+                        "references a function that component {sibling_name} doesn't export"
+                    ))
+                };
+                let exports = ComponentExport::Branch(file_based_exports(&definition.functions)?);
+                let mut export = &exports;
+                for attribute in attributes {
+                    let ComponentExport::Branch(children) = export else {
+                        return Err(not_exported().into());
+                    };
+                    export = children.get(attribute).ok_or_else(not_exported)?;
+                }
+                match export {
+                    ComponentExport::Leaf(Reference::Function(udf_path)) => {
+                        CanonicalizedComponentFunctionPath {
+                            component: sibling_path,
+                            udf_path: udf_path.clone(),
+                        }
+                    },
+                    ComponentExport::Branch(_) => anyhow::bail!(invalid(
+                        "must be bound to a single function, not a component or namespace"
+                            .to_string()
+                    )),
+                    ComponentExport::Leaf(_) => return Err(not_exported().into()),
+                }
+            },
+            Reference::CurrentSystemUdfInComponent { .. } => {
+                anyhow::bail!(invalid(format!("has an invalid reference {reference:?}")))
+            },
+        };
+        Ok(path)
+    }
 }
 
 pub fn validate_component_env(
@@ -275,15 +366,17 @@ pub fn validate_component_env(
                     )
                 })?;
             },
-            // TODO(API-226): Resolve function references at push.
             EnvBinding::Reference(_) => {
-                anyhow::bail!(ErrorMetadata::bad_request(
-                    "TypecheckError",
-                    format!(
-                        "Component {component_path} env var \"{env_name}\" can't be bound to a \
-                         function reference"
-                    ),
-                ))
+                if !matches!(child_validator.validator, Validator::Function(_)) {
+                    anyhow::bail!(ErrorMetadata::bad_request(
+                        "TypecheckError",
+                        format!(
+                            "Component {component_path} env var \"{env_name}\" is declared as {}, \
+                             so it can't be bound to a function reference",
+                            child_validator.validator
+                        ),
+                    ));
+                }
             },
             EnvBinding::ParentEnvVar(parent_name) => {
                 let Some(parent_env_validators) = parent_env_validators else {
@@ -320,13 +413,20 @@ pub fn validate_component_env(
                     .validator
                     .is_subset(&child_validator.validator)
                 {
-                    anyhow::bail!(ErrorMetadata::bad_request(
-                        "TypecheckError",
+                    let msg = if matches!(child_validator.validator, Validator::Function(_)) {
                         format!(
-                            "Component {component_path} env var \"{env_name}\" validator is not \
-                             satisfied by parent env var {parent_name} validator"
-                        ),
-                    ));
+                            "Component {component_path} env var \"{env_name}\" needs a function, \
+                             but parent env var {parent_name} is declared as {}",
+                            parent_validator.validator
+                        )
+                    } else {
+                        format!(
+                            "Component {component_path} env var \"{env_name}\" is declared as {}, \
+                             which parent env var {parent_name}, declared as {}, doesn't satisfy",
+                            child_validator.validator, parent_validator.validator
+                        )
+                    };
+                    anyhow::bail!(ErrorMetadata::bad_request("TypecheckError", msg));
                 }
             },
         }
@@ -342,8 +442,7 @@ struct CheckedComponentBuilder<'a> {
     // Phase 1: Env bindings are checked immediately at construction time.
     env: BTreeMap<Identifier, ResolvedEnvBinding>,
 
-    // Phase 2: The layer above adds in child components one at a time, and instantiating a child
-    // component may depend on previous child components.
+    // Phase 2: Add each child after checking its subtree.
     child_components: BTreeMap<ComponentName, CheckedComponent>,
 
     // Phase 3: The layer above mounts child component HTTP routes.
@@ -498,6 +597,21 @@ impl<'a> CheckedComponentBuilder<'a> {
         Ok(result)
     }
 
+    fn resolve_function(
+        &self,
+        udf_path: &CanonicalizedUdfPath,
+    ) -> Option<CanonicalizedComponentFunctionPath> {
+        let module = self.evaluated.functions.get(udf_path.module())?;
+        module
+            .functions
+            .iter()
+            .any(|f| &f.name == udf_path.function_name())
+            .then(|| CanonicalizedComponentFunctionPath {
+                component: self.component_path.clone(),
+                udf_path: udf_path.clone(),
+            })
+    }
+
     fn resolve(&self, reference: &Reference) -> anyhow::Result<ResourceTree> {
         let unresolved_err = || {
             ErrorMetadata::bad_request(
@@ -510,21 +624,7 @@ impl<'a> CheckedComponentBuilder<'a> {
         };
         let result = match reference {
             Reference::Function(path) => {
-                let canonicalized = path.clone();
-                let module = self
-                    .evaluated
-                    .functions
-                    .get(canonicalized.module())
-                    .ok_or_else(unresolved_err)?;
-                let _function = module
-                    .functions
-                    .iter()
-                    .find(|f| &f.name == canonicalized.function_name())
-                    .ok_or_else(unresolved_err)?;
-                let path = CanonicalizedComponentFunctionPath {
-                    component: self.component_path.clone(),
-                    udf_path: path.clone(),
-                };
+                let path = self.resolve_function(path).ok_or_else(unresolved_err)?;
                 ResourceTree::Leaf(Resource::Function(path))
             },
             Reference::ChildComponent {

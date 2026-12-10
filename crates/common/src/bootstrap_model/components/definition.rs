@@ -157,8 +157,8 @@ impl EnvVarValidator {
     /// type is a string.
     pub fn check_provided_value(&self, value: &str) -> anyhow::Result<()> {
         // Empty mappings are safe: env var validators are constrained to be
-        // string-like, and check_value only consults table mappings for
-        // Validator::Id which can't appear here.
+        // string-like or `v.function()`, and check_value only consults table
+        // mappings for Validator::Id which can't appear here.
         // TODO(CX-6540): Remove hack where we pass in empty mappings.
         let table_mapping = TableMapping::new().namespace(TableNamespace::by_component_TODO());
         let virtual_system_mapping = VirtualSystemMapping::default();

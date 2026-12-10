@@ -1287,7 +1287,18 @@ fn validate_env_var_declarations(
 ) -> anyhow::Result<()> {
     for (path, evaluated) in evaluated_components {
         for (name, env_var_validator) in &evaluated.definition.env_vars {
-            if !env_var_validator.validator.is_string_like_validator() {
+            let validator = &env_var_validator.validator;
+            if path.is_root() && matches!(validator, Validator::Function(_)) {
+                anyhow::bail!(ErrorMetadata::bad_request(
+                    "InvalidEnvVarDeclaration",
+                    format!(
+                        "Env var `{name}` on the app is declared with `v.function()`. Only \
+                         components can use `v.function()`."
+                    ),
+                ));
+            }
+            if !validator.is_string_like_validator() && !matches!(validator, Validator::Function(_))
+            {
                 let component_label = if path.is_root() {
                     "the app".to_string()
                 } else {
@@ -1298,7 +1309,7 @@ fn validate_env_var_declarations(
                     format!(
                         "Env var `{name}` on {component_label} has a non-string validator. \
                          Component env vars must be declared with `v.string()`, \
-                         `v.literal(\"...\")`, or a union of those."
+                         `v.literal(\"...\")`, a union of those, or `v.function()`."
                     ),
                 ));
             }
