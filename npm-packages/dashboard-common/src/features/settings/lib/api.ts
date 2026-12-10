@@ -21,6 +21,8 @@ export function useUpdateEnvVars(): (
   changes: {
     name: string;
     value: string | null;
+    // Omitted: an existing variable keeps its setting.
+    secret?: boolean;
   }[],
 ) => Promise<void> {
   const deploymentUrl = useDeploymentUrl();

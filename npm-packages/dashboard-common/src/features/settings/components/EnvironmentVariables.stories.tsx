@@ -12,6 +12,7 @@ const meta = {
     updateEnvironmentVariables: fn(),
     hasAdminPermissions: true,
     initEnvVar: (envVar) => envVar,
+    supportsSecrets: false,
     environmentVariables: [
       { name: "API_KEY", value: "sk_test_1234567890abcdef" },
       { name: "STRIPE_SECRET_KEY", value: "sk_test_abcdefghijklmnop" },
@@ -104,6 +105,42 @@ export const PasteIntoFilledRow: Story = {
 
 export const WithVariables: Story = {};
 
+export const WithSecrets: Story = {
+  args: {
+    supportsSecrets: true,
+    environmentVariables: [
+      {
+        name: "CLIENT_ORIGIN",
+        value: "https://app.example.com",
+        secret: false,
+      },
+      { name: "LEGACY_TOKEN", value: "set-before-secrets-existed" },
+      { name: "OPENAI_API_KEY", value: "", secret: true },
+      { name: "STRIPE_SECRET_KEY", value: "", secret: true },
+    ],
+    initialFormValues: [
+      { name: "RESEND_API_KEY", value: "re_8fK2mQx71LzP", secret: true },
+    ],
+  },
+};
+
+export const SecretStates: Story = {
+  args: {
+    supportsSecrets: true,
+    // The names say which state each variable is in. The three "edited"
+    // ones are shown in that state once their Edit button is clicked.
+    environmentVariables: [
+      { name: "CONFIG_VARIABLE", value: "config-value", secret: false },
+      { name: "SECRET_VARIABLE", value: "", secret: true },
+      { name: "EXISTING_VARIABLE", value: "existing-value" },
+      { name: "EDITED_CONFIG_VARIABLE", value: "config-value", secret: false },
+      { name: "EDITED_SECRET_VARIABLE", value: "", secret: true },
+      { name: "EDITED_EXISTING_VARIABLE", value: "existing-value" },
+    ],
+    initialFormValues: [{ name: "NEW_VARIABLE", value: "new-value" }],
+  },
+};
+
 export const WithInitialFormValues: Story = {
   args: {
     initialFormValues: [
@@ -153,22 +190,17 @@ export const WithCopyFormattingWarnings: Story = {
   },
 };
 
-export const WithSecrets: Story = {
-  args: {
-    environmentVariables: [
-      { name: "CLIENT_ORIGIN", value: "https://app.example.com" },
-      { name: "OPENAI_API_KEY", value: "", secret: true },
-      { name: "STRIPE_SECRET_KEY", value: "", secret: true },
-    ],
-  },
-};
-
 // The edit form for each kind of variable: a new one, an existing config, and
 // an existing secret.
 export const Editing: Story = {
   args: {
+    supportsSecrets: true,
     environmentVariables: [
-      { name: "CLIENT_ORIGIN", value: "https://app.example.com" },
+      {
+        name: "CLIENT_ORIGIN",
+        value: "https://app.example.com",
+        secret: false,
+      },
       { name: "OPENAI_API_KEY", value: "", secret: true },
     ],
     initialFormValues: [{ name: "NEW_VAR", value: "new_value" }],
@@ -187,7 +219,7 @@ const secretOnly: BaseEnvironmentVariable[] = [
 
 // Saving a secret's edit form without a new value.
 export const EditingSecretWithoutValue: Story = {
-  args: { environmentVariables: secretOnly },
+  args: { supportsSecrets: true, environmentVariables: secretOnly },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Edit" }));

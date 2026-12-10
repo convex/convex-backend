@@ -27,7 +27,9 @@ export function DeploymentEnvironmentVariables({
 }: {
   onEnvironmentVariablesAdded?: (count: number) => void;
 }) {
-  const { projectsURI } = useContext(DeploymentInfoContext);
+  const { projectsURI, environmentVariableSecretsEnabled } = useContext(
+    DeploymentInfoContext,
+  );
   const { useIsOperationAllowed } = useContext(PermissionsContext);
   const canViewEnvVars = useIsOperationAllowed("ViewEnvironmentVariables");
   const canWriteEnvVars = useIsOperationAllowed("WriteEnvironmentVariables");
@@ -128,27 +130,16 @@ export function DeploymentEnvironmentVariables({
             })),
             ...modifications.flatMap(({ oldEnvVar, newEnvVar }) =>
               oldEnvVar.name === newEnvVar.name
-                ? [
-                    {
-                      name: newEnvVar.name,
-                      value: newEnvVar.value,
-                    },
-                  ]
+                ? [setChange(newEnvVar)]
                 : [
                     {
                       name: oldEnvVar.name,
                       value: null,
                     },
-                    {
-                      name: newEnvVar.name,
-                      value: newEnvVar.value,
-                    },
+                    setChange(newEnvVar),
                   ],
             ),
-            ...creations.map(({ name, value }) => ({
-              name,
-              value,
-            })),
+            ...creations.map(setChange),
           ]);
           setInitialValues([]);
           return true;
@@ -156,6 +147,7 @@ export function DeploymentEnvironmentVariables({
         initialFormValues={initialValues}
         onEnvironmentVariablesAdded={onEnvironmentVariablesAdded}
         initEnvVar={initEnvVarDefault}
+        supportsSecrets={environmentVariableSecretsEnabled}
       />
       {renderEnvironmentVariableDiffCallout()}
     </Sheet>
@@ -164,6 +156,10 @@ export function DeploymentEnvironmentVariables({
 
 function initEnvVarDefault(envVar: { name: string; value: string }) {
   return envVar;
+}
+
+function setChange({ name, value, secret }: BaseEnvironmentVariable) {
+  return secret === undefined ? { name, value } : { name, value, secret };
 }
 
 type EnvironmentVariableDiff =

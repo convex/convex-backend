@@ -220,6 +220,7 @@ export function DefaultEnvironmentVariablesInner({
         </p>
       </div>
       <EnvironmentVariables<ProjectEnvVarConfig>
+        supportsSecrets={false}
         hasAdminPermissions={hasAdminPermissions ?? false}
         disabledTip={disabledTip}
         canCreate={canCreate}
