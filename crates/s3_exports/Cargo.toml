@@ -29,8 +29,8 @@ common = { workspace = true }
 errors = { workspace = true }
 fastrace = { workspace = true }
 futures = { workspace = true }
-iceberg = "=0.10.1"
-iceberg-storage-opendal = { version = "=0.10.1", default-features = false, features = ["opendal-s3"] }
+iceberg = "=0.11.0"
+iceberg-storage-opendal = { version = "=0.11.0", default-features = false, features = ["opendal-s3"] }
 keybroker = { workspace = true }
 parquet_iceberg = { package = "parquet", version = "58", default-features = false }
 pb = { workspace = true }
@@ -42,7 +42,7 @@ value = { workspace = true }
 [dev-dependencies]
 common = { workspace = true, features = ["testing"] }
 errors = { workspace = true, features = ["testing"] }
-iceberg-storage-opendal = { version = "=0.10.1", default-features = false, features = ["opendal-memory"] }
+iceberg-storage-opendal = { version = "=0.11.0", default-features = false, features = ["opendal-memory"] }
 keybroker = { workspace = true, features = ["testing"] }
 tokio = { workspace = true }
 value = { workspace = true, features = ["testing"] }
