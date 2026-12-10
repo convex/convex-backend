@@ -15,6 +15,7 @@ import type * as guidelines from "../guidelines.js";
 import type * as http from "../http.js";
 import type * as localBackend from "../localBackend.js";
 import type * as npm from "../npm.js";
+import type * as util_advisories from "../util/advisories.js";
 import type * as util_convexClientHeader from "../util/convexClientHeader.js";
 import type * as util_cursorRules from "../util/cursorRules.js";
 import type * as util_github from "../util/github.js";
@@ -40,6 +41,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   localBackend: typeof localBackend;
   npm: typeof npm;
+  "util/advisories": typeof util_advisories;
   "util/convexClientHeader": typeof util_convexClientHeader;
   "util/cursorRules": typeof util_cursorRules;
   "util/github": typeof util_github;
