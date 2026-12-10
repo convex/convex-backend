@@ -2,7 +2,7 @@ import {
   DailyMetricByProject,
   DailyPerTagMetricsByProject,
 } from "hooks/usageMetrics";
-import { useMemo } from "react";
+import { ReactNode, useMemo } from "react";
 import sumBy from "lodash/sumBy";
 import { TeamResponse } from "generatedApi";
 import { useProjectById } from "api/projects";
@@ -46,6 +46,7 @@ export function UsageByProjectChart({
   isGauge = false,
   selectedDate,
   setSelectedDate,
+  projectAction,
 }: {
   rows: DailyPerTagMetricsByProject[] | DailyMetricByProject[];
   quantityType?: QuantityType;
@@ -54,6 +55,8 @@ export function UsageByProjectChart({
   team?: TeamResponse;
   selectedDate: number | null;
   setSelectedDate: (date: number | null) => void;
+  /** Rendered after a project's name in the legend; not rendered for the rest of the projects. */
+  projectAction?: (projectId: number) => ReactNode;
 }) {
   const seriesRows = useMemo(
     () =>
@@ -76,6 +79,11 @@ export function UsageByProjectChart({
       setSelectedDate={setSelectedDate}
       SeriesLabel={ProjectSeriesLabel}
       seriesHeader="Project"
+      seriesAction={
+        projectAction &&
+        ((series) =>
+          series === REST_SERIES ? null : projectAction(Number(series)))
+      }
     />
   );
 }

@@ -267,6 +267,41 @@ const FUNCTION_BREAKDOWN_FLAG = {
   docsPage: { launchDarkly: { usageFunctionBreakdownInMetrics: true } },
 };
 
+export const FunctionBreakdownMovedNotice: Story = {
+  decorators: [
+    (Story) => {
+      mockFunctionBreakdownInMetrics("byProject", null);
+      return <Story />;
+    },
+  ],
+  parameters: {
+    docsPage: {
+      launchDarkly: {
+        usageFunctionBreakdownInMetrics: true,
+        usageHideFunctionBreakdown: true,
+      },
+    },
+  },
+};
+
+export const FunctionCallsByProject: Story = {
+  decorators: [
+    (Story) => {
+      mockFunctionBreakdownInMetrics("byProject", null);
+      return <Story />;
+    },
+  ],
+  parameters: {
+    ...FUNCTION_BREAKDOWN_FLAG,
+    nextjs: {
+      router: {
+        pathname: "/t/[team]/settings/usage",
+        query: { team: "acme", section: "functionCalls" },
+      },
+    },
+  },
+};
+
 export const FunctionCallsByFunction: Story = {
   decorators: [
     (Story) => {

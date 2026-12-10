@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { ReactNode, useMemo } from "react";
 import groupBy from "lodash/groupBy";
 import sumBy from "lodash/sumBy";
 import { toNumericUTC } from "@common/lib/format";
@@ -58,6 +58,7 @@ export function UsageBySeriesChart({
   SeriesLabel,
   LegendLabel = SeriesLabel,
   seriesHeader,
+  seriesAction,
 }: {
   rows: UsageSeriesRow[];
   quantityType?: QuantityType;
@@ -70,6 +71,7 @@ export function UsageBySeriesChart({
   LegendLabel?: SeriesLabelComponent;
   /** The legend's name column header, e.g. "Project". */
   seriesHeader: string;
+  seriesAction?: (series: string) => ReactNode;
 }) {
   const { days, firstDataDay, lastDataDay } = useChartDays(rows);
   const { chartData, seriesKeys, totalBySeries } = useMemo(() => {
@@ -278,6 +280,7 @@ export function UsageBySeriesChart({
           isGauge,
         )}
         showShare
+        showAction={seriesAction !== undefined}
         rowCount={legendItems.length}
       >
         {legendItems.map((item) => (
@@ -288,6 +291,7 @@ export function UsageBySeriesChart({
             value={item.value}
             quantityType={quantityType}
             percentage={detailTotal > 0 ? (item.value / detailTotal) * 100 : 0}
+            action={seriesAction?.(item.series)}
             striped
           />
         ))}

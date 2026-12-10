@@ -67,6 +67,10 @@ export type PostHogEventMap = {
     from: string;
     to: string;
   };
+  // The View functions button on a project in a metric's project legend.
+  usage_view_functions_clicked: {
+    metric: UsageMetricKey;
+  };
   usage_function_view_show_more_clicked: {
     metric: UsageMetricKey;
     // Number of functions listed after the click, excluding "All other functions".

@@ -75,7 +75,7 @@ export function UsageLegendRow({
   return (
     <div
       className={cn(
-        "flex items-center justify-between gap-4 px-6 py-2 text-sm hover:bg-background-tertiary/50",
+        "group relative flex items-center justify-between gap-4 px-6 py-2 text-sm focus-within:bg-background-tertiary/50 hover:bg-background-tertiary/50",
         striped && USAGE_LEGEND_STRIPE_CLASS_NAME,
       )}
     >

@@ -25,7 +25,11 @@ import sumBy from "lodash/sumBy";
 import { Period } from "elements/UsagePeriodSelector";
 import { useRouter } from "next/router";
 import { Link } from "@ui/Link";
-import { ChatBubbleIcon, ExternalLinkIcon } from "@radix-ui/react-icons";
+import {
+  ChatBubbleIcon,
+  ChevronRightIcon,
+  ExternalLinkIcon,
+} from "@radix-ui/react-icons";
 import { useFeedbackFormOpen, usageFeedback } from "elements/FeedbackForm";
 import { DateRange, useCurrentBillingPeriod } from "api/usage";
 import { cn } from "@ui/cn";
@@ -62,6 +66,7 @@ import { UsageBarChart, UsageStackedBarChart } from "./UsageBarChart";
 import { UsageChartPeriodContext } from "./DailyChart";
 import { UsageByProjectChart } from "./UsageByProjectChart";
 import { UsageByFunctionChart } from "./UsageByFunctionChart";
+import { FunctionBreakdownMovedNotice } from "./FunctionBreakdownMovedNotice";
 import { UsageByTableChart } from "./UsageByTableChart";
 import {
   UsageChartUnavailable,
@@ -244,7 +249,8 @@ function TeamUsageContents({ team }: { team: TeamResponse }) {
   // A project slug resolves to its ID asynchronously; until then, usage
   // queries would read the whole team's usage.
   const projectPending = !!query.projectSlug && projectId === null;
-  const { dashboardShowCashUsage } = useLaunchDarkly();
+  const { dashboardShowCashUsage, usageHideFunctionBreakdown } =
+    useLaunchDarkly();
   const pricedUsage = useUsageByPricingPeriod({
     teamId: team.id,
     pricing,
@@ -389,13 +395,23 @@ function TeamUsageContents({ team }: { team: TeamResponse }) {
                   showEntitlements={showEntitlements}
                   isCurrentBillingPeriod={isCurrentBillingPeriod}
                 />
-                <FunctionBreakdownSection
-                  team={team}
-                  dateRange={dateRange}
-                  projectId={projectId}
-                  componentPrefix={componentPrefix}
-                  shownBillingPeriod={shownBillingPeriod}
-                />
+                {usageHideFunctionBreakdown ? (
+                  <TeamUsageSection
+                    header={<h3 className="py-2">Breakdown by function</h3>}
+                  >
+                    <FunctionBreakdownMovedNotice
+                      isBusinessPlan={isBusinessPlanType}
+                    />
+                  </TeamUsageSection>
+                ) : (
+                  <FunctionBreakdownSection
+                    team={team}
+                    dateRange={dateRange}
+                    projectId={projectId}
+                    componentPrefix={componentPrefix}
+                    shownBillingPeriod={shownBillingPeriod}
+                  />
+                )}
               </div>
 
               {/* Detail pane */}
@@ -1028,14 +1044,63 @@ const getSearchQueries = (row: DailyFunctionMetrics) => row.searchQueries;
 const getAiGatewayCost = (row: DailyFunctionMetrics) => row.aiGatewayCost;
 
 // Stored Function views fall back to the project breakdown while the flag is off.
-function useFunctionViewMode<T extends string>(storedViewMode: T) {
+function useFunctionViewMode<T extends string>(
+  metric: UsageMetricKey,
+  storedViewMode: T,
+  setViewMode: (viewMode: T) => void,
+) {
+  const router = useRouter();
+  const { capture } = usePostHog();
   const { usageFunctionBreakdownInMetrics: functionViewEnabled } =
     useLaunchDarkly();
   const viewMode =
     storedViewMode === "byFunction" && !functionViewEnabled
       ? ("byProject" as T)
       : storedViewMode;
-  return { viewMode, functionViewEnabled };
+  const projectAction = (actionProjectId: number) => (
+    <ViewFunctionsButton
+      projectId={actionProjectId}
+      onClick={(projectSlug) => {
+        capture("usage_view_functions_clicked", { metric });
+        setViewMode("byFunction" as T);
+        void router.replace(
+          { query: { ...router.query, projectSlug } },
+          undefined,
+          { shallow: true },
+        );
+      }}
+    />
+  );
+  return {
+    viewMode,
+    projectAction: functionViewEnabled ? projectAction : undefined,
+    functionViewEnabled,
+  };
+}
+
+function ViewFunctionsButton({
+  projectId,
+  onClick,
+}: {
+  projectId: number;
+  onClick: (projectSlug: string) => void;
+}) {
+  const { project } = useProjectById(projectId);
+  if (!project) {
+    return null;
+  }
+  // The button's hit area stretches over its whole legend row, so the row
+  // reads as one drill-down target while its cells stay plain text.
+  return (
+    <Button
+      variant="unstyled"
+      aria-label={`View functions in ${project.name}`}
+      className="flex cursor-pointer items-center text-content-tertiary group-hover:text-content-primary after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-border-selected"
+      onClick={() => onClick(project.slug)}
+    >
+      <ChevronRightIcon className="size-4" />
+    </Button>
+  );
 }
 
 function FunctionUsageView({
@@ -1195,7 +1260,11 @@ export function FunctionCallsUsage({
       "usageViewMode_businessFunctionCalls",
       "byType",
     );
-  const { viewMode, functionViewEnabled } = useFunctionViewMode(storedViewMode);
+  const { viewMode, projectAction, functionViewEnabled } = useFunctionViewMode(
+    "functionCalls",
+    storedViewMode,
+    setViewMode,
+  );
 
   const [selectedDate, setSelectedDate] = useState<number | null>(null);
   const { data: callsByTagByProjectAndClass, error } =
@@ -1277,6 +1346,7 @@ export function FunctionCallsUsage({
                 <ChartLoading />
               ) : (
                 <UsageByProjectChart
+                  projectAction={projectAction}
                   rows={callsByProject}
                   team={team}
                   selectedDate={selectedDate}
@@ -1314,7 +1384,11 @@ function ComputeUsage({
     "usageViewMode_businessCompute",
     "byType",
   );
-  const { viewMode, functionViewEnabled } = useFunctionViewMode(storedViewMode);
+  const { viewMode, projectAction, functionViewEnabled } = useFunctionViewMode(
+    "compute",
+    storedViewMode,
+    setViewMode,
+  );
 
   const [selectedDate, setSelectedDate] = useState<number | null>(null);
   const businessResult = useComputePerDayByProject(
@@ -1399,6 +1473,7 @@ function ComputeUsage({
               <ChartLoading />
             ) : (
               <UsageByProjectChart
+                projectAction={projectAction}
                 rows={computeData}
                 team={team}
                 selectedDate={selectedDate}
@@ -1628,7 +1703,11 @@ function DatabaseIOUsage({
       "usageViewMode_businessDatabaseIO",
       "byType",
     );
-  const { viewMode, functionViewEnabled } = useFunctionViewMode(storedViewMode);
+  const { viewMode, projectAction, functionViewEnabled } = useFunctionViewMode(
+    "databaseIO",
+    storedViewMode,
+    setViewMode,
+  );
 
   const [selectedDate, setSelectedDate] = useState<number | null>(null);
   const { data: dataByProjectAndClass, error } =
@@ -1710,6 +1789,7 @@ function DatabaseIOUsage({
                 <ChartLoading />
               ) : (
                 <UsageByProjectChart
+                  projectAction={projectAction}
                   rows={dailyByProject}
                   team={team}
                   selectedDate={selectedDate}
@@ -1910,7 +1990,11 @@ function AiGatewayCostUsage({
     "usageViewMode_aiGateway",
     "byProject",
   );
-  const { viewMode, functionViewEnabled } = useFunctionViewMode(storedViewMode);
+  const { viewMode, projectAction, functionViewEnabled } = useFunctionViewMode(
+    "aiGateway",
+    storedViewMode,
+    setViewMode,
+  );
   const [selectedDate, setSelectedDate] = useState<number | null>(null);
   const { data, error } = useAiGatewayCostPerDayByProject(
     team.id,
@@ -1982,6 +2066,7 @@ function AiGatewayCostUsage({
             <ChartLoading />
           ) : (
             <UsageByProjectChart
+              projectAction={projectAction}
               rows={data}
               team={team}
               selectedDate={selectedDate}
@@ -2005,7 +2090,11 @@ function DataEgressUsage({
     "usageViewMode_businessDataEgress",
     "byType",
   );
-  const { viewMode, functionViewEnabled } = useFunctionViewMode(storedViewMode);
+  const { viewMode, projectAction, functionViewEnabled } = useFunctionViewMode(
+    "dataEgress",
+    storedViewMode,
+    setViewMode,
+  );
 
   const [selectedDate, setSelectedDate] = useState<number | null>(null);
   const { data, error } = useDataEgressPerDayByProject(
@@ -2075,6 +2164,7 @@ function DataEgressUsage({
               <ChartLoading />
             ) : (
               <UsageByProjectChart
+                projectAction={projectAction}
                 rows={data}
                 team={team}
                 selectedDate={selectedDate}
@@ -2099,7 +2189,11 @@ function SearchQueriesUsage({
     "usageViewMode_businessSearchQueries",
     "byType",
   );
-  const { viewMode, functionViewEnabled } = useFunctionViewMode(storedViewMode);
+  const { viewMode, projectAction, functionViewEnabled } = useFunctionViewMode(
+    "searchQueries",
+    storedViewMode,
+    setViewMode,
+  );
 
   const [selectedDate, setSelectedDate] = useState<number | null>(null);
   const { data, error } = useSearchQueriesPerDayByProject(
@@ -2167,6 +2261,7 @@ function SearchQueriesUsage({
               <ChartLoading />
             ) : (
               <UsageByProjectChart
+                projectAction={projectAction}
                 rows={dailyByProject}
                 quantityType="textSearch"
                 team={team}
