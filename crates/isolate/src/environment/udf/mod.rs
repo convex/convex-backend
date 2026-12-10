@@ -990,7 +990,6 @@ where
         Ok(Ok(module))
     }
 
-    #[convex_macro::instrument_future]
     #[fastrace::trace]
     async fn run_inner(
         executor: &UdfRecursiveExecutor<RT>,

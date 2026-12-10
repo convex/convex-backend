@@ -22,7 +22,6 @@ testing = [
     "usage_tracking/testing",
     "value/testing",
 ]
-tracy-tracing = ["common/tracy-tracing"]
 
 [dependencies]
 anyhow = { workspace = true }

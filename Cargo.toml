@@ -63,7 +63,6 @@ convex_sync_types = { path = "crates/convex/sync_types" }
 criterion = "0.8"
 crossbeam-channel = "0.5.15"
 csf = "0.1.11"
-cstr = "0.2.11"
 csv-async = "1.2"
 csv-core = "0.1.11"
 ctrlc = "3.4"
@@ -253,7 +252,6 @@ tower-http = { version = "0.6", features = [ "trace", "cors", "decompression-br"
 tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3.17", features = [ "env-filter", "json" ] }
-tracy-client = { version = "0.18.0", default-features = false, features = [ "fibers" ] }
 tungstenite = { version = "0.28.0", features = [ "url", "deflate" ], git = "https://github.com/danielsufrindisler/tungstenite-rs", rev = "eda0a0c5c15334feca45aec64af90fded2917cb7" }
 tuple_struct = { path = "crates/tuple_struct" }
 udf = { path = "crates/udf" }

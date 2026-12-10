@@ -33,7 +33,6 @@ testing = [
     "udf/testing",
     "convex_macro/testing",
 ]
-tracy-tracing = ["common/tracy-tracing"]
 
 [dependencies]
 ada-url = { workspace = true }

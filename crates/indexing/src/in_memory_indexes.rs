@@ -49,7 +49,6 @@ use common::{
         PersistenceSnapshot,
     },
     query::Order,
-    static_span,
     types::{
         DatabaseIndexUpdate,
         DatabaseIndexValue,
@@ -461,7 +460,6 @@ impl DatabaseIndexMap {
         &self,
         interval: &Interval,
     ) -> impl DoubleEndedIterator<Item = (IndexKeyBytes, Timestamp, MemoryDocument)> + use<'_> {
-        let _s = static_span!();
         self.inner
             .range(interval)
             .map(|e| (e.key.clone(), e.ts, e.document.clone()))

@@ -16,49 +16,6 @@ use syn::{
     Type,
 };
 
-#[proc_macro_attribute]
-pub fn instrument_future(_attr: TokenStream, item: TokenStream) -> TokenStream {
-    let ItemFn {
-        attrs,
-        vis,
-        sig,
-        block,
-        modifiers,
-    } = syn::parse(item).unwrap();
-
-    assert!(sig.constness.is_none(), "Can't instrument const fn");
-    assert!(sig.asyncness.is_some(), "Can only instrument async fn");
-    assert!(
-        !matches!(sig.safety, Safety::Unsafe(_)),
-        "Can't instrument unsafe fn"
-    );
-    assert!(sig.abi.is_none(), "Can't instrument fn with explicit ABI");
-    assert!(
-        sig.variadic.is_none(),
-        "Can't instrument fn with variadic arguments"
-    );
-    modifiers.require_empty().unwrap();
-
-    let Signature {
-        ident,
-        generics,
-        inputs,
-        output,
-        ..
-    } = sig;
-
-    let r#gen = quote! {
-        #(#attrs)*
-        #vis async fn #ident #generics (#inputs) #output {
-            ::common::run_instrumented!(
-                #ident,
-                #block
-            )
-        }
-    };
-    r#gen.into()
-}
-
 /// Use as #[convex_macro::op] for an op whose only use of V8 is converting its
 /// arguments and its result, which is nearly all of them.
 ///

@@ -4,7 +4,6 @@ use anyhow::Context;
 use common::{
     query::Query,
     runtime::Runtime,
-    static_span,
     version::Version,
 };
 use database::{
@@ -189,8 +188,6 @@ fn syscall_query_stream<RT: Runtime, P: SyscallProviderInternal<RT>>(
     provider: &mut P,
     args: JsonValue,
 ) -> anyhow::Result<JsonValue> {
-    let _s = static_span!();
-
     #[derive(Deserialize)]
     struct QueryStreamArgs {
         query: JsonValue,
@@ -216,8 +213,6 @@ fn syscall_query_cleanup<RT: Runtime, P: SyscallProviderInternal<RT>>(
     provider: &mut P,
     args: JsonValue,
 ) -> anyhow::Result<JsonValue> {
-    let _s = static_span!();
-
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct QueryCleanupArgs {
@@ -262,6 +257,5 @@ fn syscall_snapshot_ts<RT: Runtime, P: SyscallProviderInternal<RT>>(
     provider: &mut P,
     _args: JsonValue,
 ) -> anyhow::Result<JsonValue> {
-    let _s = static_span!();
     Ok(provider.snapshot_ts()?.to_internal_json())
 }

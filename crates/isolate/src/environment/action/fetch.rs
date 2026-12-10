@@ -30,7 +30,6 @@ use crate::{
 };
 
 impl<RT: Runtime> TaskExecutor<RT> {
-    #[convex_macro::instrument_future]
     pub async fn run_fetch(
         &self,
         task_id: TaskId,
@@ -81,7 +80,6 @@ impl<RT: Runtime> TaskExecutor<RT> {
         );
     }
 
-    #[convex_macro::instrument_future]
     async fn run_fetch_inner(
         &self,
         request: HttpRequestStream,

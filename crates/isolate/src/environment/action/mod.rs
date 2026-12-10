@@ -529,7 +529,6 @@ impl<RT: Runtime, S: ActionInnerProvider<RT>> ActionEnvironment<RT, S> {
     }
 
     #[fastrace::trace]
-    #[convex_macro::instrument_future]
     async fn run_http_action_inner(
         isolate: &mut RequestScope<'_, '_, '_, RT, Self>,
         timeout: &mut Timeout<RT>,

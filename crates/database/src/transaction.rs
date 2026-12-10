@@ -693,7 +693,6 @@ impl<RT: Runtime> Transaction<RT> {
     }
 
     #[fastrace::trace]
-    #[convex_macro::instrument_future]
     pub async fn get_with_ts(
         &mut self,
         id: ResolvedDocumentId,
@@ -709,7 +708,6 @@ impl<RT: Runtime> Transaction<RT> {
         self.get_inner(id, table_name).await
     }
 
-    #[convex_macro::instrument_future]
     pub(crate) async fn patch_inner(
         &mut self,
         id: ResolvedDocumentId,
@@ -767,7 +765,6 @@ impl<RT: Runtime> Transaction<RT> {
         tablet_id.is_some_and(|id| self.table_mapping().is_system_tablet(id))
     }
 
-    #[convex_macro::instrument_future]
     pub(crate) async fn replace_inner(
         &mut self,
         id: ResolvedDocumentId,
@@ -799,7 +796,6 @@ impl<RT: Runtime> Transaction<RT> {
         Ok(new_document)
     }
 
-    #[convex_macro::instrument_future]
     pub async fn delete_inner(
         &mut self,
         id: ResolvedDocumentId,
@@ -820,7 +816,6 @@ impl<RT: Runtime> Transaction<RT> {
     }
 
     #[fastrace::trace]
-    #[convex_macro::instrument_future]
     pub async fn count(
         &mut self,
         namespace: TableNamespace,
@@ -836,7 +831,6 @@ impl<RT: Runtime> Transaction<RT> {
     }
 
     #[fastrace::trace]
-    #[convex_macro::instrument_future]
     pub async fn must_count(
         &mut self,
         namespace: TableNamespace,

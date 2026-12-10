@@ -513,7 +513,6 @@ impl<RT: Runtime> DeveloperQuery<RT> {
         }
     }
 
-    #[convex_macro::instrument_future]
     pub async fn next_with_ts(
         &mut self,
         tx: &mut Transaction<RT>,
@@ -542,7 +541,6 @@ impl<RT: Runtime> ResolvedQuery<RT> {
         }
     }
 
-    #[convex_macro::instrument_future]
     pub async fn next_with_ts(
         &mut self,
         tx: &mut Transaction<RT>,

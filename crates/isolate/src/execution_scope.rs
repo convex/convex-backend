@@ -18,7 +18,6 @@ use async_recursion::async_recursion;
 use common::{
     errors::JsError,
     runtime::Runtime,
-    static_span,
     types::UdfType,
 };
 use deno_core::{
@@ -337,8 +336,6 @@ impl<'a, 's: 'a, 'i: 'a, RT: Runtime, E: V8IsolateEnvironment<RT>>
         name: &ModuleSpecifier,
         timeout: &mut Timeout<RT>,
     ) -> anyhow::Result<v8::Local<'s, v8::Module>> {
-        let _s = static_span!();
-
         // These first two steps of registering and then instantiating the module
         // correspond to `JsRuntime::load_module`. This function is idempotent,
         // so it's safe to rerun.
@@ -363,7 +360,6 @@ impl<'a, 's: 'a, 'i: 'a, RT: Runtime, E: V8IsolateEnvironment<RT>>
         name: &ModuleSpecifier,
         timeout: &mut Timeout<RT>,
     ) -> anyhow::Result<ModuleId> {
-        let _s = static_span!();
         {
             let module_map = self.module_map();
             if let Some(id) = module_map.get_by_name(name) {
@@ -491,7 +487,6 @@ impl<'a, 's: 'a, 'i: 'a, RT: Runtime, E: V8IsolateEnvironment<RT>>
         module_specifier: &ModuleSpecifier,
         timeout: &mut Timeout<RT>,
     ) -> anyhow::Result<(Arc<V8ModuleSource>, ModuleCodeCacheResult)> {
-        let _s = static_span!();
         if module_specifier.scheme() != CONVEX_SCHEME {
             anyhow::bail!(ErrorMetadata::bad_request(
                 "UnsupportedScheme",
@@ -555,7 +550,6 @@ impl<'a, 's: 'a, 'i: 'a, RT: Runtime, E: V8IsolateEnvironment<RT>>
 
     #[fastrace::trace]
     fn instantiate_and_eval_module(&mut self, id: ModuleId) -> anyhow::Result<()> {
-        let _s = static_span!();
         let module = {
             let module_map = self.module_map();
             let handle = module_map
@@ -662,7 +656,6 @@ impl<'a, 's: 'a, 'i: 'a, RT: Runtime, E: V8IsolateEnvironment<RT>>
         args: v8::FunctionCallbackArguments,
         mut rv: v8::ReturnValue,
     ) -> anyhow::Result<()> {
-        let _s = static_span!();
         if args.length() != 2 {
             // There's not really an expected developer mistake that would lead to them
             // calling Convex.syscall incorrectly -- the bug must be in our

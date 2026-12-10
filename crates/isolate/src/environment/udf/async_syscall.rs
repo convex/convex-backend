@@ -1096,7 +1096,6 @@ fn request_metadata<RT: Runtime>(
     })?)
 }
 
-#[convex_macro::instrument_future]
 async fn count<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
     args: JsonValue,
@@ -1143,7 +1142,6 @@ fn counts_as_missing(
         && !virtual_system_mapping.is_virtual_table(table)
 }
 
-#[convex_macro::instrument_future]
 async fn get_user_identity<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
     _args: JsonValue,
@@ -1181,7 +1179,6 @@ async fn get_user_identity<RT: Runtime>(
 ///
 /// Not supported in queries (JWT creation involves the current time and query
 /// caching makes it too likely that an incorrect value would later be served).
-#[convex_macro::instrument_future]
 async fn sign_deployment_jwt<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
     args: JsonValue,
@@ -1227,7 +1224,6 @@ fn deployment_jwks<RT: Runtime>(
     Ok(serde_json::value::to_raw_value(&jwks)?)
 }
 
-#[convex_macro::instrument_future]
 async fn storage_generate_upload_url<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
     _args: JsonValue,
@@ -1236,7 +1232,6 @@ async fn storage_generate_upload_url<RT: Runtime>(
     Ok(serde_json::value::to_raw_value(&post_url)?)
 }
 
-#[convex_macro::instrument_future]
 async fn storage_get_url_batch<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
     batch_args: Vec<JsonValue>,
@@ -1276,7 +1271,6 @@ async fn storage_get_url_batch<RT: Runtime>(
     results.into_values().collect()
 }
 
-#[convex_macro::instrument_future]
 async fn storage_delete<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
     args: JsonValue,
@@ -1297,7 +1291,6 @@ async fn storage_delete<RT: Runtime>(
     Ok(RawValue::NULL.to_owned())
 }
 
-#[convex_macro::instrument_future]
 async fn storage_store<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
     args: JsonValue,
@@ -1361,7 +1354,6 @@ fn check_file_read_limits<RT: Runtime>(tx: &Transaction<RT>, size: usize) -> any
     Ok(())
 }
 
-#[convex_macro::instrument_future]
 async fn storage_get_batch<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
     batch_args: Vec<JsonValue>,
@@ -1410,7 +1402,6 @@ async fn storage_get_batch<RT: Runtime>(
     results.into_values().collect()
 }
 
-#[convex_macro::instrument_future]
 async fn storage_get_metadata<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
     args: JsonValue,
@@ -1453,7 +1444,6 @@ async fn storage_get_metadata<RT: Runtime>(
     Ok(serde_json::value::to_raw_value(&file_metadata)?)
 }
 
-#[convex_macro::instrument_future]
 async fn schedule<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
     args: JsonValue,
@@ -1521,7 +1511,6 @@ async fn schedule<RT: Runtime>(
     Ok(serde_json::value::to_raw_value(&String::from(virtual_id))?)
 }
 
-#[convex_macro::instrument_future]
 async fn cancel_job<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
     args: JsonValue,
@@ -1639,7 +1628,6 @@ async fn write_deployment_audit_log<RT: Runtime>(
 }
 
 #[fastrace::trace]
-#[convex_macro::instrument_future]
 async fn insert<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
     args: JsonValue,
@@ -1680,7 +1668,6 @@ async fn insert<RT: Runtime>(
 }
 
 #[fastrace::trace]
-#[convex_macro::instrument_future]
 async fn shallow_merge<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
     args: JsonValue,
@@ -1719,7 +1706,6 @@ async fn shallow_merge<RT: Runtime>(
 }
 
 #[fastrace::trace]
-#[convex_macro::instrument_future]
 async fn replace<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
     args: JsonValue,
@@ -1760,7 +1746,6 @@ async fn replace<RT: Runtime>(
 }
 
 #[fastrace::trace]
-#[convex_macro::instrument_future]
 async fn query_batch<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
     batch_args: Vec<AsyncRead>,
@@ -1939,7 +1924,6 @@ async fn query_batch<RT: Runtime>(
 }
 
 #[fastrace::trace]
-#[convex_macro::instrument_future]
 async fn remove<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
     args: JsonValue,
@@ -1975,7 +1959,6 @@ async fn remove<RT: Runtime>(
     )?)
 }
 
-#[convex_macro::instrument_future]
 async fn run_udf<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
     args: JsonValue,
@@ -2229,7 +2212,6 @@ async fn read_page_from_query<RT: Runtime>(
 }
 
 #[fastrace::trace]
-#[convex_macro::instrument_future]
 async fn query_page<RT: Runtime>(
     provider: &mut DatabaseUdfSyscallProvider<RT>,
     args: JsonValue,

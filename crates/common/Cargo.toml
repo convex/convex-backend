@@ -12,7 +12,6 @@ ignored = ["flate2"]
 doctest = false
 
 [features]
-tracy-tracing = ["tracy-client", "tracy-client/enable"]
 testing = [
     "errors/testing",
     "metrics/testing",
@@ -44,7 +43,6 @@ compact_str = { workspace = true }
 const-hex = { workspace = true }
 crossbeam-channel = { workspace = true }
 csf = { workspace = true }
-cstr = { workspace = true }
 derive_more = { workspace = true }
 enum-iterator = { workspace = true }
 errors = { workspace = true }
@@ -111,7 +109,6 @@ tower = { workspace = true }
 tower-cookies = { workspace = true }
 tower-http = { workspace = true }
 tracing = { workspace = true }
-tracy-client = { workspace = true, optional = true }
 # This dependency *must* match tungstenite from axum -> tokio-tungstenite -> tungstenite for error downcasting to work.
 tungstenite = { workspace = true }
 tuple_struct = { workspace = true }

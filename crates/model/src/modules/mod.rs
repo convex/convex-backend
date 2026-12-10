@@ -398,7 +398,6 @@ impl<'a, RT: Runtime> ModuleModel<'a, RT> {
         Ok(())
     }
 
-    #[convex_macro::instrument_future]
     async fn module_metadata(
         &mut self,
         path: CanonicalizedComponentModulePath,

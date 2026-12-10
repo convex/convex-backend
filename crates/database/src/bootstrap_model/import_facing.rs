@@ -45,7 +45,6 @@ impl<'a, RT: Runtime> ImportFacingModel<'a, RT> {
     }
 
     /// Inserts a new document as part of a snapshot import.
-    #[convex_macro::instrument_future]
     pub async fn insert(
         &mut self,
         table_id: TabletIdAndTableNumber,
@@ -121,7 +120,6 @@ impl<'a, RT: Runtime> ImportFacingModel<'a, RT> {
         Ok(id.into())
     }
 
-    #[convex_macro::instrument_future]
     pub async fn upsert(
         &mut self,
         table_id: TabletIdAndTableNumber,

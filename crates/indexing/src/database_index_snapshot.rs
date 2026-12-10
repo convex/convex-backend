@@ -41,7 +41,6 @@ use common::{
         assert_send,
         try_join,
     },
-    static_span,
     types::{
         IndexId,
         IndexName,
@@ -747,7 +746,6 @@ impl DatabaseIndexSnapshotCache {
         if is_by_id {
             self.cache_size += doc.value().size();
         }
-        let _s = static_span!();
         // Allow cache to exceed max size by one document, so we can detect that
         // the cache has maxed out.
         let interval = Interval::prefix(index_key_bytes.clone().into());

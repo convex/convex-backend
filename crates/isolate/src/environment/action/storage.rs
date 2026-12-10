@@ -38,7 +38,6 @@ use crate::environment::{
 };
 
 impl<RT: Runtime> TaskExecutor<RT> {
-    #[convex_macro::instrument_future]
     pub async fn run_storage_store(
         &self,
         body_stream: spsc::UnboundedReceiver<anyhow::Result<bytes::Bytes>>,
@@ -91,7 +90,6 @@ impl<RT: Runtime> TaskExecutor<RT> {
         Ok(storage_doc_id)
     }
 
-    #[convex_macro::instrument_future]
     pub async fn run_storage_get(
         &self,
         task_id: TaskId,

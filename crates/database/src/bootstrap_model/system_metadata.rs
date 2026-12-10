@@ -54,7 +54,6 @@ impl<'a, RT: Runtime> SystemMetadataModel<'a, RT> {
     /// Creates a new document with given value in the specified table,
     /// enforcing that the transaction's identity is system or admin.
     #[fastrace::trace]
-    #[convex_macro::instrument_future]
     pub async fn insert(
         &mut self,
         table: &TableName,
@@ -122,7 +121,6 @@ impl<'a, RT: Runtime> SystemMetadataModel<'a, RT> {
     /// Creates a new document with given value in the specified table without
     /// checking authorization. This also inserts table metadata.
     #[fastrace::trace]
-    #[convex_macro::instrument_future]
     pub async fn insert_metadata(
         &mut self,
         table: &TableName,
@@ -134,7 +132,6 @@ impl<'a, RT: Runtime> SystemMetadataModel<'a, RT> {
     /// Like [`Self::insert_metadata`], for a value that may contain
     /// unresolved commit timestamps (see [`PendingDocument`]).
     #[fastrace::trace]
-    #[convex_macro::instrument_future]
     pub async fn insert_metadata_pending(
         &mut self,
         table: &TableName,
@@ -157,7 +154,6 @@ impl<'a, RT: Runtime> SystemMetadataModel<'a, RT> {
     /// Merges the existing document with the given object. Will overwrite any
     /// conflicting fields.
     #[fastrace::trace]
-    #[convex_macro::instrument_future]
     pub async fn patch(
         &mut self,
         id: ResolvedDocumentId,
@@ -170,7 +166,6 @@ impl<'a, RT: Runtime> SystemMetadataModel<'a, RT> {
 
     /// Get's the object by ID
     #[fastrace::trace]
-    #[convex_macro::instrument_future]
     pub async fn get(
         &mut self,
         id: ResolvedDocumentId,
@@ -180,7 +175,6 @@ impl<'a, RT: Runtime> SystemMetadataModel<'a, RT> {
     }
 
     #[fastrace::trace]
-    #[convex_macro::instrument_future]
     pub async fn replace(
         &mut self,
         id: ResolvedDocumentId,
@@ -192,7 +186,6 @@ impl<'a, RT: Runtime> SystemMetadataModel<'a, RT> {
 
     /// Delete the document at the given path.
     #[fastrace::trace]
-    #[convex_macro::instrument_future]
     pub async fn delete(&mut self, id: ResolvedDocumentId) -> anyhow::Result<ResolvedDocument> {
         anyhow::ensure!(self.tx.table_mapping().is_system_tablet(id.tablet_id));
         self.tx.delete_inner(id).await

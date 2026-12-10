@@ -28,7 +28,6 @@ impl<'a, RT: Runtime> TestFacingModel<'a, RT> {
         Self { tx }
     }
 
-    #[convex_macro::instrument_future]
     pub async fn insert(
         &mut self,
         table: &TableName,
@@ -41,7 +40,6 @@ impl<'a, RT: Runtime> TestFacingModel<'a, RT> {
 
     /// Insert a new document whose body may contain unresolved commit
     /// timestamps (see `value::PendingValue`).
-    #[convex_macro::instrument_future]
     pub async fn insert_pending(
         &mut self,
         table: &TableName,
@@ -58,7 +56,6 @@ impl<'a, RT: Runtime> TestFacingModel<'a, RT> {
         self.tx.insert_pending_document(document).await
     }
 
-    #[convex_macro::instrument_future]
     pub async fn replace(
         &mut self,
         id: ResolvedDocumentId,
@@ -80,7 +77,6 @@ impl<'a, RT: Runtime> TestFacingModel<'a, RT> {
 
     /// Insert a new document and immediately read it. Prefer using `insert`
     /// unless you need to read the creation time.
-    #[convex_macro::instrument_future]
     pub async fn insert_and_get(
         &mut self,
         table: TableName,

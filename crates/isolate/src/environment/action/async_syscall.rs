@@ -138,7 +138,6 @@ impl<RT: Runtime> TaskExecutor<RT> {
         result.map(|JsonString(s)| s)
     }
 
-    #[convex_macro::instrument_future]
     async fn async_syscall_actions_runQuery(
         &self,
         args: JsonValue,
@@ -188,7 +187,6 @@ impl<RT: Runtime> TaskExecutor<RT> {
         Ok(value)
     }
 
-    #[convex_macro::instrument_future]
     async fn async_syscall_createServiceToken(&self, args: JsonValue) -> anyhow::Result<JsonValue> {
         // Claims are chosen entirely by the backend per service; the caller only
         // names the service.
@@ -232,7 +230,6 @@ impl<RT: Runtime> TaskExecutor<RT> {
         Ok(JsonValue::String(AI_GATEWAY_URL.to_owned()))
     }
 
-    #[convex_macro::instrument_future]
     async fn async_syscall_actions_runMutation(
         &self,
         args: JsonValue,
@@ -282,7 +279,6 @@ impl<RT: Runtime> TaskExecutor<RT> {
         Ok(value)
     }
 
-    #[convex_macro::instrument_future]
     async fn async_syscall_actions_runAction(
         &self,
         args: JsonValue,
@@ -332,7 +328,6 @@ impl<RT: Runtime> TaskExecutor<RT> {
         Ok(value)
     }
 
-    #[convex_macro::instrument_future]
     async fn async_syscall_schedule(&self, args: JsonValue) -> anyhow::Result<JsonValue> {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
@@ -379,7 +374,6 @@ impl<RT: Runtime> TaskExecutor<RT> {
         Ok(JsonValue::from(virtual_id))
     }
 
-    #[convex_macro::instrument_future]
     async fn async_syscall_cancel_job(&self, args: JsonValue) -> anyhow::Result<JsonValue> {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
@@ -398,7 +392,6 @@ impl<RT: Runtime> TaskExecutor<RT> {
         Ok(JsonValue::Null)
     }
 
-    #[convex_macro::instrument_future]
     async fn async_syscall_vectorSearch(&self, args: JsonValue) -> anyhow::Result<JsonValue> {
         let VectorSearchRequest { query } = serde_json::from_value(args)?;
         let component_id = self.component_id();
@@ -458,7 +451,6 @@ impl<RT: Runtime> TaskExecutor<RT> {
         }))
     }
 
-    #[convex_macro::instrument_future]
     async fn async_syscall_getUserIdentity(&self, _args: JsonValue) -> anyhow::Result<JsonValue> {
         self.user_identity()
     }
@@ -497,7 +489,6 @@ impl<RT: Runtime> TaskExecutor<RT> {
         Ok(serde_json::to_value(postUrl)?)
     }
 
-    #[convex_macro::instrument_future]
     async fn async_syscall_storageGetUrl(&self, args: JsonValue) -> anyhow::Result<JsonValue> {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
@@ -515,7 +506,6 @@ impl<RT: Runtime> TaskExecutor<RT> {
         Ok(url.into())
     }
 
-    #[convex_macro::instrument_future]
     async fn async_syscall_storageDelete(&self, args: JsonValue) -> anyhow::Result<JsonValue> {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
@@ -534,7 +524,6 @@ impl<RT: Runtime> TaskExecutor<RT> {
         Ok(JsonValue::Null)
     }
 
-    #[convex_macro::instrument_future]
     async fn async_syscall_storageGetMetadata(&self, args: JsonValue) -> anyhow::Result<JsonValue> {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]

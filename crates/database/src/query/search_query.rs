@@ -119,7 +119,6 @@ impl SearchQuery {
         ))
     }
 
-    #[convex_macro::instrument_future]
     async fn _next<RT: Runtime>(
         &mut self,
         tx: &mut Transaction<RT>,

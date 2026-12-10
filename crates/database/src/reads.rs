@@ -20,7 +20,6 @@ use common::{
         Interval,
         IntervalSet,
     },
-    static_span,
     types::{
         TabletIndexName,
         Timestamp,
@@ -451,8 +450,6 @@ impl TransactionReadSet {
         interval: Interval,
         limits: &TransactionLimits,
     ) -> anyhow::Result<()> {
-        let _s = static_span!();
-
         let (num_intervals_before, num_intervals_after) =
             self._record_indexed(index_name, fields, [interval]);
 

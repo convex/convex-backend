@@ -67,7 +67,6 @@ pub mod sha256;
 pub mod shapes;
 pub mod shutdown;
 pub mod sync;
-pub mod tracing;
 pub mod tracing_util;
 pub mod try_anyhow;
 pub mod types;
