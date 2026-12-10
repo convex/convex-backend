@@ -92,16 +92,22 @@ http.route({
     const convexClientHeader = req.headers.get("Convex-Client");
     const clientVersion = extractVersionFromHeader(convexClientHeader);
 
-    const [npmVersionData, cursorRulesData, guidelinesData, latestSnapshot] =
-      await Promise.all([
-        getCachedOrRefresh(ctx, internal.npm),
-        getCursorRulesForVersion(ctx, clientVersion),
-        getCachedOrRefresh(ctx, internal.guidelines),
-        ctx.runQuery(internal.agentSkillManifest.getLatestSnapshot, {}),
-      ]);
+    const [
+      npmVersionData,
+      cursorRulesData,
+      guidelinesData,
+      latestSnapshot,
+      advisories,
+    ] = await Promise.all([
+      getCachedOrRefresh(ctx, internal.npm),
+      getCursorRulesForVersion(ctx, clientVersion),
+      getCachedOrRefresh(ctx, internal.guidelines),
+      ctx.runQuery(internal.agentSkillManifest.getLatestSnapshot, {}),
+      ctx.runQuery(internal.securityAdvisories.list, {}),
+    ]);
 
     const message = npmVersionData
-      ? generateMessage(npmVersionData, convexClientHeader)
+      ? generateMessage(npmVersionData, convexClientHeader, advisories)
       : null;
 
     return new Response(

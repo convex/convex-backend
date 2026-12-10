@@ -3,7 +3,6 @@ import { Chalk, type ChalkInstance } from "chalk";
 import * as semver from "semver";
 import { extractVersionFromHeader } from "./convexClientHeader";
 import {
-  ADVISORIES,
   type Advisory,
   type AdvisorySeverity,
   advisoriesAffecting,
@@ -17,7 +16,7 @@ const chalk = new Chalk({
 export function generateMessage(
   latestNpmVersion: Doc<"npmVersion">,
   convexClientHeader: string | null,
-  knownAdvisories: Advisory[] = ADVISORIES,
+  knownAdvisories: Advisory[],
 ): string | null {
   const currentVersion = extractVersionFromHeader(convexClientHeader);
 
@@ -85,7 +84,7 @@ function vulnerabilityMessage(
   const lines = [chalk.bold.red(`⚠ convex@${current.version} has ${count}`)];
   for (const { ghsaId, severity } of advisories) {
     lines.push(
-      `  ${chalk.dim("•")} ${terminalLink(chalk.underline(ghsaId), advisoryUrl(ghsaId))} ${SEVERITY_STYLES[severity](`(${severity})`)}`,
+      `  ${chalk.dim("•")} ${terminalLink(chalk.underline(ghsaId), advisoryUrl(ghsaId))}${severity === null ? "" : ` ${SEVERITY_STYLES[severity](`(${severity})`)}`}`,
     );
   }
   lines.push("");

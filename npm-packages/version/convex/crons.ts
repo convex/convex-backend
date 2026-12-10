@@ -41,4 +41,12 @@ crons.interval(
   internal.localBackend.refresh,
 );
 
+crons.interval(
+  "update security advisories",
+  {
+    hours: 1,
+  },
+  internal.securityAdvisories.refresh,
+);
+
 export default crons;
