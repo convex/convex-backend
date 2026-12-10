@@ -6,6 +6,7 @@ use std::{
     str::FromStr,
 };
 
+use anyhow::Context as _;
 use flate2::read::GzDecoder;
 use prost_reflect::{
     prost::Message,
@@ -94,7 +95,8 @@ where
     fn decode(&self, contents: Vec<u8>) -> anyhow::Result<Self::Output> {
         let contents = std::str::from_utf8(&contents)?;
         let mut map = HashMap::new();
-        for line in contents.lines() {
+        for (index, line) in contents.lines().enumerate() {
+            let line_number = index + 1;
             let trimmed = line.trim();
             if trimmed.is_empty() {
                 continue;
@@ -106,7 +108,17 @@ where
                     line
                 )
             })?;
-            map.insert(key.parse()?, value.parse()?);
+            // A bare `FromStr` error (for example strum's "Matching variant not found")
+            // doesn't say which entry failed, so name the line and key. The value is
+            // left out because `database_credentials` decodes URLs that can hold
+            // passwords with this decoder.
+            let parsed_key = key
+                .parse()
+                .with_context(|| format!("invalid key on line {line_number}"))?;
+            let parsed_value = value
+                .parse()
+                .with_context(|| format!("invalid value for key `{key}` on line {line_number}"))?;
+            map.insert(parsed_key, parsed_value);
         }
         Ok(map)
     }
