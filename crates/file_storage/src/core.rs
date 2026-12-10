@@ -206,7 +206,8 @@ impl<RT: Runtime> TransactionalFileStorage<RT> {
             .collect()
     }
 
-    /// Deletes a file's `_file_storage` entry, returning the id of its row.
+    /// Deletes a file's `_file_storage` document and records the deletion,
+    /// returning the document's id.
     pub async fn delete(
         &self,
         tx: &mut Transaction<RT>,

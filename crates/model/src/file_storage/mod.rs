@@ -67,7 +67,13 @@ use value::{
 
 use self::virtual_table::FileStorageDocMapper;
 use crate::{
-    file_storage::types::FileStorageEntry,
+    file_storage::{
+        deletions::{
+            FileStorageDeletion,
+            FileStorageDeletionsModel,
+        },
+        types::FileStorageEntry,
+    },
     virtual_system_mapping,
     SystemIndex,
     SystemTable,
@@ -293,6 +299,9 @@ impl<'a, RT: Runtime> FileStorageModel<'a, RT> {
         ResolvedQuery::new(self.tx, self.namespace, index_query)
     }
 
+    /// Deletes the file's `_file_storage` document and records the deletion
+    /// in `_file_storage_deletions` in the same transaction. Returns `None`
+    /// if no file has `storage_id`.
     pub async fn delete_file(
         &mut self,
         storage_id: FileStorageId,
@@ -309,6 +318,12 @@ impl<'a, RT: Runtime> FileStorageModel<'a, RT> {
         };
         SystemMetadataModel::new(self.tx, self.namespace)
             .delete(entry.id())
+            .await?;
+        FileStorageDeletionsModel::new(self.tx)
+            .record(FileStorageDeletion {
+                storage_key: entry.storage_key.clone(),
+                document_id: entry.id(),
+            })
             .await?;
         Ok(Some(entry))
     }
