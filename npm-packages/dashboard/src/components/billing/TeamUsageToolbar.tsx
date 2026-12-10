@@ -83,7 +83,7 @@ export function TeamUsageToolbar({
   }, [projects, selectedProject]);
 
   return (
-    <div className="sticky top-0 z-20 flex h-(--team-usage-toolbar-height) flex-wrap content-center items-center gap-2 border-b bg-background-primary">
+    <div className="sticky top-0 z-20 mb-2 flex h-(--team-usage-toolbar-height) flex-wrap content-center items-center gap-2 border-b bg-background-primary">
       <UsagePeriodSelector
         period={shownBillingPeriod}
         onChange={setSelectedBillingPeriod}
