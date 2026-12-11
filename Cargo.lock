@@ -12825,8 +12825,8 @@ dependencies = [
 
 [[package]]
 name = "v8"
-version = "149.2.11"
-source = "git+https://github.com/convex/rusty_v8?rev=105b32c50433c4cf6eb77fe6a79e93b8637b20e2#105b32c50433c4cf6eb77fe6a79e93b8637b20e2"
+version = "149.2.12"
+source = "git+https://github.com/convex/rusty_v8?rev=f96ea50cada46b69131b119534da94efe3606dc3#f96ea50cada46b69131b119534da94efe3606dc3"
 dependencies = [
  "bindgen 0.72.1",
  "bitflags 2.13.1",

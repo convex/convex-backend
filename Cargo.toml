@@ -277,7 +277,7 @@ overflow-checks = true
 panic = "abort"
 
 [patch.crates-io]
-v8 = { git = "https://github.com/convex/rusty_v8", rev = "105b32c50433c4cf6eb77fe6a79e93b8637b20e2" }
+v8 = { git = "https://github.com/convex/rusty_v8", rev = "f96ea50cada46b69131b119534da94efe3606dc3" }
 prometheus = { git = "https://github.com/convex/rust-prometheus", rev = "89a17d8d6185120517bddda124a494d6960c8515" }
 tungstenite = { git = "https://github.com/danielsufrindisler/tungstenite-rs", rev = "eda0a0c5c15334feca45aec64af90fded2917cb7" }
 moka = { git = "https://github.com/convex/moka", rev = "ef75713ad43a39fae18c3c01fa414eefa9439af0" }
