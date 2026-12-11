@@ -127,7 +127,8 @@ export function useDeleteDeploymentBackup() {
   return (id: Id<"_exports">) =>
     post(
       `/api/export/set_expiration/${id}`,
-      { expirationTsNs: Date.now() * 1_000_000 },
+      // NB: this is a stopgap until the public delete endpoint ships
+      { expirationTsNs: (Date.now() - 24 * 60 * 60 * 1000) * 1_000_000 },
       "Backup deleted.",
     );
 }
