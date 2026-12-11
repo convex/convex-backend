@@ -33,11 +33,17 @@ When using <ClaudeCodeInlineMention /> or <CursorInlineMention />, we recommend 
 
 `npx` stays running as the parent of the MCP server until the server exits.
 Agents that start one MCP server per session run one of these `npm` processes
-for every open session. If you run many sessions at once, install the CLI and
-start the server directly:
+for every open session. If you run many sessions at once, install the CLI
+globally:
 
 ```sh
 npm install -g convex
+```
+
+Then use this command in your MCP servers configuration instead of the `npx`
+command above:
+
+```sh
 convex mcp start
 ```
 
