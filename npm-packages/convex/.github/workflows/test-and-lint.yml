@@ -27,7 +27,7 @@ jobs:
         run: npm install -g npm@10 --registry=https://registry.npmjs.org
 
       - name: Format check (dprint)
-        uses: dprint/check@9cb3a2b17a8e606d37aae341e49df3654933fc23 # v2.3
+        uses: dprint/check@371a959e3c77f34a76a03d2c50df2e3f2302d016 # v2.6
         with:
           config-path: dprint.json
           dprint-version: "0.51.1"
