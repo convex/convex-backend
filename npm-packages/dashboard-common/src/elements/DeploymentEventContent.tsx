@@ -49,6 +49,19 @@ function useSchemaCode(schema: null | string): string {
   }, [schema]);
 }
 
+function formatBackupSchedule(config: {
+  cronspec: string;
+  expiration_delta_seconds: bigint;
+  include_storage: boolean;
+}): string {
+  const seconds = Number(config.expiration_delta_seconds);
+  const retention =
+    seconds % 86400 === 0
+      ? `${seconds / 86400} days`
+      : `${seconds.toLocaleString()} seconds`;
+  return `${config.cronspec}, ${retention} retention, file storage ${config.include_storage ? "included" : "excluded"}`;
+}
+
 export function DeploymentEventContent({
   event,
   inPanel = false,
@@ -110,6 +123,21 @@ export function DeploymentEventContent({
 
     case "update_usage_limit":
       body = UsageLimitUpdateBody({ event });
+      break;
+
+    case "set_backup_schedule":
+      body = (
+        <>
+          {event.metadata.previous && (
+            <div>Previous: {formatBackupSchedule(event.metadata.previous)}</div>
+          )}
+          <div>Current: {formatBackupSchedule(event.metadata.current)}</div>
+        </>
+      );
+      break;
+
+    case "delete_backup_schedule":
+      body = <div>{formatBackupSchedule(event.metadata.config)}</div>;
       break;
 
     case "create_integration":
@@ -502,6 +530,14 @@ export function ActionText({ event }: { event: DeploymentAuditLogEvent }) {
           </span>
         </>
       );
+
+    case "set_backup_schedule":
+      return event.metadata.previous
+        ? "updated the backup schedule"
+        : "set the backup schedule";
+
+    case "delete_backup_schedule":
+      return "deleted the backup schedule";
 
     case "create_integration":
       return (

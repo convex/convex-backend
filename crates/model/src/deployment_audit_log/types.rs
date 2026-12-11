@@ -34,6 +34,7 @@ use value::{
     codegen_convex_serialization,
     obj,
     remove_int64,
+    remove_nullable_object,
     remove_nullable_string,
     remove_object,
     remove_string,
@@ -53,6 +54,7 @@ use super::integration_config::{
 use crate::{
     auth::types::AuthDiff,
     backend_state::types::OldBackendState,
+    backup_schedule::BackupSchedule,
     components::config::{
         ComponentDiff,
         SerializedComponentDiff,
@@ -80,6 +82,31 @@ use crate::{
 };
 
 pub const DEPLOYMENT_AUDIT_LOG_TABLE: TableName = TableName::const_new("_deployment_audit_log");
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BackupScheduleConfig {
+    pub cronspec: String,
+    pub expiration_delta_seconds: i64,
+    pub include_storage: bool,
+}
+
+impl From<&BackupSchedule> for BackupScheduleConfig {
+    fn from(schedule: &BackupSchedule) -> Self {
+        Self {
+            cronspec: schedule.cronspec.clone(),
+            expiration_delta_seconds: schedule.expiration_delta_seconds,
+            include_storage: schedule.include_storage,
+        }
+    }
+}
+
+impl TryFrom<ConvexObject> for BackupScheduleConfig {
+    type Error = anyhow::Error;
+
+    fn try_from(object: ConvexObject) -> anyhow::Result<Self> {
+        value::serde::from_object(object)
+    }
+}
 
 #[derive(Default, Serialize, Deserialize)]
 struct IntegrationAuditMetadata {
@@ -305,6 +332,13 @@ pub enum DeploymentAuditLogEvent {
     SetExportExpiration {
         id: String,
         expiration_ts_ms: i64,
+    },
+    SetBackupSchedule {
+        previous: Option<BackupScheduleConfig>,
+        current: BackupScheduleConfig,
+    },
+    DeleteBackupSchedule {
+        config: BackupScheduleConfig,
     },
     CreateIntegration {
         id: String,
@@ -657,6 +691,13 @@ impl DeploymentAuditLogEvent {
                 expiration_ts_ms,
             } => {
                 obj!("id" => id, "expiration_ts_ms" => expiration_ts_ms)
+            },
+            DeploymentAuditLogEvent::SetBackupSchedule { previous, current } => obj!(
+                "previous" => value::serde::to_value(previous)?,
+                "current" => value::serde::to_object(current)?
+            ),
+            DeploymentAuditLogEvent::DeleteBackupSchedule { config } => {
+                obj!("config" => value::serde::to_object(config)?)
             },
             DeploymentAuditLogEvent::CreateIntegration { id, r#type, config }
             | DeploymentAuditLogEvent::DeleteIntegration { id, r#type, config } => {
@@ -1149,6 +1190,13 @@ impl TryFrom<ConvexObject> for DeploymentAuditLogEvent {
                     id,
                     expiration_ts_ms,
                 }
+            },
+            "set_backup_schedule" => DeploymentAuditLogEvent::SetBackupSchedule {
+                previous: remove_nullable_object(&mut fields, "previous")?,
+                current: remove_object(&mut fields, "current")?,
+            },
+            "delete_backup_schedule" => DeploymentAuditLogEvent::DeleteBackupSchedule {
+                config: remove_object(&mut fields, "config")?,
             },
             "create_integration" => {
                 let metadata: IntegrationAuditMetadata =

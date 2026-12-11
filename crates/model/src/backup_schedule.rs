@@ -128,12 +128,13 @@ impl<'a, RT: Runtime> BackupScheduleModel<'a, RT> {
         Ok(())
     }
 
-    pub async fn delete(&mut self) -> anyhow::Result<()> {
-        if let Some(document) = self.get().await? {
-            SystemMetadataModel::new_global(self.tx)
-                .delete(document.id())
-                .await?;
-        }
-        Ok(())
+    pub async fn delete(&mut self) -> anyhow::Result<Option<Arc<ParsedDocument<BackupSchedule>>>> {
+        let Some(document) = self.get().await? else {
+            return Ok(None);
+        };
+        SystemMetadataModel::new_global(self.tx)
+            .delete(document.id())
+            .await?;
+        Ok(Some(document))
     }
 }
