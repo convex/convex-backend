@@ -4084,7 +4084,8 @@
                 "deployment:usage:view",
                 "deployment:aiGateway:use",
                 "deployment:backups:configurePeriodic",
-                "deployment:backups:disablePeriodic"
+                "deployment:backups:disablePeriodic",
+                "deployment:integrations:createIdentityToken"
               ]
             },
             "description": "Optional list of allowed operations for this deploy key. If omitted, the key is allowed every action the caller is currently allowed to perform on this deployment. Must contain at least one action if provided."
@@ -4467,7 +4468,8 @@
                 "deployment:usage:view",
                 "deployment:aiGateway:use",
                 "deployment:backups:configurePeriodic",
-                "deployment:backups:disablePeriodic"
+                "deployment:backups:disablePeriodic",
+                "deployment:integrations:createIdentityToken"
               ]
             },
             "description": "The same operations as `allowedOperations`, in the colon-based action format (e.g. `\"deployment:data:view\"`). Unlike `allowedOperations`, this is always present: an unrestricted key (where `allowedOperations` is omitted) lists every deployment action here."
@@ -5206,7 +5208,8 @@
           "deployment:usageLimits:view",
           "deployment:usageLimits:write",
           "deployment:usage:view",
-          "deployment:aiGateway:use"
+          "deployment:aiGateway:use",
+          "deployment:integrations:createIdentityToken"
         ]
       },
       "RoleStatementActions": {

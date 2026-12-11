@@ -133,6 +133,7 @@ export const DEPLOYMENT_OP_TO_ACTION: Record<
   UseAiGateway: "deployment:aiGateway:use",
   ConfigurePeriodicBackups: "deployment:backups:configurePeriodic",
   DisablePeriodicBackups: "deployment:backups:disablePeriodic",
+  CreateIntegrationIdentityToken: "deployment:integrations:createIdentityToken",
 };
 
 const READ_ONLY_ACTIONS: RoleStatementAction[] = [
@@ -383,6 +384,7 @@ const ACTION_RESOURCE_KIND: Record<RoleStatementAction, ResourceKind> = {
   "deployment:usageLimits:write": "deployment",
   "deployment:usage:view": "deployment",
   "deployment:aiGateway:use": "deployment",
+  "deployment:integrations:createIdentityToken": "deployment",
   // Member
   "member:invite": "member",
   "member:cancelInvitation": "member",

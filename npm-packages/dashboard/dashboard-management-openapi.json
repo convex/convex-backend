@@ -7139,7 +7139,8 @@
           "deployment:usageLimits:view",
           "deployment:usageLimits:write",
           "deployment:usage:view",
-          "deployment:aiGateway:use"
+          "deployment:aiGateway:use",
+          "deployment:integrations:createIdentityToken"
         ]
       },
       "RoleStatementActions": {

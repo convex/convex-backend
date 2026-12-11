@@ -1090,6 +1090,9 @@ pub enum RoleStatementAction {
     #[serde(rename = "deployment:aiGateway:use")]
     #[strum(serialize = "deployment:aiGateway:use")]
     UseAiGateway,
+    #[serde(rename = "deployment:integrations:createIdentityToken")]
+    #[strum(serialize = "deployment:integrations:createIdentityToken")]
+    CreateIntegrationIdentityToken,
 }
 
 impl RoleStatementAction {
@@ -1192,7 +1195,8 @@ impl RoleStatementAction {
             | A::ViewUsageLimits
             | A::WriteUsageLimits
             | A::ViewDeploymentUsage
-            | A::UseAiGateway => ResourceKind::Deployment,
+            | A::UseAiGateway
+            | A::CreateIntegrationIdentityToken => ResourceKind::Deployment,
             // Member
             A::InviteMember
             | A::CancelMemberInvitation

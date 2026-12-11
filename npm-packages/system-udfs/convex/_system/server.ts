@@ -74,7 +74,8 @@ export type DeploymentOp =
   | "WriteUsageLimits"
   | "UseAiGateway"
   | "ConfigurePeriodicBackups"
-  | "DisablePeriodicBackups";
+  | "DisablePeriodicBackups"
+  | "CreateIntegrationIdentityToken";
 
 export function requireOperation(
   operation: DeploymentOp | NoPermissionRequired,

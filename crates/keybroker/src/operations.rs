@@ -41,6 +41,7 @@ pub enum DeploymentOp {
     UseAiGateway,
     ConfigurePeriodicBackups,
     DisablePeriodicBackups,
+    CreateIntegrationIdentityToken,
     #[serde(other)]
     Unknown,
 }
@@ -84,6 +85,9 @@ impl From<DeploymentOp> for ProtoDeploymentOperation {
             DeploymentOp::DisablePeriodicBackups => {
                 ProtoDeploymentOperation::DisablePeriodicBackups
             },
+            DeploymentOp::CreateIntegrationIdentityToken => {
+                ProtoDeploymentOperation::CreateIntegrationIdentityToken
+            },
             DeploymentOp::Unknown => ProtoDeploymentOperation::Unspecified,
         }
     }
@@ -121,6 +125,9 @@ impl From<ProtoDeploymentOperation> for DeploymentOp {
             ProtoDeploymentOperation::UseAiGateway => Self::UseAiGateway,
             ProtoDeploymentOperation::ConfigurePeriodicBackups => Self::ConfigurePeriodicBackups,
             ProtoDeploymentOperation::DisablePeriodicBackups => Self::DisablePeriodicBackups,
+            ProtoDeploymentOperation::CreateIntegrationIdentityToken => {
+                Self::CreateIntegrationIdentityToken
+            },
         }
     }
 }

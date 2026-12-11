@@ -358,6 +358,7 @@ pub const ALL_DEPLOYMENT_OPS: &[DeploymentOp] = &[
     DeploymentOp::UseAiGateway,
     DeploymentOp::ConfigurePeriodicBackups,
     DeploymentOp::DisablePeriodicBackups,
+    DeploymentOp::CreateIntegrationIdentityToken,
 ];
 
 /// Authoritative mapping from a keybroker [`DeploymentOp`] to the
@@ -394,6 +395,7 @@ pub fn deployment_op_action(op: DeploymentOp) -> Option<RoleStatementAction> {
         O::UseAiGateway => A::UseAiGateway,
         O::ConfigurePeriodicBackups => A::ConfigurePeriodicBackups,
         O::DisablePeriodicBackups => A::DisablePeriodicBackups,
+        O::CreateIntegrationIdentityToken => A::CreateIntegrationIdentityToken,
         O::Unknown => return None,
     })
 }
