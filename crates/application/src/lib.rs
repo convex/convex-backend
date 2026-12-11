@@ -602,6 +602,7 @@ pub struct EnvVarState {
 }
 
 /// A variable's visibility and value at one point of an update.
+#[derive(Clone)]
 struct EnvVarSnapshot {
     visibility: Option<EnvVarVisibility>,
     value: EnvVarValue,
@@ -632,13 +633,16 @@ pub struct EnvVarChangeOutcome {
 /// with the value of a secret it replaces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SecretValueComparison {
-    /// Report `value_changed` for secrets too. Only for updates that are
-    /// committed: each comparison then replaces the secret, so a caller can't
-    /// repeat it to test guesses of the secret's value.
+    /// Report `value_changed` for secrets too, and leave a secret set to its
+    /// current value untouched. Only for updates that are committed: a wrong
+    /// guess of the secret's value then replaces it, so a caller can't repeat
+    /// the comparison to test guesses, and a right one tells the caller
+    /// nothing it didn't know.
     Compare,
-    /// Don't read a replaced secret's value, and report `value_changed` as
-    /// `None` for it. For dry runs, which a caller could repeat to test
-    /// guesses, either from the result or from the comparison's timing.
+    /// Don't compare a new value with a secret's, report `value_changed` as
+    /// `None` for it, and replace it even when the value is the same. For dry
+    /// runs, which a caller could repeat to test guesses, either from the
+    /// result or from the update's timing.
     Skip,
 }
 
@@ -2102,18 +2106,38 @@ impl<RT: Runtime> Application<RT> {
                 } => {
                     let name = variable.name().clone();
                     let value = variable.value().clone();
-                    let existing = model.delete(&name).await?;
+                    let existing = model.get_persisted(&name).await?;
                     let before = existing.as_ref().map(|existing| EnvVarSnapshot {
                         visibility: existing.visibility,
                         value: existing.variable.value().clone(),
                         detected: false,
                     });
+                    let value_changed = match &existing {
+                        None => true,
+                        // Taking the same path whatever the value keeps a dry
+                        // run's timing from confirming a guess of the secret.
+                        Some(existing)
+                            if secret_values == SecretValueComparison::Skip
+                                && existing.visibility == Some(EnvVarVisibility::Secret) =>
+                        {
+                            true
+                        },
+                        Some(existing) => existing.variable.value() != &value,
+                    };
                     let previous_visibility = existing.map(|existing| existing.visibility);
                     let chosen = visibility.or(previous_visibility.flatten());
                     let detected = match chosen {
                         Some(_) => None,
                         None => detect_visibility(&variable),
                     };
+                    // Clients that write back every variable they listed
+                    // (`env set --from-file`) would otherwise recreate the
+                    // unchanged ones and log an update for each.
+                    if !value_changed && previous_visibility == Some(chosen.or(detected)) {
+                        record(&name, before.clone(), before);
+                        continue;
+                    }
+                    model.delete(&name).await?;
                     let visibility = model
                         .create_with_visibility(
                             variable,
