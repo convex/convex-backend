@@ -49,3 +49,40 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Standard: Story = {};
+
+const realms = [
+  "shire",
+  "bree",
+  "rivendell",
+  "moria",
+  "lothlorien",
+  "rohan",
+  "gondor",
+  "mordor",
+  "isengard",
+  "fangorn",
+  "erebor",
+  "mirkwood",
+];
+
+export const ManyTables: Story = {
+  args: {
+    rows: [...Array(14).keys()].flatMap((dayIndex) => {
+      const ds = `2023-07-${(dayIndex + 1).toString().padStart(2, "0")}`;
+      return realms.flatMap((realm, realmIndex) => [
+        {
+          ds,
+          projectId: 1,
+          tableName: `${realm}_residents`,
+          value: 1000 + realmIndex * 300 + dayIndex * 50,
+        },
+        {
+          ds,
+          projectId: 2,
+          tableName: `${realm}_roads`,
+          value: 500 + realmIndex * 120 + dayIndex * 30,
+        },
+      ]);
+    }),
+  },
+};

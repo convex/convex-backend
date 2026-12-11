@@ -16,8 +16,10 @@ import {
   CartesianGrid,
   ResponsiveContainer,
   Tooltip,
+  type TooltipContentProps,
   XAxis,
   YAxis,
+  usePlotArea,
 } from "recharts";
 import { useMeasure } from "react-use";
 import { toNumericUTC } from "@common/lib/format";
@@ -67,6 +69,7 @@ export function useChartDays(rows: { ds: string }[]) {
 // Horizontal gap between the hovered day's column and the tooltip, in pixels.
 const TOOLTIP_GAP = 8;
 const VIEWPORT_PADDING = 20;
+const TOOLTIP_CLEAR_LANE = 40;
 
 type UsageChartTooltipItem = {
   key: string;
@@ -86,47 +89,67 @@ function PortalTooltip({
   chartRef,
   halfDayWidth,
   children,
-}: React.PropsWithChildren<{
+}: {
   active?: boolean;
   coordinate?: { x: number; y: number };
   chartRef: React.RefObject<HTMLDivElement | null>;
   halfDayWidth: number;
-}>) {
+  children: (maxHeight: number) => React.ReactNode;
+}) {
   const [tooltipRef, { width: tooltipWidth, height: tooltipHeight }] =
     useMeasure<HTMLDivElement>();
+  const plotArea = usePlotArea();
 
   const rect = chartRef.current?.getBoundingClientRect();
-  if (!active || !coordinate || !rect) return null;
+  if (!active || !coordinate || !rect || !plotArea) return null;
 
   const columnCenter = rect.left + coordinate.x;
 
-  let left = columnCenter + halfDayWidth + TOOLTIP_GAP;
-  if (left + tooltipWidth > window.innerWidth - VIEWPORT_PADDING) {
+  let side: "left" | "right" = "right";
+  let left = columnCenter + halfDayWidth;
+  if (
+    left + TOOLTIP_GAP + tooltipWidth >
+    window.innerWidth - VIEWPORT_PADDING
+  ) {
+    side = "left";
     left = Math.max(
       VIEWPORT_PADDING,
       columnCenter - halfDayWidth - TOOLTIP_GAP - tooltipWidth,
     );
   }
+  const bottomLimit = Math.min(
+    rect.top + plotArea.y + plotArea.height - TOOLTIP_CLEAR_LANE,
+    window.innerHeight - VIEWPORT_PADDING,
+  );
   const top = Math.max(
     VIEWPORT_PADDING,
-    Math.min(rect.top, window.innerHeight - VIEWPORT_PADDING - tooltipHeight),
+    Math.min(rect.top, bottomLimit - tooltipHeight),
   );
 
   return createPortal(
     <div
-      ref={tooltipRef}
+      data-usage-chart-tooltip
       style={{
         position: "fixed",
         left,
         top,
-        pointerEvents: "none",
         zIndex: 9999,
         visibility: tooltipWidth > 0 ? "visible" : "hidden",
+        ...(side === "right"
+          ? { paddingLeft: TOOLTIP_GAP }
+          : { paddingRight: TOOLTIP_GAP }),
       }}
     >
-      {children}
+      <div ref={tooltipRef}>{children(bottomLimit - VIEWPORT_PADDING)}</div>
     </div>,
     document.body,
+  );
+}
+
+function isOverTooltip(target: EventTarget) {
+  return (
+    target instanceof Element &&
+    target.closest("[data-usage-chart-tooltip]") !== null
   );
 }
 
@@ -136,22 +159,27 @@ function UsageChartTooltip({
   quantityType,
   listRef,
   striped,
+  maxHeight,
 }: {
   date: number;
   items: UsageChartTooltipItem[];
   quantityType: QuantityType;
   listRef: React.RefObject<HTMLDivElement | null>;
   striped: boolean;
+  maxHeight: number;
 }) {
   const rowClassName = cn(
     "col-span-3 -mx-1.5 grid grid-cols-subgrid items-center rounded-sm px-1.5",
-    striped ? ["py-1", USAGE_LEGEND_STRIPE_CLASS_NAME] : "py-0.5",
+    striped ? ["py-1.5", USAGE_LEGEND_STRIPE_CLASS_NAME] : "py-0.5",
   );
   const showTotal = items.length > 1;
   const { ref: scrollRef, style: fadeStyle } =
     useScrollFadeMask<HTMLDivElement>(`${date}-${items.length}`);
   return (
-    <div className="max-w-96 min-w-48 rounded-md border bg-background-secondary px-3 py-2 text-xs text-content-primary shadow-md">
+    <div
+      style={{ maxHeight }}
+      className="flex max-w-96 min-w-48 flex-col rounded-md border bg-background-secondary px-3 py-2 text-xs text-content-primary shadow-md"
+    >
       <div className="mb-1.5 font-semibold">
         {new Date(date).toLocaleDateString("en-us", {
           weekday: "short",
@@ -161,8 +189,7 @@ function UsageChartTooltip({
           timeZone: "UTC",
         })}
       </div>
-      {/* The tooltip ignores the pointer, so the chart scrolls long lists on
-          wheel events. Keyed by day so each day's list starts at the top. */}
+      {/* Keyed by day so each day's list starts at the top. */}
       <div
         key={date}
         ref={(element) => {
@@ -170,7 +197,7 @@ function UsageChartTooltip({
           listRef.current = element;
         }}
         style={fadeStyle}
-        className="-mx-2 scrollbar grid max-h-[min(20rem,calc(100dvh-10rem))] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 overflow-y-auto px-2"
+        className="-mx-2 scrollbar grid max-h-63 min-h-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 overflow-y-auto px-2"
       >
         {items.map(({ key, name, value, className }) => (
           <div key={key} className={rowClassName}>
@@ -196,6 +223,72 @@ function UsageChartTooltip({
         </div>
       )}
     </div>
+  );
+}
+
+function DailyChartTooltipContent({
+  active,
+  payload,
+  label,
+  coordinate,
+  hideTooltip,
+  tooltipNames,
+  colorMap,
+  quantityType,
+  chartRef,
+  halfDayWidth,
+  listRef,
+  striped,
+}: Partial<TooltipContentProps<number, string>> & {
+  hideTooltip: boolean;
+  tooltipNames?: Map<string, React.ReactNode>;
+  colorMap?: Map<string, string>;
+  quantityType: QuantityType;
+  chartRef: React.RefObject<HTMLDivElement | null>;
+  halfDayWidth: number;
+  listRef: React.RefObject<HTMLDivElement | null>;
+  striped: boolean;
+}) {
+  const items = (payload ?? [])
+    .filter(({ value }) => (value as number) > 0)
+    .map((dataPoint) => {
+      const dataKey = dataPoint.dataKey as string;
+      return {
+        key: dataKey,
+        name: tooltipNames?.get(dataKey) ?? dataPoint.name,
+        value: dataPoint.value as number,
+        className: colorMap?.get(dataKey),
+      };
+    })
+    // Top of the stack first, matching the bars.
+    .reverse();
+  if (
+    hideTooltip ||
+    !coordinate ||
+    items.length === 0 ||
+    label === undefined ||
+    label === null
+  ) {
+    return null;
+  }
+  return (
+    <PortalTooltip
+      active={active}
+      coordinate={coordinate}
+      chartRef={chartRef}
+      halfDayWidth={halfDayWidth}
+    >
+      {(maxHeight) => (
+        <UsageChartTooltip
+          date={Number(label)}
+          items={items}
+          quantityType={quantityType}
+          listRef={listRef}
+          striped={striped}
+          maxHeight={maxHeight}
+        />
+      )}
+    </PortalTooltip>
   );
 }
 
@@ -251,6 +344,11 @@ export function DailyChart({
     useMeasure<HTMLDivElement>();
   const chartRef = useRef<HTMLDivElement>(null);
   const tooltipListRef = useRef<HTMLDivElement>(null);
+  const onMouseMoveCapture = (event: React.MouseEvent) => {
+    if (isOverTooltip(event.target)) {
+      event.stopPropagation();
+    }
+  };
   // Scrolls a long tooltip list with the wheel while the pointer is over the
   // chart. The page scrolls once the list reaches its end. A native listener
   // is used because React's wheel listener is passive and can't prevent the
@@ -297,7 +395,11 @@ export function DailyChart({
 
   return (
     <div ref={containerRef} className="h-full">
-      <div ref={chartRef} style={{ width: "100%", height: "100%" }}>
+      <div
+        ref={chartRef}
+        style={{ width: "100%", height: "100%" }}
+        onMouseMoveCapture={onMouseMoveCapture}
+      >
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} className="text-xs text-content-primary">
             <CartesianGrid
@@ -352,46 +454,18 @@ export function DailyChart({
               cursor={{
                 fill: undefined, // Set in globals.css
               }}
-              content={({ active, payload, label, coordinate }) => {
-                const items = (payload ?? [])
-                  .filter(({ value }) => (value as number) > 0)
-                  .map((dataPoint) => {
-                    const dataKey = dataPoint.dataKey as string;
-                    return {
-                      key: dataKey,
-                      name: tooltipNames?.get(dataKey) ?? dataPoint.name,
-                      value: dataPoint.value as number,
-                      className: colorMap?.get(dataKey),
-                    };
-                  })
-                  // Top of the stack first, matching the bars.
-                  .reverse();
-                if (
-                  hideTooltip ||
-                  !coordinate ||
-                  items.length === 0 ||
-                  label === undefined ||
-                  label === null
-                ) {
-                  return null;
-                }
-                return (
-                  <PortalTooltip
-                    active={active}
-                    coordinate={coordinate}
-                    chartRef={chartRef}
-                    halfDayWidth={halfDayWidth}
-                  >
-                    <UsageChartTooltip
-                      date={Number(label)}
-                      items={items}
-                      quantityType={quantityType}
-                      listRef={tooltipListRef}
-                      striped={striped}
-                    />
-                  </PortalTooltip>
-                );
-              }}
+              content={
+                <DailyChartTooltipContent
+                  hideTooltip={hideTooltip}
+                  tooltipNames={tooltipNames}
+                  colorMap={colorMap}
+                  quantityType={quantityType}
+                  chartRef={chartRef}
+                  halfDayWidth={halfDayWidth}
+                  listRef={tooltipListRef}
+                  striped={striped}
+                />
+              }
             />
             {children}
           </BarChart>

@@ -58,6 +58,8 @@ export function UsageLegend({
         ref={ref}
         style={style}
         className="scrollbar flex max-h-[max(10rem,calc(100dvh-40rem))] scrollbar-gutter-stable flex-col overflow-y-auto"
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- https://dequeuniversity.com/rules/axe/4.11/scrollable-region-focusable?application=axeAPI
+        tabIndex={0}
       >
         {children}
       </div>
