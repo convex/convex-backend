@@ -263,7 +263,6 @@ use model::{
         types::{
             EnvVarVisibility,
             EnvironmentVariable,
-            SECRET_ENV_VAR_PLACEHOLDER,
         },
         EnvironmentVariablesModel,
     },
@@ -1976,41 +1975,6 @@ impl<RT: Runtime> Application<RT> {
                 ));
             }
         }
-
-        // A client that lists the variables and writes them back sends the
-        // placeholder it was served for each secret. Those secrets keep
-        // their value.
-        let mut model = EnvironmentVariablesModel::new(tx);
-        let mut retained_changes = Vec::with_capacity(changes.len());
-        for change in changes {
-            if let EnvVarChange::Set {
-                variable,
-                visibility,
-            } = &change
-                && variable.value().as_ref() == SECRET_ENV_VAR_PLACEHOLDER
-            {
-                let keeps_secret = match visibility {
-                    Some(EnvVarVisibility::Secret) | None => {
-                        model.is_secret(variable.name()).await?
-                    },
-                    Some(EnvVarVisibility::Config) => false,
-                };
-                anyhow::ensure!(
-                    keeps_secret,
-                    ErrorMetadata::bad_request(
-                        "EnvironmentVariableValueIsPlaceholder",
-                        format!(
-                            "{SECRET_ENV_VAR_PLACEHOLDER} stands for the hidden value of a \
-                             secret, so {} can't be set to it. Provide the real value.",
-                            variable.name()
-                        ),
-                    )
-                );
-                continue;
-            }
-            retained_changes.push(change);
-        }
-        let changes = retained_changes;
 
         let set_vars: BTreeMap<EnvVarName, EnvVarValue> = changes
             .iter()

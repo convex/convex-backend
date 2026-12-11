@@ -84,9 +84,9 @@ use crate::{
     deploy_config2,
     deployment_jwks::deployment_jwks,
     environment_variables::{
+        legacy_update_environment_variables,
         list_environment_variables,
         platform_router,
-        update_environment_variables,
     },
     http_actions::http_action_handler,
     logs::{
@@ -307,7 +307,10 @@ pub fn router(st: LocalAppState) -> Router {
     let dashboard_routes = common_dashboard_routes()
         .merge(local_only_dashboard_routes)
         // Environment variable routes
-        .route("/update_environment_variables", post(update_environment_variables))
+        .route(
+            "/update_environment_variables",
+            post(legacy_update_environment_variables),
+        )
         .route("/list_environment_variables", get(list_environment_variables))
         // Canonical URL routes
         .route("/update_canonical_url", post(update_canonical_url))

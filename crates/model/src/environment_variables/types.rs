@@ -10,8 +10,10 @@ use serde::{
 use value::codegen_convex_serialization;
 
 /// Value that `npx convex env list` prints in place of a secret's real
-/// value. Setting a secret to this value keeps the stored one, so the output
-/// of `env list` can be fed back to `env set`. Kept in sync with
+/// value. The unversioned `POST /api/update_environment_variables`, which CLIs
+/// released before secrets call, rejects it as a value, since those CLIs may
+/// send back what `env list` printed. `/api/v1` treats it as an ordinary
+/// value. Kept in sync with
 /// `SECRET_ENV_VAR_PLACEHOLDER` in `npm-packages/system-udfs`.
 pub const SECRET_ENV_VAR_PLACEHOLDER: &str = "[Secret omitted]";
 

@@ -26,6 +26,7 @@ use model::environment_variables::{
         EnvVarValue,
         EnvVarVisibility,
         EnvironmentVariable,
+        SECRET_ENV_VAR_PLACEHOLDER,
     },
     EnvironmentVariablesModel,
 };
@@ -49,13 +50,9 @@ pub struct UpdateEnvVarRequest {
     value: Option<String>, // None → delete existing
     /// Whether the variable is a secret: functions can read it, but the
     /// dashboard, the CLI and this API can only overwrite or delete it.
-    /// When omitted, a variable that is already a secret or a config
-    /// variable stays one. A new variable is left undecided: readable like
-    /// a config variable until a later update decides.
-    ///
-    /// Setting a secret to `[Secret omitted]`, the placeholder that
-    /// `npx convex env list` prints in place of its value, leaves the value
-    /// as it is.
+    /// When omitted, a variable that is already a secret or a config keeps
+    /// its visibility. A new variable is left undecided: readable like a
+    /// config until a later update decides.
     // Left out of the OpenAPI spec until secrets are released.
     #[serde(default)]
     #[schema(ignore)]
@@ -175,6 +172,66 @@ pub async fn update_environment_variables(
         )
         .await?;
 
+    Ok(StatusCode::OK)
+}
+
+#[derive(Deserialize)]
+pub struct LegacyUpdateEnvVarRequest {
+    name: String,
+    value: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct LegacyUpdateEnvVarsRequest {
+    changes: Vec<LegacyUpdateEnvVarRequest>,
+    #[serde(default)]
+    member_id: Option<MemberId>,
+}
+
+/// `POST /api/update_environment_variables`, which the CLIs and dashboards
+/// released before secrets existed call. Its request and its empty reply are
+/// frozen: newer clients use `POST /api/v1/update_environment_variables`.
+///
+/// Those CLIs are served [`SECRET_ENV_VAR_PLACEHOLDER`] in place of a
+/// secret's value and may send it back, for instance when the output of
+/// `env list` is applied to another deployment, so that value is rejected.
+pub async fn legacy_update_environment_variables(
+    state: State<LocalAppState>,
+    identity: ExtractIdentity,
+    request_metadata: ExtractRequestMetadata,
+    Json(LegacyUpdateEnvVarsRequest { changes, member_id }): Json<LegacyUpdateEnvVarsRequest>,
+) -> Result<impl IntoResponse, HttpResponseError> {
+    if let Some(change) = changes
+        .iter()
+        .find(|change| change.value.as_deref() == Some(SECRET_ENV_VAR_PLACEHOLDER))
+    {
+        return Err(anyhow::anyhow!(ErrorMetadata::bad_request(
+            "EnvironmentVariableValueIsPlaceholder",
+            format!(
+                "{SECRET_ENV_VAR_PLACEHOLDER} stands for the hidden value of a secret, so {} \
+                 can't be set to it. Provide the real value.",
+                change.name
+            ),
+        ))
+        .into());
+    }
+    let changes = changes
+        .into_iter()
+        .map(
+            |LegacyUpdateEnvVarRequest { name, value }| UpdateEnvVarRequest {
+                name,
+                value,
+                secret: None,
+            },
+        )
+        .collect();
+    update_environment_variables(
+        state,
+        identity,
+        request_metadata,
+        Json(UpdateEnvVarsRequest { changes, member_id }),
+    )
+    .await?;
     Ok(StatusCode::OK)
 }
 
