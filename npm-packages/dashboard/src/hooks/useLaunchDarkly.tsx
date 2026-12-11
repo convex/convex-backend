@@ -4,6 +4,7 @@ import kebabCase from "lodash/kebabCase";
 export const flagDefaults: {
   allowDefaultEnvRollout: boolean;
   commandPaletteDeleteProjects: boolean;
+  deploymentBackupSchedule: boolean;
   deploymentCloudBackups: boolean;
   enableNewDashboardVersionNotification: boolean;
   connectionStateCheckIntervalMs: number;
@@ -33,6 +34,7 @@ export const flagDefaults: {
 } = {
   allowDefaultEnvRollout: false,
   commandPaletteDeleteProjects: false,
+  deploymentBackupSchedule: false,
   deploymentCloudBackups: false,
   enableNewDashboardVersionNotification: false,
   connectionStateCheckIntervalMs: 2500,

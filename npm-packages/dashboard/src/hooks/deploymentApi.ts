@@ -11,6 +11,11 @@ import { logDeploymentEvent } from "convex-analytics";
 import { reportHttpError } from "hooks/fetching";
 import { ConnectedDeploymentContext } from "@common/lib/deploymentContext";
 import { useLaunchDarkly } from "hooks/useLaunchDarkly";
+import {
+  ConfigurePeriodicBackupArgs,
+  PeriodicBackupConfig,
+} from "generatedApi";
+import useSWR, { useSWRConfig } from "swr";
 
 // The response is a `Content-Disposition: attachment`, so clicking a link to it
 // starts a download instead of navigating away from the dashboard.
@@ -137,34 +142,87 @@ function useDeploymentBackupPost() {
   const deploymentUrl = useDeploymentUrl();
   const authHeader = useDeploymentAuthHeader();
   return async (path: string, body: object, successToast: string) => {
-    const url = deploymentUrl + path;
     try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: {
-          Authorization: authHeader,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) {
-        const error = await res.json().catch(() => null);
-        reportHttpError("POST", url, {
-          code: error?.code ?? String(res.status),
-          message: error?.message ?? res.statusText,
-        });
-        toast(
-          "error",
-          error?.message ?? `Backup operation failed (HTTP ${res.status}).`,
-        );
-        return false;
-      }
+      await fetchDeploymentBackup(
+        deploymentUrl + path,
+        authHeader,
+        "POST",
+        body,
+      );
       toast("success", successToast);
       return true;
     } catch {
-      toast("error", "Could not reach the deployment.");
       return false;
     }
+  };
+}
+
+async function fetchDeploymentBackup(
+  url: string,
+  authHeader: string,
+  method: "GET" | "POST" | "PUT" | "DELETE",
+  body?: object,
+) {
+  const res = await fetch(url, {
+    method,
+    headers: {
+      Authorization: authHeader,
+      ...(body && { "Content-Type": "application/json" }),
+    },
+    body: JSON.stringify(body),
+  }).catch(() => {
+    const message = "Could not reach the deployment.";
+    if (method !== "GET") toast("error", message);
+    throw new Error(message);
+  });
+  if (!res.ok) {
+    const error = await res.json().catch(() => null);
+    reportHttpError(method, url, {
+      code: error?.code ?? String(res.status),
+      message: error?.message ?? res.statusText,
+    });
+    const message =
+      error?.message ?? `Backup operation failed (HTTP ${res.status}).`;
+    if (method !== "GET") toast("error", message);
+    throw new Error(message);
+  }
+  return res;
+}
+
+function useDeploymentBackupScheduleKey() {
+  const deploymentUrl = useDeploymentUrl();
+  const authHeader = useDeploymentAuthHeader();
+  return [`${deploymentUrl}/api/v1/backups/schedule`, authHeader] as const;
+}
+
+export function useGetDeploymentBackupSchedule(enabled: boolean) {
+  const key = useDeploymentBackupScheduleKey();
+  return useSWR(
+    enabled ? key : null,
+    async ([url, authHeader]): Promise<Omit<
+      PeriodicBackupConfig,
+      "sourceDeploymentId"
+    > | null> => (await fetchDeploymentBackup(url, authHeader, "GET")).json(),
+    { refreshInterval: 60000, revalidateOnFocus: true },
+  );
+}
+
+export function useUpdateDeploymentBackupSchedule() {
+  const key = useDeploymentBackupScheduleKey();
+  const { mutate } = useSWRConfig();
+  return async (args?: ConfigurePeriodicBackupArgs) => {
+    if (args) {
+      const { cronspec, expirationDeltaSecs, includeStorage } = args;
+      await fetchDeploymentBackup(...key, "PUT", {
+        cronspec,
+        expirationDeltaSecs,
+        includeStorage,
+      });
+    } else {
+      await fetchDeploymentBackup(...key, "DELETE");
+      toast("success", "Automatic backups are now disabled.");
+    }
+    await mutate(key);
   };
 }
 

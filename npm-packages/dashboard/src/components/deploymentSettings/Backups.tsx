@@ -73,9 +73,6 @@ export function Backups({
   const canCreate = useIsOperationAllowed("CreateBackups");
   const canImport = useIsOperationAllowed("ImportBackups");
   const canDelete = useIsOperationAllowed("DeleteBackups");
-  // Periodic backup config/disable are management-plane actions (not
-  // data-plane DeploymentOps), so they go through useHasCustomRolePermission
-  // directly instead of useIsOperationAllowed.
   const canConfigurePeriodicCustom = useHasCustomRolePermission(
     team.id,
     "deployment:backups:configurePeriodic",
@@ -280,7 +277,7 @@ export function AutomaticBackupSelector({
         `Updated automatic backups to include ${newValue ? "file storage" : "tables only"}.`,
       );
     } catch {
-      // `useBBMutation` has already toasted the failure, and dropping the
+      // The mutation already toasted the failure, and dropping the
       // pending value below falls back to the unchanged server value.
     } finally {
       // The mutation revalidates the config before it resolves, so the server
@@ -498,6 +495,8 @@ export function BackupScheduleSelectorInner({
             });
             toast("success", "Your backup schedule was modified.");
           }
+        } catch {
+          return;
         } finally {
           setIsSubmitting(false);
         }
