@@ -594,78 +594,81 @@ export function BusinessPlanSummary({
                 key={index}
                 className="group relative col-span-full grid min-h-10 grid-cols-subgrid items-center rounded-sm px-4 py-2 text-left transition-colors focus-within:bg-background-primary hover:bg-background-primary"
               >
-                <div className="flex items-center gap-2">
+                <SectionLabel title={section.title} detail={section.detail} />
+                <div className="flex animate-fadeInFromLoading items-center gap-2">
                   {showIncludedLimits &&
                     (entitlement !== undefined ? (
                       <Tooltip
                         aria-label={`${section.title} included usage`}
                         side="bottom"
                         tip={`Your team has used ${(100 * (displayedUsage / entitlement)).toFixed(2)}% of the included amount of ${section.title}.`}
-                        className="relative z-10 flex animate-fadeInFromLoading items-center rounded-sm focus-visible:ring-2 focus-visible:ring-border-selected"
+                        className="relative z-10 flex items-center rounded-sm focus-visible:ring-2 focus-visible:ring-border-selected"
                       >
                         <Donut current={displayedUsage} max={entitlement} />
                       </Tooltip>
                     ) : (
-                      // Keep sections without an included limit aligned with
+                      // Keep values without an included limit aligned with
                       // the gauged ones.
-                      <div className="hidden size-6 sm:block" />
+                      <div className="hidden size-6 shrink-0 sm:block" />
                     ))}
-                  <SectionLabel title={section.title} detail={section.detail} />
-                </div>
-                <div className="animate-fadeInFromLoading">
-                  {unavailableWhenFiltered ||
-                  (showIncluded &&
-                    (section.allOnDemand ||
-                      (showLedgerIncluded &&
-                        includedAmount === undefined &&
-                        section.metric !== "deploymentCount"))) ? (
-                    <EmptyValue />
-                  ) : aiCostFailed ? (
-                    <span className="text-content-secondary">Unavailable</span>
-                  ) : aiCostPending ? (
-                    <Loading fullHeight={false} className="h-4 w-16" />
-                  ) : showIncluded &&
-                    displayedUsage === 0 &&
-                    !(showIncludedLimits && entitlement !== undefined) ? (
-                    // "0 / limit" reads fine next to a cap, but a bare zero
-                    // looks like missing data.
-                    <EmptyValue />
-                  ) : (
-                    <span>
-                      {section.format(displayedUsage)}
-                      {section.suffix &&
-                        (!showIncludedLimits ? ` ${section.suffix}` : "")}
-                    </span>
-                  )}
-                  {showIncludedLimits &&
-                    entitlement !== undefined &&
-                    !unavailableWhenFiltered && (
-                      <span>
-                        {" "}
-                        / {section.format(entitlement)}
-                        {section.suffix ? ` ${section.suffix}` : ""}
-                      </span>
-                    )}
-                  {section.metric === "deploymentCount" &&
-                    !unavailableWhenFiltered &&
-                    isBusinessPlan &&
-                    pausedDeploymentCount !== undefined &&
-                    idleDeploymentCount !== undefined && (
+                  <div>
+                    {unavailableWhenFiltered ||
+                    (showIncluded &&
+                      (section.allOnDemand ||
+                        (showLedgerIncluded &&
+                          includedAmount === undefined &&
+                          section.metric !== "deploymentCount"))) ? (
+                      <EmptyValue />
+                    ) : aiCostFailed ? (
                       <span className="text-content-secondary">
-                        {" "}
-                        (
-                        {formatNumberCompact(
-                          Math.max(
-                            displayedUsage -
-                              pausedDeploymentCount -
-                              idleDeploymentCount,
-                            0,
-                          ),
-                        )}{" "}
-                        active · {formatNumberCompact(idleDeploymentCount)} idle
-                        · {formatNumberCompact(pausedDeploymentCount)} paused)
+                        Unavailable
+                      </span>
+                    ) : aiCostPending ? (
+                      <Loading fullHeight={false} className="h-4 w-16" />
+                    ) : showIncluded &&
+                      displayedUsage === 0 &&
+                      !(showIncludedLimits && entitlement !== undefined) ? (
+                      // "0 / limit" reads fine next to a cap, but a bare zero
+                      // looks like missing data.
+                      <EmptyValue />
+                    ) : (
+                      <span>
+                        {section.format(displayedUsage)}
+                        {section.suffix &&
+                          (!showIncludedLimits ? ` ${section.suffix}` : "")}
                       </span>
                     )}
+                    {showIncludedLimits &&
+                      entitlement !== undefined &&
+                      !unavailableWhenFiltered && (
+                        <span>
+                          {" "}
+                          / {section.format(entitlement)}
+                          {section.suffix ? ` ${section.suffix}` : ""}
+                        </span>
+                      )}
+                    {section.metric === "deploymentCount" &&
+                      !unavailableWhenFiltered &&
+                      isBusinessPlan &&
+                      pausedDeploymentCount !== undefined &&
+                      idleDeploymentCount !== undefined && (
+                        <span className="text-content-secondary">
+                          {" "}
+                          (
+                          {formatNumberCompact(
+                            Math.max(
+                              displayedUsage -
+                                pausedDeploymentCount -
+                                idleDeploymentCount,
+                              0,
+                            ),
+                          )}{" "}
+                          active · {formatNumberCompact(idleDeploymentCount)}{" "}
+                          idle · {formatNumberCompact(pausedDeploymentCount)}{" "}
+                          paused)
+                        </span>
+                      )}
+                  </div>
                 </div>
                 {showIncluded && (
                   <div className="animate-fadeInFromLoading">
