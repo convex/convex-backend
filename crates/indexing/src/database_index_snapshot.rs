@@ -1,7 +1,10 @@
 use std::{
     collections::BTreeMap,
     fmt::Debug,
-    ops::RangeBounds,
+    ops::{
+        Bound,
+        RangeBounds,
+    },
     sync::{
         Arc,
         LazyLock,
@@ -24,10 +27,9 @@ use common::{
     document_index_keys::DatabaseIndexWrite,
     index::IndexKeyBytes,
     interval::{
-        EndRef,
         Interval,
+        IntervalRef,
         IntervalSet,
-        StartIncluded,
     },
     knobs::{
         INDEX_CACHE_VERIFY_PERCENT,
@@ -58,7 +60,6 @@ use futures::{
     StreamExt as _,
 };
 use imbl::OrdMap;
-use itertools::Itertools;
 use value::{
     DeveloperDocumentId,
     TableMapping,
@@ -407,9 +408,12 @@ impl DatabaseIndexSnapshot {
         }
 
         // Next, try the transaction cache.
-        let cache_results =
-            self.cache
-                .get(index.id(), &range_request.interval, range_request.order);
+        let cache_results = self.cache.get_page(
+            index.id(),
+            &range_request.interval,
+            range_request.order,
+            range_request.max_size,
+        );
         Ok(RangeFetchResult::NonCached {
             index,
             cache_results,
@@ -694,11 +698,23 @@ impl IndexDocuments {
         self.total_size
     }
 
-    fn range(
-        &self,
-        range: impl RangeBounds<IndexKeyBytes>,
-    ) -> impl DoubleEndedIterator<Item = (&IndexKeyBytes, &(Timestamp, PackedDocument))> {
-        self.docs.range(range)
+    fn range<'a>(
+        &'a self,
+        interval: IntervalRef<'a>,
+        order: &'a Order,
+    ) -> impl Iterator<Item = (&'a IndexKeyBytes, &'a (Timestamp, PackedDocument))> + 'a {
+        // Seek from the requested end. A short page can stop before reaching
+        // the opposite bound without a second tree search.
+        let bounds = match order {
+            Order::Asc => (interval.start_bound(), Bound::Unbounded),
+            Order::Desc => (Bound::Unbounded, interval.end_bound()),
+        };
+        order
+            .apply(self.docs.range::<_, [u8]>(bounds))
+            .take_while(move |(key, _)| match order {
+                Order::Asc => interval.end.greater_than(&key[..]),
+                Order::Desc => interval.start <= &key[..],
+            })
     }
 }
 
@@ -777,6 +793,16 @@ impl DatabaseIndexSnapshotCache {
         interval: &Interval,
         order: Order,
     ) -> Vec<DatabaseIndexSnapshotCacheResult> {
+        self.get_page(index_id, interval, order, usize::MAX)
+    }
+
+    fn get_page(
+        &self,
+        index_id: IndexId,
+        interval: &Interval,
+        order: Order,
+        max_size: usize,
+    ) -> Vec<DatabaseIndexSnapshotCacheResult> {
         let index_docs = match self.documents.get(&index_id) {
             None => {
                 return vec![DatabaseIndexSnapshotCacheResult::CacheMiss(
@@ -785,11 +811,15 @@ impl DatabaseIndexSnapshotCache {
             },
             Some(index_docs) => index_docs,
         };
-        let components = index_docs
+        let mut components = index_docs
             .interval_set
             .split_interval_components(interval.as_ref());
-        let mut results = vec![];
-        let mut cache_hit_count = 0;
+        // Point reads usually have a single component. Keep it off the heap.
+        let Some(first) = components.next() else {
+            return vec![];
+        };
+        let mut rest = vec![];
+        let mut cache_hit_count = usize::from(first.0);
         for (in_set, component_interval) in components {
             // There are better ways to pick which cached intervals to use
             // (use the biggest ones, allow an extra if it's at the end),
@@ -797,33 +827,45 @@ impl DatabaseIndexSnapshotCache {
             // use-case requires it. For now we pick the first cached ranges
             // until we hit `MAX_CACHED_RANGES_PER_INTERVAL`.
             if cache_hit_count >= MAX_CACHED_RANGES_PER_INTERVAL {
-                results.push(DatabaseIndexSnapshotCacheResult::CacheMiss(Interval {
-                    start: StartIncluded(component_interval.start.to_vec().into()),
-                    end: interval.end.clone(),
-                }));
+                rest.push((
+                    false,
+                    IntervalRef {
+                        start: component_interval.start,
+                        end: interval.end.as_ref(),
+                    },
+                ));
                 break;
             }
             if in_set {
                 cache_hit_count += 1;
-                let range = index_docs
-                    .range(
-                        // TODO: `to_vec()` is not necessary
-                        IndexKeyBytes(component_interval.start.to_vec())..,
-                    )
-                    .take_while(|&(key, _)| match &component_interval.end {
-                        EndRef::Excluded(end) => key[..] < end[..],
-                        EndRef::Unbounded => true,
-                    });
-                results.extend(range.map(|(index_key, (ts, doc))| {
-                    DatabaseIndexSnapshotCacheResult::Document(index_key.clone(), *ts, doc.clone())
-                }));
+            }
+            rest.push((in_set, component_interval));
+        }
+
+        // The fetcher stops once it has a page. Every cached row it could
+        // consume is among the first max_size cached rows in query order.
+        // Keep all miss markers because they also determine whether to spawn
+        // a persistence task. A zero-size request originally stops after its
+        // first result.
+        let mut remaining = max_size.max(1);
+        let mut results = vec![];
+        for (in_set, component) in order.apply(std::iter::once(first).chain(rest)) {
+            if in_set {
+                for (key, (ts, doc)) in index_docs.range(component, &order).take(remaining) {
+                    results.push(DatabaseIndexSnapshotCacheResult::Document(
+                        key.clone(),
+                        *ts,
+                        doc.clone(),
+                    ));
+                    remaining -= 1;
+                }
             } else {
                 results.push(DatabaseIndexSnapshotCacheResult::CacheMiss(
-                    component_interval.to_owned(),
+                    component.to_owned(),
                 ));
             }
         }
-        order.apply(results.into_iter()).collect_vec()
+        results
     }
 
     /// Remove all documents for a single index from the cache.
@@ -947,4 +989,85 @@ pub fn index_not_a_database_index_error(name: &IndexName) -> ErrorMetadata {
         "IndexNotADatabaseIndex",
         format!("Index {name} is not a database index"),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use common::{
+        document::{
+            CreationTime,
+            ResolvedDocument,
+        },
+        interval::{
+            End,
+            StartIncluded,
+        },
+    };
+    use value::{
+        ConvexObject,
+        InternalId,
+        ResolvedDocumentId,
+    };
+
+    use super::*;
+
+    #[test]
+    fn cached_page_keeps_miss_plan_and_bounds_document_clones() -> anyhow::Result<()> {
+        let mut cache = DatabaseIndexSnapshotCache::new();
+        let index = IndexId(InternalId::MIN);
+        let doc = PackedDocument::pack(&ResolvedDocument::new(
+            ResolvedDocumentId::MIN,
+            CreationTime::try_from(1.0)?,
+            ConvexObject::empty(),
+        )?);
+        for key in [1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15] {
+            assert!(cache.populate(
+                index,
+                false,
+                &IndexKeyBytes(vec![key]),
+                Timestamp::MIN,
+                doc.clone()
+            ));
+        }
+        let miss = |start: &[u8], end: Option<u8>| Interval {
+            start: StartIncluded(start.to_vec().into()),
+            end: end.map_or(End::Unbounded, |end| End::Excluded(vec![end].into())),
+        };
+        // Only the first three hit ranges are used. The suffix still goes to
+        // persistence even though it includes cached keys.
+        let ascending_misses = vec![
+            miss(&[], Some(1)),
+            miss(&[4], Some(5)),
+            miss(&[8], Some(9)),
+            miss(&[12], None),
+        ];
+        for (order, expected_key) in [(Order::Asc, 1), (Order::Desc, 11)] {
+            let plan = cache.get_page(index, &Interval::all(), order, 1);
+            let docs: Vec<_> = plan
+                .iter()
+                .enumerate()
+                .filter_map(|(position, result)| match result {
+                    DatabaseIndexSnapshotCacheResult::Document(key, ..) => {
+                        Some((position, key.0.clone()))
+                    },
+                    DatabaseIndexSnapshotCacheResult::CacheMiss(_) => None,
+                })
+                .collect();
+            assert_eq!(docs, vec![(1, vec![expected_key])]);
+            let misses: Vec<_> = plan
+                .into_iter()
+                .filter_map(|result| match result {
+                    DatabaseIndexSnapshotCacheResult::CacheMiss(interval) => Some(interval),
+                    DatabaseIndexSnapshotCacheResult::Document(..) => None,
+                })
+                .collect();
+            assert_eq!(
+                misses,
+                order
+                    .apply(ascending_misses.iter().cloned())
+                    .collect::<Vec<_>>()
+            );
+        }
+        Ok(())
+    }
 }
