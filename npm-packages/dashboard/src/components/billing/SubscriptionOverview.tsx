@@ -250,14 +250,8 @@ export function SubscriptionOverview({
 }
 
 function PrepaidCreditsContainer({ team }: { team: TeamResponse }) {
-  const { promos } = useLaunchDarkly();
-  // A null team id pauses the query, so an unflagged team costs no Orb call.
-  const creditsResult = useListCredits(promos ? team.id : null);
-  if (
-    !promos ||
-    creditsResult.status !== "ok" ||
-    creditsResult.data.length === 0
-  ) {
+  const creditsResult = useListCredits(team.id);
+  if (creditsResult.status !== "ok" || creditsResult.data.length === 0) {
     return null;
   }
   return <PrepaidCredits credits={creditsResult.data} />;

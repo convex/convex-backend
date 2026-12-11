@@ -26,7 +26,7 @@ import {
 
 export function TeamIntegrations({ team }: { team: TeamResponse }) {
   const [search, setSearch] = useState("");
-  const { s3ExportIntegration, teamIntegrationsPage } = useLaunchDarkly();
+  const { teamIntegrationsPage } = useLaunchDarkly();
   const isTeamAdmin = useIsCurrentMemberTeamAdmin();
   const canConnectCustom = useHasCustomRolePermission(
     team.id,
@@ -64,11 +64,9 @@ export function TeamIntegrations({ team }: { team: TeamResponse }) {
       Exclude<IntegrationType, "workos">,
       (typeof DEPLOYMENT_INTEGRATIONS)[keyof typeof DEPLOYMENT_INTEGRATIONS],
     ][]
-  )
-    .filter(([kind]) => kind !== "s3Export" || s3ExportIntegration)
-    .filter(([kind, { description }]) =>
-      matches(integrationName(kind), integrationCategory(kind), description),
-    );
+  ).filter(([kind, { description }]) =>
+    matches(integrationName(kind), integrationCategory(kind), description),
+  );
 
   return (
     <div className="flex flex-col gap-6">

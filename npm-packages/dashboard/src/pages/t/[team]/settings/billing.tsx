@@ -26,12 +26,10 @@ import { planNameMap } from "components/billing/planCards/PlanCard";
 import { OpenInVercel } from "components/OpenInVercel";
 import startCase from "lodash/startCase";
 import { PromoCodeModalContainer } from "components/billing/PromoCodeModal";
-import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 
 export { getServerSideProps } from "lib/ssr";
 
 function Billing({ team }: { team: TeamResponse }) {
-  const { promos } = useLaunchDarkly();
   const { subscription: orbSub, isLoading: isOrbSubLoading } =
     useTeamOrbSubscription(team.id);
 
@@ -68,7 +66,7 @@ function Billing({ team }: { team: TeamResponse }) {
 
   return (
     <div className="-mx-6 flex grow flex-col">
-      {promos && promoCode !== undefined && (
+      {promoCode !== undefined && (
         <PromoCodeModalContainer code={promoCode} initialTeam={team} />
       )}
       <div className="sticky top-0 z-10 -mt-6 flex items-center gap-2 bg-background-primary p-6">

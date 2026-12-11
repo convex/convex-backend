@@ -361,11 +361,7 @@ export type DeploymentInfo = (
   workosIntegrationEnabled: boolean;
   /** Shows schema validation and index backfill progress on the health page. */
   healthDeployProgressEnabled: boolean;
-  s3ExportIntegrationEnabled: boolean;
   connectionStateCheckIntervalMs: number;
-  /** Whether the Fivetran integration card reports the progress of active
-   *  data syncs. */
-  showFivetranSyncProgress: boolean;
   /** Renders the functions sidebar as a virtualized tree. */
   virtualizedFunctionsSidebarEnabled: boolean;
   /** Lets environment variables be created as secrets or turned into one. */

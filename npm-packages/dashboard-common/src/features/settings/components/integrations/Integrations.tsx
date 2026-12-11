@@ -38,7 +38,7 @@ export function Integrations({
   >["data"];
   onAddedIntegration?: (kind: string) => void;
 }) {
-  const { workosIntegrationEnabled, s3ExportIntegrationEnabled } = useContext(
+  const { workosIntegrationEnabled, isSelfHosted } = useContext(
     DeploymentInfoContext,
   );
   const { useIsOperationAllowed } = useContext(PermissionsContext);
@@ -82,22 +82,9 @@ export function Integrations({
       } as ExceptionReportingIntegration;
     });
 
-  // Analytics export destinations live in the same table as log streams, but are
-  // gated on the streaming export entitlement rather than log streaming, and
-  // each destination rolls out behind its own flag.
-  const analyticsIntegrationEnabled: Record<
-    AnalyticsIntegration["kind"],
-    boolean
-  > = {
-    s3Export: s3ExportIntegrationEnabled,
-  };
   const analyticsIntegrations: AnalyticsIntegration[] =
     ANALYTICS_INTEGRATIONS.filter(
-      // A destination configured before its flag was turned back off stays
-      // listed, so it can still be edited or deleted.
-      (kind) =>
-        analyticsIntegrationEnabled[kind] ||
-        configuredIntegrationsMap[kind] !== undefined,
+      (kind) => !isSelfHosted || configuredIntegrationsMap[kind] !== undefined,
     ).map(
       (kind) =>
         ({

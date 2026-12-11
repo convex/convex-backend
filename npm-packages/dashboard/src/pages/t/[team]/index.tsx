@@ -128,8 +128,8 @@ function TeamContent({
   );
 
   const [status, setStatus] = useState<ProjectStatus>("live");
-  const { tagEditUi, projectRecovery } = useLaunchDarkly();
-  const canViewDeleted = projectRecovery && team.managedBy !== "vercel";
+  const { tagEditUi } = useLaunchDarkly();
+  const canViewDeleted = team.managedBy !== "vercel";
   const showDeleted = canViewDeleted && status === "deleted";
   const canListTags = useHasCustomRolePermission(
     team.id,

@@ -229,9 +229,8 @@ function pendingS3Export(): S3Export {
   return existing;
 }
 
-// Each Analytics export destination is behind its own LaunchDarkly flag.
 const renderS3Export = (sinks: S3Export[]) => () =>
-  renderIntegrations({ s3ExportIntegrationEnabled: true }, sinks);
+  renderIntegrations({}, sinks);
 
 const freezeNow = () => {
   const realNow = Date.now;

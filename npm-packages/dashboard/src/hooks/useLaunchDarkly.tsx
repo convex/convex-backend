@@ -9,10 +9,7 @@ export const flagDefaults: {
   connectionStateCheckIntervalMs: number;
   ephemeralZipExportToken: boolean;
   directorySync: boolean;
-  promos: boolean;
   dashboardShowCashUsage: boolean;
-  s3ExportIntegration: boolean;
-  showFivetranSyncProgress: boolean;
   supportTicketForAllPlans: boolean;
   healthDeployProgress: boolean;
   virtualizedFunctionsSidebar: boolean;
@@ -24,7 +21,6 @@ export const flagDefaults: {
   dailyUsageSummaries: boolean;
   showLegacyKeyUsage: boolean;
   teamIntegrationsPage: boolean;
-  projectRecovery: boolean;
   deploymentRecovery: boolean;
   selfServiceTaxId: boolean;
   agentsPage: boolean;
@@ -41,10 +37,7 @@ export const flagDefaults: {
   connectionStateCheckIntervalMs: 2500,
   ephemeralZipExportToken: false,
   directorySync: false,
-  promos: false,
   dashboardShowCashUsage: false,
-  s3ExportIntegration: false,
-  showFivetranSyncProgress: false,
   supportTicketForAllPlans: false,
   healthDeployProgress: false,
   virtualizedFunctionsSidebar: false,
@@ -56,7 +49,6 @@ export const flagDefaults: {
   dailyUsageSummaries: false,
   showLegacyKeyUsage: false,
   teamIntegrationsPage: false,
-  projectRecovery: false,
   deploymentRecovery: false,
   selfServiceTaxId: false,
   agentsPage: false,

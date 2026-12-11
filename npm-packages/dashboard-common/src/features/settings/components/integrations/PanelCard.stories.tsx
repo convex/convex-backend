@@ -9,6 +9,7 @@ import { mocked, screen, userEvent, waitFor, within } from "storybook/test";
 import {
   ConnectedDeploymentContext,
   DeploymentInfoContext,
+  PermissionsContext,
 } from "@common/lib/deploymentContext";
 import { AnalyticsIntegration } from "@common/lib/integrationHelpers";
 import { mockDeploymentInfo } from "@common/lib/mockDeploymentInfo";
@@ -135,14 +136,7 @@ const meta = {
       .mockImplementation((enabled) => (enabled ? syncs : undefined));
   },
   render: (args) => (
-    <DeploymentInfoContext.Provider
-      value={
-        {
-          ...mockDeploymentInfo,
-          showFivetranSyncProgress: true,
-        } as ContextType<typeof DeploymentInfoContext>
-      }
-    >
+    <DeploymentInfoContext.Provider value={mockDeploymentInfo}>
       <PanelCard {...args} />
     </DeploymentInfoContext.Provider>
   ),
@@ -335,25 +329,25 @@ export const FivetranMissingEntitlement: Story = {
   },
 };
 
-// `showFivetranSyncProgress` off is the default everywhere until the flag is
-// rolled out, so the card must look exactly like FivetranNoActiveSync even
-// with a sync in flight.
-export const FivetranSyncProgressFlagOff: Story = {
+export const FivetranMissingViewDataPermission: Story = {
   parameters: { activeDataSyncs: activeSyncs },
-  render: (args) => (
-    <DeploymentInfoContext.Provider
-      value={mockDeploymentInfo as ContextType<typeof DeploymentInfoContext>}
-    >
-      <PanelCard {...args} />
-    </DeploymentInfoContext.Provider>
-  ),
+  decorators: [
+    (Story) => (
+      <PermissionsContext.Provider
+        value={{
+          canViewDataCached: false,
+          useIsOperationAllowed: (operation) => operation !== "ViewData",
+        }}
+      >
+        <Story />
+      </PermissionsContext.Provider>
+    ),
+  ],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => canvas.getByText("Get Started"));
-    // Asserting the gate itself, rather than the indicator being absent --
-    // which would also hold while a listing was merely still in flight.
     if (mocked(useActiveDataSyncs).mock.calls.some(([enabled]) => enabled)) {
-      throw new Error("listed active syncs while the flag is off");
+      throw new Error("listed active syncs without the ViewData permission");
     }
   },
 };
