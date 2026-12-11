@@ -199,6 +199,7 @@ use crate::{
     validate_env_var_values,
     Application,
     ApplyConfigArgs,
+    AuditedCommit,
     ConfigMetadataAndSchema,
 };
 
@@ -905,8 +906,8 @@ impl<RT: Runtime> Application<RT> {
 
         let finish_push_write_source = "finish_push";
 
-        let (diff, ts) = self
-            .execute_with_audit_log_events_and_occ_retries_with_timestamp(
+        let (diff, AuditedCommit { ts, .. }) = self
+            .execute_audited_with_occ_retries(
                 identity.clone(),
                 request_context.request_metadata.clone(),
                 finish_push_write_source,

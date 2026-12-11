@@ -475,6 +475,11 @@ use crate::{
     worker_handles::WorkerHandles,
 };
 
+pub struct AuditedCommit {
+    pub ts: Timestamp,
+    pub occ_retry_stats: OccRetryStats,
+}
+
 pub struct ConfigMetadataAndSchema {
     pub config_metadata: ConfigMetadata,
     pub schema: Option<DatabaseSchema>,
@@ -2384,13 +2389,15 @@ impl<RT: Runtime> Application<RT> {
         apply_config_args: ApplyConfigArgs,
     ) -> anyhow::Result<(ConfigMetadataAndSchema, OccRetryStats)> {
         let runner = self.runner.clone();
-        self.execute_with_audit_log_events_and_occ_retries_reporting_stats(
+        self.execute_audited_with_occ_retries(
             identity,
             request_metadata,
             "apply_config",
+            MAX_OCC_FAILURES,
             |tx| Self::_apply_config(runner.clone(), tx, apply_config_args.clone()).into(),
         )
         .await
+        .map(|(config, commit)| (config, commit.occ_retry_stats))
     }
 
     #[fastrace::trace]
@@ -3621,15 +3628,24 @@ impl<RT: Runtime> Application<RT> {
             .insert_with_member_override(events.clone(), member_id_override, &request_metadata)
             .await?;
         let ts = database.commit(transaction, write_source).await?;
+        Self::send_audit_logs(log_sender, events, ts)?;
+        Ok(ts)
+    }
+
+    // TODO CX-5139 Remove this when audit logs are being processed in LogManager.
+    fn send_audit_logs(
+        log_sender: &dyn LogSender,
+        events: Vec<DeploymentAuditLogEvent>,
+        ts: Timestamp,
+    ) -> anyhow::Result<()> {
         let logs = events
             .into_iter()
             .map(|event| {
                 DeploymentAuditLogEvent::to_log_event(event, UnixTimestamp::from_nanos(ts.into()))
             })
             .try_collect()?;
-
         log_sender.send_logs(logs);
-        Ok(ts)
+        Ok(())
     }
 
     // TODO CX-5139 Remove this when audit logs are being processed in LogManager.
@@ -3653,6 +3669,8 @@ impl<RT: Runtime> Application<RT> {
         Ok((t, events))
     }
 
+    /// [`Self::execute_audited_with_occ_retries`] with the default OCC retry
+    /// limit, for callers that need only `f`'s result.
     pub async fn execute_with_audit_log_events_and_occ_retries<'a, F, T>(
         &self,
         identity: Identity,
@@ -3668,48 +3686,29 @@ impl<RT: Runtime> Application<RT> {
         )
             -> ShortBoxFuture<'b, 'a, anyhow::Result<(T, Vec<DeploymentAuditLogEvent>)>>,
     {
-        self.execute_with_audit_log_events_and_occ_retries_with_pause_client(
+        self.execute_audited_with_occ_retries(
             identity,
             request_metadata,
             write_source,
+            MAX_OCC_FAILURES,
             f,
         )
         .await
         .map(|(t, _)| t)
     }
 
-    pub async fn execute_with_audit_log_events_and_occ_retries_reporting_stats<'a, F, T>(
-        &self,
-        identity: Identity,
-        request_metadata: RequestMetadata,
-        write_source: impl Into<WriteSource>,
-        f: F,
-    ) -> anyhow::Result<(T, OccRetryStats)>
-    where
-        F: Send + Sync,
-        T: Send + 'static,
-        F: for<'b> Fn(
-            &'b mut Transaction<RT>,
-        )
-            -> ShortBoxFuture<'b, 'a, anyhow::Result<(T, Vec<DeploymentAuditLogEvent>)>>,
-    {
-        self.execute_with_audit_log_events_and_occ_retries_with_pause_client(
-            identity,
-            request_metadata,
-            write_source,
-            f,
-        )
-        .await
-    }
-
-    pub async fn execute_with_audit_log_events_and_occ_retries_with_timestamp<'a, F, T>(
+    /// Runs `f` in a transaction, retrying up to `max_occ_failures` times on
+    /// OCC conflicts, and records the audit log events `f` returns as
+    /// documents in the same transaction. The events reach the log manager
+    /// only after the commit succeeds, stamped with the commit timestamp.
+    pub async fn execute_audited_with_occ_retries<'a, F, T>(
         &self,
         identity: Identity,
         request_metadata: RequestMetadata,
         write_source: impl Into<WriteSource>,
         max_occ_failures: u32,
         f: F,
-    ) -> anyhow::Result<(T, Timestamp)>
+    ) -> anyhow::Result<(T, AuditedCommit)>
     where
         F: Send + Sync,
         T: Send + 'static,
@@ -3718,8 +3717,8 @@ impl<RT: Runtime> Application<RT> {
         )
             -> ShortBoxFuture<'b, 'a, anyhow::Result<(T, Vec<DeploymentAuditLogEvent>)>>,
     {
-        let db = self.database.clone();
-        let (ts, (t, events), _stats) = db
+        let (ts, (t, events), occ_retry_stats) = self
+            .database
             .execute_with_occ_retries(
                 identity,
                 FunctionUsageTracker::new(),
@@ -3731,57 +3730,14 @@ impl<RT: Runtime> Application<RT> {
                 },
             )
             .await?;
-        // Send deployment audit logs
-        let logs = events
-            .into_iter()
-            .map(|event| {
-                DeploymentAuditLogEvent::to_log_event(event, UnixTimestamp::from_nanos(ts.into()))
-            })
-            .try_collect()?;
-
-        self.log_manager_client.send_logs(logs);
-        Ok((t, ts))
-    }
-
-    pub async fn execute_with_audit_log_events_and_occ_retries_with_pause_client<'a, F, T>(
-        &self,
-        identity: Identity,
-        request_metadata: RequestMetadata,
-        write_source: impl Into<WriteSource>,
-        f: F,
-    ) -> anyhow::Result<(T, OccRetryStats)>
-    where
-        F: Send + Sync,
-        T: Send + 'static,
-        F: for<'b> Fn(
-            &'b mut Transaction<RT>,
-        )
-            -> ShortBoxFuture<'b, 'a, anyhow::Result<(T, Vec<DeploymentAuditLogEvent>)>>,
-    {
-        let db = self.database.clone();
-        let (ts, (t, events), stats) = db
-            .execute_with_occ_retries(
-                identity,
-                FunctionUsageTracker::new(),
-                MAX_OCC_FAILURES,
-                write_source,
-                |tx| {
-                    Self::insert_deployment_audit_log_events(tx, &f, request_metadata.clone())
-                        .into()
-                },
-            )
-            .await?;
-        // Send deployment audit logs
-        // TODO CX-5139 Remove this when audit logs are being processed in LogManager.
-        let logs = events
-            .into_iter()
-            .map(|event| {
-                DeploymentAuditLogEvent::to_log_event(event, UnixTimestamp::from_nanos(ts.into()))
-            })
-            .try_collect()?;
-
-        self.log_manager_client.send_logs(logs);
-        Ok((t, stats))
+        Self::send_audit_logs(&self.log_manager_client, events, ts)?;
+        Ok((
+            t,
+            AuditedCommit {
+                ts,
+                occ_retry_stats,
+            },
+        ))
     }
 
     pub async fn execute_with_occ_retries<'a, T, F>(
