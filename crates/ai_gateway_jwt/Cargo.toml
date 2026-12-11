@@ -15,7 +15,6 @@ chrono = { workspace = true }
 common = { workspace = true }
 rsa = { workspace = true }
 serde = { workspace = true }
-sha2 = { workspace = true, features = ["oid"] }
 thiserror = { workspace = true }
 
 [dev-dependencies]

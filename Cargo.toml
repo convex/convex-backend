@@ -182,7 +182,7 @@ regex = "1"
 reqwest = { version = "0.13", features = [ "json", "query", "stream", "gzip", "rustls" ] }
 reqwest-middleware = "0.5.1"
 roles = { path = "crates/roles" }
-rsa = "0.9.6"
+rsa = { version = "0.10.0", features = [ "pkcs1v15" ] }
 runtime = { path = "crates/runtime" }
 rusqlite = { version = "0.41", features = [ "bundled" ] }
 rustls = { version = "0.23", default-features = false }
@@ -337,7 +337,7 @@ codegen-units = 16
 opt-level = 3
 codegen-units = 16
 
-[profile.dev.package.num-bigint-dig]
+[profile.dev.package.crypto-bigint]
 opt-level = 3
 codegen-units = 16
 

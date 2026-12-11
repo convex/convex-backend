@@ -50,19 +50,19 @@ use chrono::{
 };
 use rsa::{
     pkcs1v15::SigningKey,
+    sha2::Sha256,
     signature::{
         SignatureEncoding,
         Signer,
     },
-    BigUint,
-    RsaPrivateKey,
-    RsaPublicKey,
+    BoxedUint,
+    PrivateKey,
+    PublicKey,
 };
 use serde::{
     de::DeserializeOwned,
     Serialize,
 };
-use sha2::Sha256;
 
 /// Limits decoding work on untrusted tokens before parsing.
 pub const MAX_JWT_SIZE: usize = 8 * 1024;
@@ -129,8 +129,8 @@ impl PartialEq for Rs256JwtSigner {
     fn eq(&self, other: &Self) -> bool {
         // Matching modulus and exponent identify the same RSA key, so the public
         // half detects a rotated key. `SigningKey` has no comparison of its own.
-        fn public_half(signing_key: &SigningKey<Sha256>) -> RsaPublicKey {
-            AsRef::<RsaPrivateKey>::as_ref(signing_key).to_public_key()
+        fn public_half(signing_key: &SigningKey<Sha256>) -> PublicKey {
+            AsRef::<PrivateKey>::as_ref(signing_key).to_public_key()
         }
         self.key_id == other.key_id
             && public_half(&self.signing_key) == public_half(&other.signing_key)
@@ -156,13 +156,13 @@ impl Rs256JwtSigner {
         let (Some(d), Some(p), Some(q)) = (parameters.d, parameters.p, parameters.q) else {
             bail!("invalid JWT signing key");
         };
-        let private_key = RsaPrivateKey::from_components(
-            BigUint::from_bytes_be(&parameters.n.to_bytes_be()),
-            BigUint::from_bytes_be(&parameters.e.to_bytes_be()),
-            BigUint::from_bytes_be(&d.to_bytes_be()),
+        let private_key = PrivateKey::from_components(
+            BoxedUint::from_be_slice_vartime(&parameters.n.to_bytes_be()),
+            BoxedUint::from_be_slice_vartime(&parameters.e.to_bytes_be()),
+            BoxedUint::from_be_slice_vartime(&d.to_bytes_be()),
             vec![
-                BigUint::from_bytes_be(&p.to_bytes_be()),
-                BigUint::from_bytes_be(&q.to_bytes_be()),
+                BoxedUint::from_be_slice_vartime(&p.to_bytes_be()),
+                BoxedUint::from_be_slice_vartime(&q.to_bytes_be()),
             ],
         )
         .context("invalid JWT signing key")?;
@@ -389,9 +389,9 @@ fn validate_public_verification_key(key: &JWK<Empty>) -> anyhow::Result<&str> {
             && parameters.other_primes_info.is_none(),
         "invalid JWT verification key"
     );
-    RsaPublicKey::new(
-        BigUint::from_bytes_be(&parameters.n.to_bytes_be()),
-        BigUint::from_bytes_be(&parameters.e.to_bytes_be()),
+    PublicKey::new(
+        BoxedUint::from_be_slice_vartime(&parameters.n.to_bytes_be()),
+        BoxedUint::from_be_slice_vartime(&parameters.e.to_bytes_be()),
     )
     .context("invalid JWT verification key")?;
     Ok(key_id)
