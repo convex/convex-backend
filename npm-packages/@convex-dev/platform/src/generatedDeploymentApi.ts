@@ -1083,6 +1083,8 @@ export interface components {
         };
         /** @enum {string} */
         DeploymentType: "dev" | "prod" | "preview" | "custom";
+        /** @description A variable as it is before or after a change. */
+        EnvVarStateResponse: Record<string, never>;
         /**
          * Excluded
          * @description The literal string `"excluded"`, excluding the item entirely.
@@ -1375,8 +1377,26 @@ export interface components {
             name: string;
             value?: string | null;
         };
+        UpdateEnvVarResponse: {
+            name: string;
+            before: null | components["schemas"]["EnvVarStateResponse"];
+            after: null | components["schemas"]["EnvVarStateResponse"];
+            /** @description Whether the variable's value differs from before: true when the update
+             *     created the variable, deleted it or set a different value. A change of
+             *     visibility alone leaves it false. Null when the server doesn't say. */
+            valueChanged: boolean | null;
+        };
         UpdateEnvVarsRequest: {
+            /** @description The changes to apply, unsets first. A request may set a variable
+             *     only once, but may unset and set the same variable, as in swapping
+             *     two variables' names. */
             changes: components["schemas"]["UpdateEnvVarRequest"][];
+        };
+        UpdateEnvVarsResponse: {
+            /** @description What the changes did, one entry per variable they name: an unset and
+             *     a set of the same variable are reported together, comparing the
+             *     variable before the first with the variable after the last. */
+            changes: components["schemas"]["UpdateEnvVarResponse"][];
         };
         UpdateLogStreamArgs: (components["schemas"]["UpdateDatadogSinkArgs"] & {
             /** @enum {string} */
@@ -1541,6 +1561,7 @@ export type DeploymentAuditLogEventResponse = components['schemas']['DeploymentA
 export type DeploymentId = components['schemas']['DeploymentId'];
 export type DeploymentInfoResponse = components['schemas']['DeploymentInfoResponse'];
 export type DeploymentType = components['schemas']['DeploymentType'];
+export type EnvVarStateResponse = components['schemas']['EnvVarStateResponse'];
 export type ExcludedTag = components['schemas']['ExcludedTag'];
 export type GetCanonicalUrlsResponse = components['schemas']['GetCanonicalUrlsResponse'];
 export type GetCurrentUsageResponse = components['schemas']['GetCurrentUsageResponse'];
@@ -1579,7 +1600,9 @@ export type UpdateAxiomSinkArgs = components['schemas']['UpdateAxiomSinkArgs'];
 export type UpdateCanonicalUrlRequest = components['schemas']['UpdateCanonicalUrlRequest'];
 export type UpdateDatadogSinkArgs = components['schemas']['UpdateDatadogSinkArgs'];
 export type UpdateEnvVarRequest = components['schemas']['UpdateEnvVarRequest'];
+export type UpdateEnvVarResponse = components['schemas']['UpdateEnvVarResponse'];
 export type UpdateEnvVarsRequest = components['schemas']['UpdateEnvVarsRequest'];
+export type UpdateEnvVarsResponse = components['schemas']['UpdateEnvVarsResponse'];
 export type UpdateLogStreamArgs = components['schemas']['UpdateLogStreamArgs'];
 export type UpdatePostHogErrorTrackingSinkArgs = components['schemas']['UpdatePostHogErrorTrackingSinkArgs'];
 export type UpdatePostHogLogsSinkArgs = components['schemas']['UpdatePostHogLogsSinkArgs'];
@@ -1615,7 +1638,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["UpdateEnvVarsResponse"];
+                };
             };
         };
     };

@@ -1,4 +1,8 @@
-use application::EnvVarChange;
+use application::{
+    EnvVarChange,
+    EnvVarChangeOutcome,
+    EnvVarState,
+};
 use axum::{
     extract::{
         FromRef,
@@ -101,12 +105,70 @@ impl UpdateEnvVarRequest {
 
 #[derive(Deserialize, ToSchema)]
 pub struct UpdateEnvVarsRequest {
+    /// The changes to apply, unsets first. A request may set a variable
+    /// only once, but may unset and set the same variable, as in swapping
+    /// two variables' names.
     changes: Vec<UpdateEnvVarRequest>,
     // Only the system identity uses the member override, so it should be
     // excluded from the public API schema.
     #[serde(default)]
     #[schema(ignore)]
     member_id: Option<MemberId>,
+}
+
+/// A variable as it is before or after a change.
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct EnvVarStateResponse {
+    /// Whether the variable is a secret: its value can be overwritten or
+    /// deleted, but not read back. Null while that is undecided; the value
+    /// is then readable.
+    // Left out of the OpenAPI spec until secrets are released.
+    #[schema(ignore)]
+    secret: Option<bool>,
+}
+
+impl From<EnvVarState> for EnvVarStateResponse {
+    fn from(state: EnvVarState) -> Self {
+        Self {
+            secret: state.visibility.map(is_secret),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateEnvVarResponse {
+    name: String,
+    /// The variable before the update. Null when it didn't exist.
+    #[schema(required = true)]
+    before: Option<EnvVarStateResponse>,
+    /// The variable after the update. Null when it doesn't exist.
+    #[schema(required = true)]
+    after: Option<EnvVarStateResponse>,
+    /// Whether the variable's value differs from before: true when the update
+    /// created the variable, deleted it or set a different value. A change of
+    /// visibility alone leaves it false. Null when the server doesn't say.
+    #[schema(required = true)]
+    value_changed: Option<bool>,
+}
+
+impl From<EnvVarChangeOutcome> for UpdateEnvVarResponse {
+    fn from(outcome: EnvVarChangeOutcome) -> Self {
+        Self {
+            name: outcome.name.to_string(),
+            before: outcome.before.map(Into::into),
+            after: outcome.after.map(Into::into),
+            value_changed: Some(outcome.value_changed),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+pub struct UpdateEnvVarsResponse {
+    /// What the changes did, one entry per variable they name: an unset and
+    /// a set of the same variable are reported together, comparing the
+    /// variable before the first with the variable after the last.
+    changes: Vec<UpdateEnvVarResponse>,
 }
 
 fn is_secret(visibility: EnvVarVisibility) -> bool {
@@ -127,7 +189,7 @@ fn is_secret(visibility: EnvVarVisibility) -> bool {
     path = "/update_environment_variables",
     tag = "Environment Variables",
     request_body = UpdateEnvVarsRequest,
-    responses((status = 200)),
+    responses((status = 200, body = UpdateEnvVarsResponse)),
     security(
         ("Deploy Key" = []),
         ("OAuth Team Token" = []),
@@ -157,22 +219,25 @@ pub async fn update_environment_variables(
     env_var_changes.sort();
 
     let mut tx = st.application.begin(identity).await?;
-    let audit_events = st
+    let update = st
         .application
         .update_environment_variables(&mut tx, env_var_changes)
         .await?;
+    let response = UpdateEnvVarsResponse {
+        changes: update.outcomes.into_iter().map(Into::into).collect(),
+    };
 
     st.application
         .commit_with_audit_log_events_with_member_override(
             tx,
-            audit_events,
+            update.audit_events,
             member_id,
             request_metadata,
             "update_env_vars",
         )
         .await?;
 
-    Ok(StatusCode::OK)
+    Ok(Json(response))
 }
 
 #[derive(Deserialize)]

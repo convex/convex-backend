@@ -591,6 +591,44 @@ pub enum EnvVarChange {
     },
 }
 
+/// A variable as it is before or after an [`EnvVarChange`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EnvVarState {
+    /// `None` while the visibility is undecided.
+    pub visibility: Option<EnvVarVisibility>,
+}
+
+/// A variable's visibility and value at one point of an update.
+struct EnvVarSnapshot {
+    visibility: Option<EnvVarVisibility>,
+    value: EnvVarValue,
+}
+
+/// What the [`EnvVarChange`]s for one variable did, for the client that
+/// requested them.
+#[derive(Debug, PartialEq, Eq)]
+pub struct EnvVarChangeOutcome {
+    pub name: EnvVarName,
+    /// `None` when the variable didn't exist before the update.
+    pub before: Option<EnvVarState>,
+    /// `None` when the variable doesn't exist after the update.
+    pub after: Option<EnvVarState>,
+    /// Whether the stored value differs from before the update, so an unset
+    /// followed by a set of the same value leaves it false. For a set of an
+    /// existing secret, it compares the new value with the secret's: only a
+    /// caller that writes the change may report it, since without the write,
+    /// repeating the comparison would confirm guesses of the secret for free.
+    pub value_changed: bool,
+}
+
+#[derive(Debug)]
+pub struct EnvVarUpdate {
+    pub audit_events: Vec<DeploymentAuditLogEvent>,
+    /// One outcome per variable the changes name, in the order of the
+    /// first change to each.
+    pub outcomes: Vec<EnvVarChangeOutcome>,
+}
+
 impl EnvVarChange {
     /// Sets a variable without choosing its visibility.
     pub fn set(variable: EnvironmentVariable) -> Self {
@@ -1949,7 +1987,7 @@ impl<RT: Runtime> Application<RT> {
         &self,
         tx: &mut Transaction<RT>,
         changes: Vec<EnvVarChange>,
-    ) -> anyhow::Result<Vec<DeploymentAuditLogEvent>> {
+    ) -> anyhow::Result<EnvVarUpdate> {
         let app_def = BootstrapComponentsModel::new(tx)
             .load_definition_metadata(ComponentDefinitionId::Root)
             .await?;
@@ -1981,16 +2019,41 @@ impl<RT: Runtime> Application<RT> {
             }
         }
 
-        let set_vars: BTreeMap<EnvVarName, EnvVarValue> = changes
-            .iter()
-            .filter_map(|c| match c {
-                EnvVarChange::Set { variable, .. } => {
-                    Some((variable.name().clone(), variable.value().clone()))
-                },
-                EnvVarChange::Unset(_) => None,
-            })
-            .collect();
+        // Two sets of one variable leave its final value ambiguous, so only
+        // one is allowed. An unset and a set of the same variable are allowed:
+        // unsets come first, which lets a request swap two variables' names.
+        let mut set_vars: BTreeMap<EnvVarName, EnvVarValue> = BTreeMap::new();
+        for change in &changes {
+            if let EnvVarChange::Set { variable, .. } = change
+                && set_vars
+                    .insert(variable.name().clone(), variable.value().clone())
+                    .is_some()
+            {
+                anyhow::bail!(ErrorMetadata::bad_request(
+                    "DuplicateEnvironmentVariable",
+                    format!(
+                        "Environment variable {} is set more than once in the same update.",
+                        variable.name()
+                    )
+                ));
+            }
+        }
         validate_env_var_values(&set_vars, &app_def.env_vars)?;
+
+        // The variable as it was before the first change to it and as it is
+        // after the last, by name, in the order of the first change to each.
+        let mut touched: Vec<(EnvVarName, Option<EnvVarSnapshot>, Option<EnvVarSnapshot>)> = vec![];
+        let mut touched_index: BTreeMap<EnvVarName, usize> = BTreeMap::new();
+        let mut record =
+            |name: &EnvVarName, before: Option<EnvVarSnapshot>, after: Option<EnvVarSnapshot>| {
+                match touched_index.get(name) {
+                    Some(&i) => touched[i].2 = after,
+                    None => {
+                        touched_index.insert(name.clone(), touched.len());
+                        touched.push((name.clone(), before, after));
+                    },
+                }
+            };
 
         let mut audit_events = vec![];
 
@@ -2002,7 +2065,12 @@ impl<RT: Runtime> Application<RT> {
                     visibility,
                 } => {
                     let name = variable.name().clone();
+                    let value = variable.value().clone();
                     let existing = model.delete(&name).await?;
+                    let before = existing.as_ref().map(|existing| EnvVarSnapshot {
+                        visibility: existing.visibility,
+                        value: existing.variable.value().clone(),
+                    });
                     let previous_visibility = existing.map(|existing| existing.visibility);
                     let visibility = model
                         .create_with_visibility(
@@ -2015,24 +2083,31 @@ impl<RT: Runtime> Application<RT> {
                     audit_events.push(match previous_visibility {
                         Some(previous_visibility) => {
                             DeploymentAuditLogEvent::UpdateEnvironmentVariable {
-                                name,
+                                name: name.clone(),
                                 visibility: Some(visibility),
                                 previous_visibility: Some(previous_visibility),
                             }
                         },
                         None => DeploymentAuditLogEvent::CreateEnvironmentVariable {
-                            name,
+                            name: name.clone(),
                             visibility: Some(visibility),
                         },
                     });
+                    record(&name, before, Some(EnvVarSnapshot { visibility, value }));
                 },
                 EnvVarChange::Unset(name) => {
-                    if let Some(existing) = model.delete(&name).await? {
+                    let existing = model.delete(&name).await?;
+                    if let Some(existing) = &existing {
                         audit_events.push(DeploymentAuditLogEvent::DeleteEnvironmentVariable {
-                            name,
+                            name: name.clone(),
                             visibility: Some(existing.visibility),
                         });
                     }
+                    let before = existing.map(|existing| EnvVarSnapshot {
+                        visibility: existing.visibility,
+                        value: existing.variable.value().clone(),
+                    });
+                    record(&name, before, None);
                 },
             }
         }
@@ -2048,7 +2123,25 @@ impl<RT: Runtime> Application<RT> {
 
         Self::reevaluate_existing_auth_config(self.runner().clone(), tx).await?;
 
-        Ok(audit_events)
+        let outcomes = touched
+            .into_iter()
+            .map(|(name, before, after)| EnvVarChangeOutcome {
+                value_changed: before.as_ref().map(|s| &s.value)
+                    != after.as_ref().map(|s| &s.value),
+                before: before.map(|s| EnvVarState {
+                    visibility: s.visibility,
+                }),
+                after: after.map(|s| EnvVarState {
+                    visibility: s.visibility,
+                }),
+                name,
+            })
+            .collect();
+
+        Ok(EnvVarUpdate {
+            audit_events,
+            outcomes,
+        })
     }
 
     pub async fn create_environment_variables(

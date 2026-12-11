@@ -42,7 +42,14 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateEnvVarsResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -2678,6 +2685,10 @@
           "custom"
         ]
       },
+      "EnvVarStateResponse": {
+        "type": "object",
+        "description": "A variable as it is before or after a change."
+      },
       "ExcludedTag": {
         "type": "string",
         "title": "Excluded",
@@ -3691,6 +3702,49 @@
           }
         }
       },
+      "UpdateEnvVarResponse": {
+        "type": "object",
+        "required": [
+          "name",
+          "before",
+          "after",
+          "valueChanged"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "before": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EnvVarStateResponse",
+                "description": "The variable before the update. Null when it didn't exist."
+              }
+            ]
+          },
+          "after": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EnvVarStateResponse",
+                "description": "The variable after the update. Null when it doesn't exist."
+              }
+            ]
+          },
+          "valueChanged": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the variable's value differs from before: true when the update\ncreated the variable, deleted it or set a different value. A change of\nvisibility alone leaves it false. Null when the server doesn't say."
+          }
+        }
+      },
       "UpdateEnvVarsRequest": {
         "type": "object",
         "required": [
@@ -3701,7 +3755,23 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/UpdateEnvVarRequest"
-            }
+            },
+            "description": "The changes to apply, unsets first. A request may set a variable\nonly once, but may unset and set the same variable, as in swapping\ntwo variables' names."
+          }
+        }
+      },
+      "UpdateEnvVarsResponse": {
+        "type": "object",
+        "required": [
+          "changes"
+        ],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpdateEnvVarResponse"
+            },
+            "description": "What the changes did, one entry per variable they name: an unset and\na set of the same variable are reported together, comparing the\nvariable before the first with the variable after the last."
           }
         }
       },
