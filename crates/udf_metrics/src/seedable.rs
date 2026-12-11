@@ -28,6 +28,7 @@ pub struct SeedableCounterStore {
     base_ts: SystemTime,
     bucket_width: Duration,
     max_buckets: u64,
+    last_prune_floor: u64,
     counters: HashMap<String, BTreeMap<u64, f64>>,
 }
 
@@ -42,6 +43,7 @@ impl SeedableCounterStore {
             base_ts,
             bucket_width,
             max_buckets,
+            last_prune_floor: 0,
             counters: HashMap::new(),
         }
     }
@@ -78,16 +80,23 @@ impl SeedableCounterStore {
 
     /// Drop buckets that are now too old to fall in any window.
     fn prune(&mut self, now: SystemTime) {
-        let Some(now_index) = self.bucket_index(now) else {
-            return;
-        };
-        let floor = now_index.saturating_sub(self.max_buckets - 1);
-        if floor == 0 {
+        let floor = self
+            .bucket_index(now)
+            .unwrap_or(0)
+            .saturating_sub(self.max_buckets - 1);
+        // A backward clock can make older buckets writable again. Record that
+        // lower floor so we prune them when the clock moves forward again.
+        let previous = std::mem::replace(&mut self.last_prune_floor, floor);
+        if floor <= previous {
             return;
         }
         for buckets in self.counters.values_mut() {
-            // Keep buckets at or after the floor; drop older ones.
-            *buckets = buckets.split_off(&floor);
+            if buckets
+                .first_key_value()
+                .is_some_and(|(&index, _)| index < floor)
+            {
+                *buckets = buckets.split_off(&floor);
+            }
         }
     }
 
@@ -148,5 +157,32 @@ impl SeedableCounterStore {
             return 0.0;
         };
         buckets.range(start_index..=end_index).map(|(_, c)| c).sum()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prune_buckets_written_after_clock_moves_back() {
+        let width = Duration::from_secs(60);
+        let base = SystemTime::UNIX_EPOCH + width;
+        let later = base + 4 * width;
+        let mut store = SeedableCounterStore::new(base, width, 2);
+
+        store.add("active", later, 1.0, later);
+        // Even before the base, a future seed within one bucket is accepted.
+        store.seed_counter("seeded", base, 3.0, base - Duration::from_secs(1));
+        let old_bucket = base..base + width;
+        assert_eq!(store.sum_counter("seeded", &old_bucket), 3.0);
+
+        // A rejected write does not trigger expiry.
+        store.add("active", base, 1.0, later);
+        assert_eq!(store.sum_counter("seeded", &old_bucket), 3.0);
+
+        store.add("active", later, 1.0, later);
+        assert_eq!(store.sum_counter("seeded", &old_bucket), 0.0);
+        assert_eq!(store.sum_counter("active", &(later..later + width)), 2.0);
     }
 }
