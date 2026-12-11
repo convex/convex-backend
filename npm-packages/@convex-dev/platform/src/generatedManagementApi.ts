@@ -1091,31 +1091,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/agents/create_guest_team": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create agent guest team
-         * @description Gives an AI agent that registered with WorkOS anonymously a team and a
-         *     project to build in before any Convex user claims it. The agent may then
-         *     create one dev deployment in the project, which expires after a few days,
-         *     and deploy keys for that deployment. Calling this again returns the same
-         *     guest team. When a Convex user claims the agent, the project moves into
-         *     their team.
-         */
-        post: operations["create agent guest team"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1124,14 +1099,6 @@ export interface components {
         AccessTokenId: number;
         /** @deprecated */
         AdminKey: string;
-        AgentGuestTeamResponse: {
-            /** @description The guest team, which has no members. */
-            teamId: components["schemas"]["TeamId"];
-            teamSlug: components["schemas"]["TeamSlug"];
-            /** @description The guest team project. The agent may create one dev deployment in it. */
-            projectId: components["schemas"]["ProjectId"];
-            projectSlug: components["schemas"]["ProjectSlug"];
-        };
         /** @description The wire format of the claims sent to the gateway.
          *
          *     All three are absent when we cannot identify the caller. A caller in the
@@ -1930,7 +1897,6 @@ export interface components {
 }
 export type AccessTokenId = components['schemas']['AccessTokenId'];
 export type AdminKey = components['schemas']['AdminKey'];
-export type AgentGuestTeamResponse = components['schemas']['AgentGuestTeamResponse'];
 export type AttributionClaims = components['schemas']['AttributionClaims'];
 export type AuditLogActor = components['schemas']['AuditLogActor'];
 export type AuditLogEventResponse = components['schemas']['AuditLogEventResponse'];
@@ -3376,25 +3342,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    "create agent guest team": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentGuestTeamResponse"];
-                };
             };
         };
     };
