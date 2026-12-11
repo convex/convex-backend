@@ -88,7 +88,7 @@ export type UsageSummaryRow = {
 export type DailyUsageSummaryRow = UsageSummaryRow & {
   ds: string;
   // Null on team-wide metrics (deployment counts), which have no project.
-  projectId: number | null;
+  projectId: number | "_rest" | null;
 };
 
 export type BackupStorageSummary = {
@@ -201,24 +201,24 @@ export function useUsageTeamSummary(
   componentPrefix: string | null,
   options: { skip?: boolean } = {},
 ) {
-  const { dailyUsageSummaries } = useLaunchDarkly();
+  const { usageDailySpendChart: byDay } = useLaunchDarkly();
   const summary = useUsageQuery({
     queryId: QUERY_IDS_.summary,
     teamId,
     projectId,
     period,
     componentPrefix,
-    skip: options.skip || dailyUsageSummaries,
+    skip: options.skip || byDay,
   });
   const daily = useUsageTeamSummaryByDay(
     teamId,
     period,
     projectId,
     componentPrefix,
-    { skip: options.skip || !dailyUsageSummaries },
+    { skip: options.skip || !byDay },
   );
 
-  if (dailyUsageSummaries) {
+  if (byDay) {
     return daily.data
       ? { data: summarizeDailyUsage(daily.data), error: undefined }
       : daily;
@@ -276,7 +276,7 @@ export function parseDailyUsageSummary(
     ...parseUsageSummaryRow([teamId, ...summaryColumns]),
     ds,
     // SQL NULL arrives as "" (see useUsageQuery).
-    projectId: projectId === "" ? null : Number(projectId),
+    projectId: projectId === "" ? null : parseProjectId(projectId),
   }));
 }
 

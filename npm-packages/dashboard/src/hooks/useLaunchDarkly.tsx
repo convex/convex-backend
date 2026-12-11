@@ -20,7 +20,6 @@ export const flagDefaults: {
   preAuthorizePaymentMethodChange: boolean;
   tagEditUi: boolean;
   estimateUsageLimitsCost: boolean;
-  dailyUsageSummaries: boolean;
   showLegacyKeyUsage: boolean;
   teamIntegrationsPage: boolean;
   deploymentRecovery: boolean;
@@ -30,6 +29,7 @@ export const flagDefaults: {
   fastClearTable: boolean;
   usageFunctionBreakdownInMetrics: boolean;
   usageHideFunctionBreakdown: boolean;
+  usageDailySpendChart: boolean;
   usageCsvExport: boolean;
   enableIntegrationLinks: { enabled_integrations: string[] };
 } = {
@@ -51,7 +51,6 @@ export const flagDefaults: {
   preAuthorizePaymentMethodChange: false,
   tagEditUi: false,
   estimateUsageLimitsCost: false,
-  dailyUsageSummaries: false,
   showLegacyKeyUsage: false,
   teamIntegrationsPage: false,
   deploymentRecovery: false,
@@ -61,6 +60,7 @@ export const flagDefaults: {
   fastClearTable: false,
   usageFunctionBreakdownInMetrics: false,
   usageHideFunctionBreakdown: false,
+  usageDailySpendChart: false,
   usageCsvExport: false,
   enableIntegrationLinks: { enabled_integrations: [] },
 };

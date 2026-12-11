@@ -4,7 +4,7 @@ import type {
   MetricPriceAmount as PriceAmount,
 } from "generatedApi";
 import type { UnitPrice } from "@common/lib/deploymentContext";
-import type { UsageSummaryRow } from "hooks/usageMetrics";
+import type { DailyUsageSummaryRow, UsageSummaryRow } from "hooks/usageMetrics";
 
 export type PricedUsageState =
   | { status: "loading" }
@@ -459,6 +459,8 @@ export type PricedUsageSummary = {
   // Team-wide usage for the period, present when `summary` is filtered and
   // the team has included usage to share out.
   teamSummary?: UsageSummaryRow[];
+  // The by-day rows `summary` totals, present when usage was read by day.
+  days?: DailyUsageSummaryRow[];
 };
 
 export function getMultiPeriodUsageSpend(

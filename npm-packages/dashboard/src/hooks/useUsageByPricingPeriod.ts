@@ -27,7 +27,7 @@ export function useUsageByPricingPeriod({
   projectId: number | null;
   componentPrefix: string | null;
 }): PricedUsageState {
-  const { dailyUsageSummaries } = useLaunchDarkly();
+  const { usageDailySpendChart: byDay } = useLaunchDarkly();
   const active = enabled && pricing.status === "ready";
   const periods = pricing.status === "ready" ? pricing.periods : [];
   // An empty prefix filters nothing, as in `usageQueryParams`.
@@ -43,9 +43,7 @@ export function useUsageByPricingPeriod({
     periods.map(({ range }) => ({
       pathParams: { team_id: active ? teamId.toString() : "" },
       queryParams: usageQueryParams({
-        queryId: dailyUsageSummaries
-          ? USAGE_SUMMARY_BY_DAY_QUERY_ID
-          : USAGE_SUMMARY_QUERY_ID,
+        queryId: byDay ? USAGE_SUMMARY_BY_DAY_QUERY_ID : USAGE_SUMMARY_QUERY_ID,
         teamId,
         period: range,
         ...filter,
@@ -67,20 +65,24 @@ export function useUsageByPricingPeriod({
   if (!active) return { status: "loading" };
   if (error !== undefined) return { status: "error", error };
   if (!data) return { status: "loading" };
-  const parse = (index: number) => {
-    const rows = data[index].map((row) => row.map((cell) => cell ?? ""));
-    return dailyUsageSummaries
-      ? summarizeDailyUsage(parseDailyUsageSummary(rows))
-      : parseUsageSummary(rows);
-  };
+  const rows = (index: number) =>
+    data[index].map((row) => row.map((cell) => cell ?? ""));
+  const parse = (index: number) =>
+    byDay
+      ? summarizeDailyUsage(parseDailyUsageSummary(rows(index)))
+      : parseUsageSummary(rows(index));
   return {
     status: "ready",
-    summaries: periods.map(({ period }, index) => ({
-      period,
-      summary: parse(index),
-      ...(withTeamSummaries
-        ? { teamSummary: parse(periods.length + index) }
-        : {}),
-    })),
+    summaries: periods.map(({ period }, index) => {
+      const days = byDay ? parseDailyUsageSummary(rows(index)) : undefined;
+      return {
+        period,
+        summary: days ? summarizeDailyUsage(days) : parse(index),
+        ...(days ? { days } : {}),
+        ...(withTeamSummaries
+          ? { teamSummary: parse(periods.length + index) }
+          : {}),
+      };
+    }),
   };
 }
