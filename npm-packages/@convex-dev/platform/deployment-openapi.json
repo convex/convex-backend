@@ -2615,6 +2615,7 @@
               "download_export",
               "cancel_export",
               "set_export_expiration",
+              "delete_export",
               "set_backup_schedule",
               "delete_backup_schedule",
               "create_integration",

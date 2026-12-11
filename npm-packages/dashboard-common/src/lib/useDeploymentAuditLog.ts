@@ -75,6 +75,7 @@ function processDeploymentAuditLogEvent(
     case "download_export":
     case "cancel_export":
     case "set_export_expiration":
+    case "delete_export":
     case "set_backup_schedule":
     case "delete_backup_schedule":
     case "create_integration":

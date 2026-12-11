@@ -374,6 +374,10 @@ const setExportExpiration = auditLogEventValidator("set_export_expiration", {
   expiration_ts_ms: v.int64(),
 });
 
+const deleteExport = auditLogEventValidator("delete_export", {
+  id: v.string(),
+});
+
 const backupScheduleConfig = v.object({
   cronspec: v.string(),
   expiration_delta_seconds: v.int64(),
@@ -571,6 +575,7 @@ const deploymentAuditLogTable = defineTable(
     downloadExport,
     cancelExport,
     setExportExpiration,
+    deleteExport,
     setBackupSchedule,
     deleteBackupSchedule,
     createIntegration,

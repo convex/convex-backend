@@ -179,6 +179,7 @@ export function DeploymentEventContent({
     case "download_export":
     case "cancel_export":
     case "set_export_expiration":
+    case "delete_export":
     case "add_documents":
     case "delete_documents":
     case "update_documents":
@@ -501,9 +502,12 @@ export function ActionText({ event }: { event: DeploymentAuditLogEvent }) {
       );
 
     case "cancel_export":
+    case "delete_export":
       return (
         <>
-          <span>canceled </span>
+          <span>
+            {event.action === "cancel_export" ? "canceled" : "deleted"}{" "}
+          </span>
           <Tooltip
             tip={<span className="font-mono">{event.metadata.id}</span>}
             maxWidthClassName="max-w-md"

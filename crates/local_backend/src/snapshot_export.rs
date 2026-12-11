@@ -218,6 +218,36 @@ pub async fn set_export_expiration(
 }
 
 #[fastrace::trace]
+pub async fn delete_export(
+    MtState(st): MtState<LocalAppState>,
+    ExtractIdentity(identity): ExtractIdentity,
+    ExtractRequestMetadata(request_metadata): ExtractRequestMetadata,
+    Path(snapshot_id): Path<String>,
+) -> Result<StatusCode, HttpResponseError> {
+    identity.require_operation(keybroker::DeploymentOp::DeleteBackups)?;
+    let snapshot_id =
+        snapshot_id
+            .parse::<DeveloperDocumentId>()
+            .context(ErrorMetadata::bad_request(
+                "InvalidExportId",
+                "Invalid export id",
+            ))?;
+    let mut tx = st.application.begin(identity).await?;
+    ExportsModel::new(&mut tx).delete(snapshot_id).await?;
+    st.application
+        .commit_with_audit_log_events(
+            tx,
+            vec![DeploymentAuditLogEvent::DeleteExport {
+                id: snapshot_id.encode(),
+            }],
+            request_metadata,
+            "delete_export",
+        )
+        .await?;
+    Ok(StatusCode::OK)
+}
+
+#[fastrace::trace]
 pub async fn cancel_export(
     MtState(st): MtState<LocalAppState>,
     ExtractIdentity(identity): ExtractIdentity,

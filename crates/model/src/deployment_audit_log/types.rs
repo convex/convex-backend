@@ -333,6 +333,9 @@ pub enum DeploymentAuditLogEvent {
         id: String,
         expiration_ts_ms: i64,
     },
+    DeleteExport {
+        id: String,
+    },
     SetBackupSchedule {
         previous: Option<BackupScheduleConfig>,
         current: BackupScheduleConfig,
@@ -690,7 +693,8 @@ impl DeploymentAuditLogEvent {
                     "requestor" => requestor
                 )
             },
-            DeploymentAuditLogEvent::CancelExport { id } => {
+            DeploymentAuditLogEvent::CancelExport { id }
+            | DeploymentAuditLogEvent::DeleteExport { id } => {
                 obj!("id" => id)
             },
             DeploymentAuditLogEvent::SetExportExpiration {
@@ -1198,6 +1202,9 @@ impl TryFrom<ConvexObject> for DeploymentAuditLogEvent {
                     id,
                     expiration_ts_ms,
                 }
+            },
+            "delete_export" => DeploymentAuditLogEvent::DeleteExport {
+                id: remove_string(&mut fields, "id")?,
             },
             "set_backup_schedule" => DeploymentAuditLogEvent::SetBackupSchedule {
                 previous: remove_nullable_object(&mut fields, "previous")?,

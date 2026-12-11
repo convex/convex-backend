@@ -122,6 +122,7 @@ use crate::{
     },
     snapshot_export::{
         cancel_export,
+        delete_export,
         get_zip_export,
         request_zip_export,
         request_zip_export_token,
@@ -365,6 +366,7 @@ pub fn router(st: LocalAppState) -> Router {
         .route("/zip/{id}", get(get_zip_export))
         .route("/zip/{id}/token", post(request_zip_export_token))
         .route("/set_expiration/{snapshot_id}", post(set_export_expiration))
+        .route("/delete/{snapshot_id}", post(delete_export))
         .route("/cancel/{snapshot_id}", post(cancel_export));
 
     let (platform_routes, platform_openapi) =
