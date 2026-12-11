@@ -29,6 +29,10 @@ Sentry.init({
     "ResizeObserver loop completed with undelivered notifications.",
     "ConvexReactClient has already been closed.",
     /.*AccessTokenInvalid.*/,
+    // Firefox-internal error thrown from Google reCAPTCHA's timer on billing
+    // pages. Sentry's setInterval wrapper reports it once per tick, which
+    // exhausted the project's error quota (DASHBOARD-QAR).
+    /NS_ERROR_NOT_INITIALIZED/,
   ],
 });
 
