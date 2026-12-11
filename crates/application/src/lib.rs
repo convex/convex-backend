@@ -614,11 +614,24 @@ pub struct EnvVarChangeOutcome {
     /// `None` when the variable doesn't exist after the update.
     pub after: Option<EnvVarState>,
     /// Whether the stored value differs from before the update, so an unset
-    /// followed by a set of the same value leaves it false. For a set of an
-    /// existing secret, it compares the new value with the secret's: only a
-    /// caller that writes the change may report it, since without the write,
-    /// repeating the comparison would confirm guesses of the secret for free.
-    pub value_changed: bool,
+    /// followed by a set of the same value leaves it false. `None` when the
+    /// update sets a variable that was a secret and was called with
+    /// [`SecretValueComparison::Skip`].
+    pub value_changed: Option<bool>,
+}
+
+/// Whether [`Application::update_environment_variables`] compares a new value
+/// with the value of a secret it replaces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecretValueComparison {
+    /// Report `value_changed` for secrets too. Only for updates that are
+    /// committed: each comparison then replaces the secret, so a caller can't
+    /// repeat it to test guesses of the secret's value.
+    Compare,
+    /// Don't read a replaced secret's value, and report `value_changed` as
+    /// `None` for it. For dry runs, which a caller could repeat to test
+    /// guesses, either from the result or from the comparison's timing.
+    Skip,
 }
 
 #[derive(Debug)]
@@ -1987,6 +2000,7 @@ impl<RT: Runtime> Application<RT> {
         &self,
         tx: &mut Transaction<RT>,
         changes: Vec<EnvVarChange>,
+        secret_values: SecretValueComparison,
     ) -> anyhow::Result<EnvVarUpdate> {
         let app_def = BootstrapComponentsModel::new(tx)
             .load_definition_metadata(ComponentDefinitionId::Root)
@@ -2126,8 +2140,17 @@ impl<RT: Runtime> Application<RT> {
         let outcomes = touched
             .into_iter()
             .map(|(name, before, after)| EnvVarChangeOutcome {
-                value_changed: before.as_ref().map(|s| &s.value)
-                    != after.as_ref().map(|s| &s.value),
+                value_changed: match (&before, &after) {
+                    (Some(before), Some(_))
+                        if secret_values == SecretValueComparison::Skip
+                            && before.visibility == Some(EnvVarVisibility::Secret) =>
+                    {
+                        None
+                    },
+                    _ => {
+                        Some(before.as_ref().map(|s| &s.value) != after.as_ref().map(|s| &s.value))
+                    },
+                },
                 before: before.map(|s| EnvVarState {
                     visibility: s.visibility,
                 }),

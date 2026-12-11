@@ -2,6 +2,7 @@ use application::{
     EnvVarChange,
     EnvVarChangeOutcome,
     EnvVarState,
+    SecretValueComparison,
 };
 use axum::{
     extract::{
@@ -165,7 +166,7 @@ impl From<EnvVarChangeOutcome> for UpdateEnvVarResponse {
             name: outcome.name.to_string(),
             before: outcome.before.map(Into::into),
             after: outcome.after.map(Into::into),
-            value_changed: Some(outcome.value_changed),
+            value_changed: outcome.value_changed,
         }
     }
 }
@@ -223,7 +224,11 @@ pub async fn update_environment_variables(
     let mut tx = st.application.begin(identity).await?;
     let update = st
         .application
-        .update_environment_variables(&mut tx, into_env_var_changes(changes).await?)
+        .update_environment_variables(
+            &mut tx,
+            into_env_var_changes(changes).await?,
+            SecretValueComparison::Compare,
+        )
         .await?;
     let response = UpdateEnvVarsResponse {
         changes: update.outcomes.into_iter().map(Into::into).collect(),
@@ -341,26 +346,15 @@ pub async fn update_environment_variables_dry_run(
     let mut tx = st.application.begin(identity).await?;
     let update = st
         .application
-        .update_environment_variables(&mut tx, into_env_var_changes(changes).await?)
+        .update_environment_variables(
+            &mut tx,
+            into_env_var_changes(changes).await?,
+            SecretValueComparison::Skip,
+        )
         .await?;
-    let changes = update
-        .outcomes
-        .into_iter()
-        .map(|outcome| {
-            // A dry run writes nothing, so it could be repeated to compare
-            // guesses with a secret's value until one matches.
-            let sets_secret = outcome.after.is_some()
-                && outcome
-                    .before
-                    .is_some_and(|before| before.visibility == Some(EnvVarVisibility::Secret));
-            let mut change = UpdateEnvVarResponse::from(outcome);
-            if sets_secret {
-                change.value_changed = None;
-            }
-            change
-        })
-        .collect();
-    Ok(Json(UpdateEnvVarsResponse { changes }))
+    Ok(Json(UpdateEnvVarsResponse {
+        changes: update.outcomes.into_iter().map(Into::into).collect(),
+    }))
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
