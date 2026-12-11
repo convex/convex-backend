@@ -2626,7 +2626,8 @@
               "create_table",
               "delete_files",
               "generate_upload_url",
-              "create_data_sync"
+              "create_data_sync",
+              "unknown"
             ]
           },
           "createTime": {

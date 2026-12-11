@@ -135,7 +135,9 @@ impl TryFrom<DeploymentAuditLogEntry> for DeploymentAuditLogEventResponse {
     type Error = anyhow::Error;
 
     fn try_from(entry: DeploymentAuditLogEntry) -> anyhow::Result<Self> {
-        let action = entry.action.action().to_string();
+        let action = DeploymentAuditLogEventKind::from(&entry.action)
+            .action()
+            .to_string();
         let metadata = entry
             .action
             .metadata()?

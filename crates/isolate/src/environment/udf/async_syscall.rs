@@ -1617,11 +1617,12 @@ async fn write_deployment_audit_log<RT: Runtime>(
     let metadata: ConvexObject = metadata_value.try_into()?;
 
     let event_obj = obj!("action" => args.action, "metadata" => metadata)?;
+    let event = DeploymentAuditLogEvent::try_from(event_obj)?;
+    if let DeploymentAuditLogEvent::Unknown { action, .. } = &event {
+        anyhow::bail!("action {action} unrecognized");
+    }
     DeploymentAuditLogModel::new(tx)
-        .insert(
-            vec![DeploymentAuditLogEvent::try_from(event_obj)?],
-            &request_metadata,
-        )
+        .insert(vec![event], &request_metadata)
         .await?;
 
     Ok(RawValue::NULL.to_owned())

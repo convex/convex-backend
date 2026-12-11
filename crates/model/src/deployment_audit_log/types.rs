@@ -393,6 +393,10 @@ pub enum DeploymentAuditLogEvent {
     CreateDataSync {
         sync_id: String,
     },
+    Unknown {
+        action: String,
+        metadata: ConvexObject,
+    },
 }
 
 impl From<IndexDiff> for DeploymentAuditLogEvent {
@@ -433,7 +437,10 @@ impl DeploymentAuditLogEventKind {
 }
 
 impl DeploymentAuditLogEvent {
-    pub fn action(&self) -> &'static str {
+    pub fn action(&self) -> &str {
+        if let Self::Unknown { action, .. } = self {
+            return action;
+        }
         DeploymentAuditLogEventKind::from(self).action()
     }
 
@@ -811,6 +818,7 @@ impl DeploymentAuditLogEvent {
             DeploymentAuditLogEvent::CreateDataSync { sync_id } => {
                 obj!("sync_id" => sync_id)
             },
+            DeploymentAuditLogEvent::Unknown { metadata, .. } => Ok(metadata),
         }
     }
 
@@ -1306,7 +1314,10 @@ impl TryFrom<ConvexObject> for DeploymentAuditLogEvent {
             "create_data_sync" => DeploymentAuditLogEvent::CreateDataSync {
                 sync_id: remove_string(&mut fields, "sync_id")?,
             },
-            _ => anyhow::bail!("action {action} unrecognized"),
+            _ => DeploymentAuditLogEvent::Unknown {
+                action,
+                metadata: fields.try_into()?,
+            },
         };
         Ok(event)
     }
