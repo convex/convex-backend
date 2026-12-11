@@ -213,7 +213,7 @@ export function UpgradePlanContent({
   const formState = useFormikContext<UpgradeFormState>();
   const [currentStep, setCurrentStep] = useState(0);
   // Evaluated by big brain too, which places the hold this note describes.
-  const { preAuthorizeStarterPlan } = useLaunchDarkly();
+  const { preAuthorizeStarterPlan, preAuthorizeProPlan } = useLaunchDarkly();
 
   if (teamMemberDiscountPct < 0 || teamMemberDiscountPct > 1) {
     throw new Error(
@@ -299,8 +299,10 @@ export function UpgradePlanContent({
     if (index === 2 && requiresPaymentMethod) {
       return (
         <div className="flex flex-col gap-6">
-          {preAuthorizeStarterPlan &&
-            plan.planType === "CONVEX_STARTER_PLUS" && <CardHoldNote />}
+          {((preAuthorizeStarterPlan &&
+            plan.planType === "CONVEX_STARTER_PLUS") ||
+            (preAuthorizeProPlan &&
+              plan.planType === "CONVEX_PROFESSIONAL")) && <CardHoldNote />}
           {!formState.values.paymentMethod ? (
             <div className="flex flex-col gap-2">
               {/* Reduce the amount of space stripe can take up so it doesn't render horizontal overflow */}

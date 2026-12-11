@@ -15,6 +15,7 @@ export const flagDefaults: {
   virtualizedFunctionsSidebar: boolean;
   environmentVariableSecrets: boolean;
   preAuthorizeStarterPlan: boolean;
+  preAuthorizeProPlan: boolean;
   preAuthorizePaymentMethodChange: boolean;
   tagEditUi: boolean;
   estimateUsageLimitsCost: boolean;
@@ -43,6 +44,7 @@ export const flagDefaults: {
   virtualizedFunctionsSidebar: false,
   environmentVariableSecrets: false,
   preAuthorizeStarterPlan: false,
+  preAuthorizeProPlan: false,
   preAuthorizePaymentMethodChange: false,
   tagEditUi: false,
   estimateUsageLimitsCost: false,
