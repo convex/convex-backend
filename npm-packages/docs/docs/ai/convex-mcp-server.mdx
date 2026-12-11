@@ -29,6 +29,21 @@ Or see editor-specific instructions:
 
 When using <ClaudeCodeInlineMention /> or <CursorInlineMention />, we recommend installing the [Convex plugin](/ai/overview.mdx#plugins), which automatically starts the MCP server.
 
+### Running without the `npx` wrapper
+
+`npx` stays running as the parent of the MCP server until the server exits.
+Agents that start one MCP server per session run one of these `npm` processes
+for every open session. If you run many sessions at once, install the CLI and
+start the server directly:
+
+```sh
+npm install -g convex
+convex mcp start
+```
+
+A global install doesn't update itself. Run `npm install -g convex@latest` when
+you upgrade `convex` in your projects.
+
 ## Configuration Options
 
 The MCP server supports several command-line options to customize its behavior.
