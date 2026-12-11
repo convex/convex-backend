@@ -13,6 +13,7 @@ import { useProjectById } from "api/projects";
 import { deploymentTypeLabel } from "@common/lib/deploymentTypeColorClasses";
 import { QuantityType } from "./lib/formatQuantity";
 import {
+  SPECIAL_ROW_NAMES,
   getSpecialRowKind,
   renderSpecialRowLabel,
 } from "./specialFunctionRows";
@@ -90,6 +91,8 @@ export function UsageByFunctionChart({
   return (
     <div className="flex flex-col gap-2">
       <UsageBySeriesChart
+        // Remounts the CSV pivot value hooks when they switch.
+        key={showProject ? "withProject" : "withoutProject"}
         rows={seriesRows}
         quantityType={quantityType}
         selectedDate={selectedDate}
@@ -99,6 +102,16 @@ export function UsageByFunctionChart({
         }
         LegendLabel={
           showProject ? FunctionWithProjectLegendLabel : FunctionSeriesLabel
+        }
+        csvPivotHeaders={
+          showProject
+            ? FUNCTION_WITH_PROJECT_CSV_PIVOT_HEADERS
+            : FUNCTION_CSV_PIVOT_HEADERS
+        }
+        useCsvPivotValues={
+          showProject
+            ? useFunctionWithProjectCsvPivotValues
+            : functionCsvPivotValues
         }
         seriesHeader="Function"
         legendScrollToEndKey={shownSeriesCount}
@@ -144,6 +157,14 @@ function parseFunctionSeries(series: string) {
   };
 }
 
+function functionName(path: string) {
+  const separator = ".js:";
+  const separatorPosition = path.indexOf(separator);
+  return separatorPosition === -1
+    ? path
+    : `${path.substring(0, separatorPosition)}:${path.substring(separatorPosition + separator.length)}`;
+}
+
 function FunctionName({
   componentPath,
   path,
@@ -151,12 +172,7 @@ function FunctionName({
   componentPath: string;
   path: string;
 }) {
-  const separator = ".js:";
-  const separatorPosition = path.indexOf(separator);
-  const name =
-    separatorPosition === -1
-      ? path
-      : `${path.substring(0, separatorPosition)}:${path.substring(separatorPosition + separator.length)}`;
+  const name = functionName(path);
   return (
     <span className="font-mono text-xs">
       {componentPath && componentPath !== rootComponentPath && (
@@ -194,6 +210,40 @@ function FunctionSeriesLabel({
       </span>
     </span>
   );
+}
+
+const FUNCTION_CSV_PIVOT_HEADERS = ["Function", "Deployment type"];
+const FUNCTION_WITH_PROJECT_CSV_PIVOT_HEADERS = [
+  "Project",
+  ...FUNCTION_CSV_PIVOT_HEADERS,
+];
+
+function functionCsvPivotValues(series: string) {
+  if (series === REST_SERIES) {
+    return ["All other functions", ""];
+  }
+  const { componentPath, path, deploymentType } = parseFunctionSeries(series);
+  const specialKind = getSpecialRowKind(path);
+  const name =
+    specialKind !== null
+      ? SPECIAL_ROW_NAMES[specialKind]
+      : `${componentPath && componentPath !== rootComponentPath ? `${componentPath}/` : ""}${functionName(path)}`;
+  return [name, deploymentType];
+}
+
+function useFunctionWithProjectCsvPivotValues(series: string) {
+  const projectId =
+    series === REST_SERIES ? undefined : parseFunctionSeries(series).projectId;
+  const { project, isLoading } = useProjectById(projectId);
+  if (isLoading) {
+    return undefined;
+  }
+  return [
+    projectId === undefined
+      ? ""
+      : (project?.name ?? `Deleted Project (${projectId})`),
+    ...functionCsvPivotValues(series),
+  ];
 }
 
 function FunctionWithProjectSeriesLabel({ series }: { series: string }) {

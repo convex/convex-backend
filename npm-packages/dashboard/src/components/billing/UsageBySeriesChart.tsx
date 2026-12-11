@@ -1,4 +1,11 @@
-import { ReactNode, useMemo } from "react";
+import {
+  ReactNode,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import groupBy from "lodash/groupBy";
 import sumBy from "lodash/sumBy";
 import { toNumericUTC } from "@common/lib/format";
@@ -11,6 +18,7 @@ import {
   UsageLegendRow,
   usageLegendValueHeader,
 } from "./UsageLegend";
+import { usageCsv, useUsageCsvExport } from "./ExportCsvButton";
 
 // When there is only a data point, we have to set the bar width manually to make it appear (https://github.com/recharts/recharts/issues/3640).
 // This value has been measured manually on a desktop screen size, but it should also look good in other contexts where there is only one bar.
@@ -57,6 +65,8 @@ export function UsageBySeriesChart({
   setSelectedDate,
   SeriesLabel,
   LegendLabel = SeriesLabel,
+  csvPivotHeaders,
+  useCsvPivotValues,
   seriesHeader,
   legendScrollToEndKey,
   seriesAction,
@@ -70,6 +80,10 @@ export function UsageBySeriesChart({
   SeriesLabel: SeriesLabelComponent;
   /** The series' label in the legend, when it differs from the chart tooltip's. */
   LegendLabel?: SeriesLabelComponent;
+  /** Name the CSV columns identifying a series, e.g. ["Project", "Table"]. */
+  csvPivotHeaders: string[];
+  /** The series' values for `csvPivotHeaders`, or undefined while loading. */
+  useCsvPivotValues: (series: string) => string[] | undefined;
   /** The legend's name column header, e.g. "Project". */
   seriesHeader: string;
   /** Scrolls the legend to its end when this changes. */
@@ -202,11 +216,75 @@ export function UsageBySeriesChart({
     [detailItems],
   );
 
-  if (!rows.some((row) => row.value > 0)) {
+  const csvPivotValues = useRef(new Map<string, string[]>());
+  const csvPivotValuesOf = (series: string) => {
+    const values = csvPivotValues.current.get(series);
+    if (values === undefined) {
+      throw new Error(`No CSV pivot values for series ${series}`);
+    }
+    return values;
+  };
+  const [loadingCsvPivotValues, setLoadingCsvPivotValues] = useState<
+    ReadonlySet<string>
+  >(new Set());
+  const setCsvPivotValuesLoading = useCallback(
+    (series: string, loading: boolean) =>
+      setLoadingCsvPivotValues((current) => {
+        if (current.has(series) === loading) {
+          return current;
+        }
+        const next = new Set(current);
+        if (loading) {
+          next.add(series);
+        } else {
+          next.delete(series);
+        }
+        return next;
+      }),
+    [],
+  );
+  const hasData = rows.some((row) => row.value > 0);
+
+  useUsageCsvExport(
+    hasData && loadingCsvPivotValues.size === 0
+      ? {
+          chartName: `by ${seriesHeader}`,
+          firstDay: days[0],
+          lastDay: days[days.length - 1],
+          getCsv: () =>
+            usageCsv(
+              chartData,
+              csvPivotHeaders,
+              seriesKeys
+                .filter((series) =>
+                  chartData.some(
+                    (day) => day[`${SERIES_KEY_PREFIX}${series}`] > 0,
+                  ),
+                )
+                .map((series) => ({
+                  key: `${SERIES_KEY_PREFIX}${series}`,
+                  pivotValues: csvPivotValuesOf(series),
+                })),
+              quantityType,
+            ),
+        }
+      : null,
+  );
+
+  if (!hasData) {
     return <UsageNoDataError />;
   }
   return (
     <div className="flex flex-col gap-4">
+      {seriesKeys.map((series) => (
+        <CsvPivotValuesReporter
+          key={series}
+          series={series}
+          useCsvPivotValues={useCsvPivotValues}
+          names={csvPivotValues.current}
+          setLoading={setCsvPivotValuesLoading}
+        />
+      ))}
       <div className="h-56">
         <DailyChart
           data={chartData}
@@ -302,4 +380,33 @@ export function UsageBySeriesChart({
       </UsageLegend>
     </div>
   );
+}
+
+/**
+ * Resolves a series' name with a hook (e.g. a project lookup) so the CSV export
+ * can read every name synchronously when clicked.
+ */
+function CsvPivotValuesReporter({
+  series,
+  useCsvPivotValues,
+  names,
+  setLoading,
+}: {
+  series: string;
+  useCsvPivotValues: (series: string) => string[] | undefined;
+  names: Map<string, string[]>;
+  setLoading: (series: string, loading: boolean) => void;
+}) {
+  const values = useCsvPivotValues(series);
+  const loading = values === undefined;
+  useLayoutEffect(() => {
+    if (values !== undefined) {
+      names.set(series, values);
+    }
+  });
+  useLayoutEffect(() => {
+    setLoading(series, loading);
+    return () => setLoading(series, false);
+  }, [series, loading, setLoading]);
+  return null;
 }

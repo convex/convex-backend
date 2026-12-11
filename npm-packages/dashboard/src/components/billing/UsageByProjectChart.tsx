@@ -40,6 +40,21 @@ function ProjectSeriesLabel({ series }: { series: string }) {
   );
 }
 
+const PROJECT_CSV_PIVOT_HEADERS = ["Project"];
+
+function useProjectCsvPivotValues(series: string) {
+  const projectId = series === REST_SERIES ? undefined : Number(series);
+  const { project, isLoading } = useProjectById(projectId);
+  if (isLoading) {
+    return undefined;
+  }
+  return [
+    projectId === undefined
+      ? "All other projects"
+      : (project?.name ?? `Deleted Project (${projectId})`),
+  ];
+}
+
 export function UsageByProjectChart({
   rows,
   quantityType = "unit",
@@ -78,6 +93,8 @@ export function UsageByProjectChart({
       selectedDate={selectedDate}
       setSelectedDate={setSelectedDate}
       SeriesLabel={ProjectSeriesLabel}
+      csvPivotHeaders={PROJECT_CSV_PIVOT_HEADERS}
+      useCsvPivotValues={useProjectCsvPivotValues}
       seriesHeader="Project"
       seriesAction={
         projectAction &&

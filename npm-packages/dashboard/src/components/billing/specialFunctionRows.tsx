@@ -28,48 +28,57 @@ export function getSpecialRowKind(fn: string): SpecialRowKind | null {
   return null;
 }
 
+export const SPECIAL_ROW_NAMES: Record<SpecialRowKind, string> = {
+  dashboard: "Dashboard",
+  cloudBackup: "Cloud Backup Generation",
+  logStreaming: "Log Streaming",
+  streamingExport: "Streaming Export",
+  fileServing: "File Serving",
+  restOfFunctions: "All other functions",
+};
+
 export function renderSpecialRowLabel(kind: SpecialRowKind): ReactNode {
   switch (kind) {
     case "dashboard":
       return (
         <span className="flex items-center gap-1.5">
           <DesktopIcon />
-          Dashboard
+          {SPECIAL_ROW_NAMES.dashboard}
         </span>
       );
     case "cloudBackup":
       return (
         <span className="flex items-center gap-1.5">
           <DownloadIcon />
-          Cloud Backup Generation
+          {SPECIAL_ROW_NAMES.cloudBackup}
         </span>
       );
     case "logStreaming":
       return (
         <span className="flex items-center gap-1.5">
           <PaperPlaneIcon />
-          Log Streaming
+          {SPECIAL_ROW_NAMES.logStreaming}
         </span>
       );
     case "streamingExport":
       return (
         <span className="flex items-center gap-1.5">
           <UploadIcon />
-          Streaming Export
+          {SPECIAL_ROW_NAMES.streamingExport}
         </span>
       );
     case "fileServing":
       return (
         <span className="flex items-center gap-1.5">
           <FileIcon />
-          File Serving
+          {SPECIAL_ROW_NAMES.fileServing}
         </span>
       );
     case "restOfFunctions":
       return (
         <span className="flex items-center gap-1.5">
           <DotsHorizontalIcon />
-          All other functions
+          {SPECIAL_ROW_NAMES.restOfFunctions}
         </span>
       );
   }

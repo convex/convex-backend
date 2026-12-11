@@ -30,6 +30,7 @@ export const flagDefaults: {
   fastClearTable: boolean;
   usageFunctionBreakdownInMetrics: boolean;
   usageHideFunctionBreakdown: boolean;
+  usageCsvExport: boolean;
   enableIntegrationLinks: { enabled_integrations: string[] };
 } = {
   allowDefaultEnvRollout: false,
@@ -60,6 +61,7 @@ export const flagDefaults: {
   fastClearTable: false,
   usageFunctionBreakdownInMetrics: false,
   usageHideFunctionBreakdown: false,
+  usageCsvExport: false,
   enableIntegrationLinks: { enabled_integrations: [] },
 };
 

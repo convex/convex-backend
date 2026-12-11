@@ -35,6 +35,20 @@ function TableDisplayName({ series }: { series: string }) {
   );
 }
 
+const TABLE_CSV_PIVOT_HEADERS = ["Project", "Table"];
+
+function useTableCsvPivotValues(series: string) {
+  const [projectIdField, tableName] = series.split(SERIES_SEPARATOR);
+  const projectId = series === REST_SERIES ? undefined : Number(projectIdField);
+  const { project, isLoading } = useProjectById(projectId);
+  if (isLoading) {
+    return undefined;
+  }
+  return projectId === undefined
+    ? ["", "All other tables"]
+    : [project?.name ?? `Deleted Project (${projectId})`, tableName];
+}
+
 export function UsageByTableChart({
   rows,
   quantityType = "unit",
@@ -69,6 +83,8 @@ export function UsageByTableChart({
       selectedDate={selectedDate}
       setSelectedDate={setSelectedDate}
       SeriesLabel={TableDisplayName}
+      csvPivotHeaders={TABLE_CSV_PIVOT_HEADERS}
+      useCsvPivotValues={useTableCsvPivotValues}
       seriesHeader="Table"
     />
   );

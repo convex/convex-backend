@@ -10,6 +10,7 @@ import { UsageNoDataError } from "./TeamUsageError";
 import { DailyChart, useChartDays } from "./DailyChart";
 import { InlineDetailList, InlineDetailItem } from "./InlineDetailList";
 import { usageLegendValueHeader } from "./UsageLegend";
+import { usageCsv, useUsageCsvExport } from "./ExportCsvButton";
 
 // When there is only a data point, we have to set the bar width manually to make it appear (https://github.com/recharts/recharts/issues/3640).
 // This value has been measured manually on a desktop screen size, but it should also look good in other contexts where there is only one bar.
@@ -170,7 +171,30 @@ export function UsageStackedBarChart({
     [categories],
   );
 
-  if (!rows.some(({ metrics }) => metrics.some(({ value }) => value > 0))) {
+  const hasData = rows.some(({ metrics }) =>
+    metrics.some(({ value }) => value > 0),
+  );
+
+  useUsageCsvExport(
+    hasData
+      ? {
+          chartName: `by ${legendHeader}`,
+          firstDay: days[0],
+          lastDay: days[days.length - 1],
+          getCsv: () =>
+            usageCsv(
+              chartData,
+              [legendHeader],
+              Object.entries(categories)
+                .filter(([tag]) => showEmptyCategories || totalByTag[tag] > 0)
+                .map(([key, { name }]) => ({ key, pivotValues: [name] })),
+              quantityType,
+            ),
+        }
+      : null,
+  );
+
+  if (!hasData) {
     return <UsageNoDataError />;
   }
 
@@ -277,7 +301,26 @@ export function UsageBarChart({
     return filledData;
   }, [rows, days, firstDataDay, lastDataDay]);
 
-  if (!rows.some(({ value }) => value > 0)) {
+  const hasData = rows.some(({ value }) => value > 0);
+
+  useUsageCsvExport(
+    hasData
+      ? {
+          chartName: entity,
+          firstDay: days[0],
+          lastDay: days[days.length - 1],
+          getCsv: () =>
+            usageCsv(
+              chartData,
+              [],
+              [{ key: "value", pivotValues: [] }],
+              quantityType,
+            ),
+        }
+      : null,
+  );
+
+  if (!hasData) {
     return <UsageNoDataError />;
   }
 

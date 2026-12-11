@@ -302,6 +302,19 @@ export const FunctionCallsByProject: Story = {
   },
 };
 
+export const FunctionCallsCsvExport: Story = {
+  ...FunctionCallsByProject,
+  parameters: {
+    ...FunctionCallsByProject.parameters,
+    docsPage: {
+      launchDarkly: {
+        usageFunctionBreakdownInMetrics: true,
+        usageCsvExport: true,
+      },
+    },
+  },
+};
+
 export const FunctionCallsByFunction: Story = {
   decorators: [
     (Story) => {
