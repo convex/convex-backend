@@ -22,9 +22,9 @@ export const useLDContext = () => {
 
   const project = useCurrentProject();
 
-  // The subscription loads asynchronously; until it's available, the team's
-  // plan type is left undefined and re-identified once it loads.
-  const { subscription } = useTeamOrbSubscription(team?.id);
+  // Once the subscription request succeeds, the context is re-identified
+  // with the team's plan type.
+  const { subscription, hasError } = useTeamOrbSubscription(team?.id);
 
   return useMemo(() => {
     if (
@@ -51,7 +51,10 @@ export const useLDContext = () => {
         key: team.id.toString(),
         name: team.name,
         slug: team.slug,
-        planType: subscription?.plan.planType,
+        planType:
+          subscription === null && !hasError
+            ? "CONVEX_BASE"
+            : subscription?.plan.planType,
       };
     }
     if (project) {
@@ -72,6 +75,7 @@ export const useLDContext = () => {
     team,
     project,
     subscription,
+    hasError,
   ]);
 };
 
