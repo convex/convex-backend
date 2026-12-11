@@ -254,7 +254,7 @@ pub async fn cancel_export(
     ExtractRequestMetadata(request_metadata): ExtractRequestMetadata,
     Path(SetExportExpirationPathArgs { snapshot_id }): Path<SetExportExpirationPathArgs>,
 ) -> Result<StatusCode, HttpResponseError> {
-    identity.require_operation(keybroker::DeploymentOp::ImportBackups)?;
+    identity.require_operation(keybroker::DeploymentOp::DeleteBackups)?;
     let snapshot_id: DeveloperDocumentId = snapshot_id
         .parse::<DeveloperDocumentId>()
         .map_err(|e| anyhow::anyhow!(e))?;
