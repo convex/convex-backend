@@ -139,7 +139,21 @@ pub async fn verify_deployment_name(
     deployment_name: &str,
     client_id: &str,
 ) -> anyhow::Result<()> {
-    let client = reqwest::Client::new();
+    verify_deployment_name_with_client(
+        &reqwest::Client::new(),
+        service_url,
+        deployment_name,
+        client_id,
+    )
+    .await
+}
+
+pub async fn verify_deployment_name_with_client(
+    client: &reqwest::Client,
+    service_url: &Url,
+    deployment_name: &str,
+    client_id: &str,
+) -> anyhow::Result<()> {
     let instance_name_url = service_url.join("instance_name")?;
     let response = client
         .get(instance_name_url)
