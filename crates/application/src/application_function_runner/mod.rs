@@ -240,6 +240,10 @@ use crate::{
         FunctionExecutionLog,
         OutstandingFunctionState,
     },
+    integration_runtime_jwt::{
+        IntegrationRuntimeJwtMinter,
+        IntegrationRuntimeJwtSubject,
+    },
     source_map_cache::SourceMapCache,
     ActionError,
     ActionReturn,
@@ -786,6 +790,7 @@ pub struct ApplicationFunctionRunner<RT: Runtime> {
     default_system_env_vars: BTreeMap<EnvVarName, EnvVarValue>,
     node_action_limiter: Limiter<RT>,
     ai_gateway_jwt_minter: Option<Arc<dyn AiGatewayJwtMinter>>,
+    integration_runtime_jwt_minter: Option<Arc<dyn IntegrationRuntimeJwtMinter>>,
     deployment: DeploymentMetadata,
 }
 
@@ -804,6 +809,7 @@ impl<RT: Runtime> ApplicationFunctionRunner<RT> {
         default_system_env_vars: BTreeMap<EnvVarName, EnvVarValue>,
         cache: QueryCache,
         ai_gateway_jwt_minter: Option<Arc<dyn AiGatewayJwtMinter>>,
+        integration_runtime_jwt_minter: Option<Arc<dyn IntegrationRuntimeJwtMinter>>,
         deployment: DeploymentMetadata,
     ) -> Self {
         let isolate_functions = FunctionRouter::new(
@@ -845,6 +851,7 @@ impl<RT: Runtime> ApplicationFunctionRunner<RT> {
             default_system_env_vars,
             node_action_limiter,
             ai_gateway_jwt_minter,
+            integration_runtime_jwt_minter,
             deployment,
         }
     }
@@ -928,6 +935,44 @@ impl<RT: Runtime> ApplicationFunctionRunner<RT> {
             args,
             self.runtime.system_time(),
         )
+    }
+
+    pub async fn mint_integration_runtime_jwt(
+        &self,
+        identity: &Identity,
+        integration: &str,
+    ) -> anyhow::Result<String> {
+        match identity {
+            Identity::DeploymentAdmin(_) | Identity::ActingUser(..) => {
+                identity.require_operation(DeploymentOp::CreateIntegrationIdentityToken)?
+            },
+            Identity::System(_) | Identity::User(_) | Identity::Unknown(_) => {},
+        }
+        let mut tx = self.database.begin_system().await?;
+        self.bail_if_backend_not_running(&mut tx).await?;
+        let Some(minter) = self.integration_runtime_jwt_minter.as_ref() else {
+            anyhow::bail!(ErrorMetadata::bad_request(
+                "IntegrationTokenUnavailable",
+                format!(
+                    "Tokens for the \"{integration}\" integration aren't available on this \
+                     deployment because integrations are a Convex Cloud service."
+                ),
+            ));
+        };
+        let backend_info = BackendInfoModel::new(&mut tx).get().await?.context(
+            "Missing backend info for a deployment with an integration runtime JWT minter",
+        )?;
+        minter
+            .mint(
+                integration,
+                IntegrationRuntimeJwtSubject {
+                    deployment_name: self.deployment.name.clone(),
+                    team_id: backend_info.team,
+                    project_id: backend_info.project,
+                    deployment_type: backend_info.deployment_type,
+                },
+            )
+            .await
     }
 
     pub(crate) async fn shutdown(&self) -> anyhow::Result<()> {

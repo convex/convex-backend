@@ -285,6 +285,7 @@ pub async fn make_app(
             config.control_plane_url.clone(),
             config.control_plane_access_token.clone(),
         ))),
+        None,
         SourceMapCache::new(runtime.clone()),
     )
     .await?;

@@ -449,6 +449,7 @@ pub mod deployment_state;
 mod execute_query_timestamp;
 mod exports;
 pub mod function_log;
+pub mod integration_runtime_jwt;
 pub mod integrations;
 pub mod log_visibility;
 mod metrics;
@@ -831,6 +832,9 @@ impl<RT: Runtime> Application<RT> {
         deleted_tablet_receiver: tokio::sync::mpsc::Receiver<TabletId>,
         oidc_http_client: CachedHttpClient,
         ai_gateway_jwt_minter: Option<Arc<dyn ai_gateway_jwt::AiGatewayJwtMinter>>,
+        integration_runtime_jwt_minter: Option<
+            Arc<dyn integration_runtime_jwt::IntegrationRuntimeJwtMinter>,
+        >,
         source_map_cache: SourceMapCache<RT>,
     ) -> anyhow::Result<Self> {
         // Wrap the usage logger so usage is recorded for enforcement before
@@ -970,6 +974,7 @@ impl<RT: Runtime> Application<RT> {
             default_system_env_vars.clone(),
             cache,
             ai_gateway_jwt_minter,
+            integration_runtime_jwt_minter,
             deployment.clone(),
         ));
         function_runner.set_action_callbacks(runner.clone());
@@ -1141,6 +1146,16 @@ impl<RT: Runtime> Application<RT> {
     ) -> anyhow::Result<String> {
         self.runner
             .sign_deployment_jwt(identity, component, args)
+            .await
+    }
+
+    pub async fn mint_integration_runtime_jwt(
+        &self,
+        identity: &Identity,
+        integration: &str,
+    ) -> anyhow::Result<String> {
+        self.runner
+            .mint_integration_runtime_jwt(identity, integration)
             .await
     }
 
