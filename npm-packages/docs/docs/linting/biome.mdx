@@ -1,16 +1,78 @@
 ---
 title: "Biome"
 sidebar_position: 300
-description: "Use the Convex lint rules alongside Biome"
+description: "Use the Convex lint rules with Biome"
 ---
 
-[Biome](https://biomejs.dev) can’t load ESLint plugins (its own plugins are
-written in [GritQL](https://biomejs.dev/linter/plugins/)), so it can’t run the
-Convex rules by itself. Instead, keep using Biome for formatting and general
-linting, and run the Convex rules on your `convex` directory with Oxlint or
-ESLint.
+Since version 2.6.10, [Biome](https://biomejs.dev) has its own versions of the
+Convex rules, in the
+[Convex domain](https://biomejs.dev/linter/domains/#convex). Biome turns the
+domain on when your `package.json` depends on `convex`.
 
-## With Oxlint
+The Convex rules are still in Biome’s
+[nursery](https://biomejs.dev/linter/#nursery) group, so turning on the domain
+doesn’t turn on any of them. Turn on each rule you want in `biome.json`. They
+are expected to become stable in Biome 2.8.
+
+## Rules
+
+| Convex plugin rule                                                                         | Biome rule                                                                                                          | Recommended |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | :---------: |
+| [`no-old-registered-function-syntax`](/linting/overview#no-old-registered-function-syntax) | [`noConvexOldRegisteredFunctionSyntax`](https://biomejs.dev/linter/rules/no-convex-old-registered-function-syntax/) |     ✅      |
+| [`require-args-validator`](/linting/overview#require-args-validator)                       | [`useConvexArgsValidator`](https://biomejs.dev/linter/rules/use-convex-args-validator/)                             |     ✅      |
+| [`explicit-table-ids`](/linting/overview#explicit-table-ids)                               | [`useConvexExplicitTableIds`](https://biomejs.dev/linter/rules/use-convex-explicit-table-ids/)                      |     ✅      |
+| [`no-filter-in-query`](/linting/overview#no-filter-in-query)                               | [`noConvexQueryFilter`](https://biomejs.dev/linter/rules/no-convex-query-filter/)                                   |     ✅      |
+| [`no-top-of-hour-crons`](/linting/overview#no-top-of-hour-crons)                           | [`noConvexTopOfHourCrons`](https://biomejs.dev/linter/rules/no-convex-top-of-hour-crons/)                           |     ✅      |
+| [`no-schema-import-cycle`](/linting/overview#no-schema-import-cycle)                       | [`noImportCycles`](https://biomejs.dev/linter/rules/no-import-cycles/)                                              |     ✅      |
+| [`no-duplicate-indexes`](/linting/overview#no-duplicate-indexes)                           | [`noConvexDuplicateIndexes`](https://biomejs.dev/linter/rules/no-convex-duplicate-indexes/)                         |     ✅      |
+| [`no-process-env`](/linting/overview#no-process-env)                                       | [`noConvexProcessEnv`](https://biomejs.dev/linter/rules/no-convex-process-env/)                                     |     ✅      |
+| [`no-time-or-random-in-queries`](/linting/overview#no-time-or-random-in-queries)           | [`noConvexTimeOrRandomInQueries`](https://biomejs.dev/linter/rules/no-convex-time-or-random-in-queries/)            |     ✅      |
+| [`import-wrong-runtime`](/linting/overview#import-wrong-runtime)                           | [`noConvexWrongRuntimeImports`](https://biomejs.dev/linter/rules/no-convex-wrong-runtime-imports/)                  |             |
+| [`no-collect-in-query`](/linting/overview#no-collect-in-query)                             | [`noConvexCollectInQuery`](https://biomejs.dev/linter/rules/no-convex-collect-in-query/)                            |             |
+| [`require-access-control`](/linting/overview#require-access-control)                       | [`useConvexAccessControl`](https://biomejs.dev/linter/rules/use-convex-access-control/)                             |             |
+
+Biome has no exact equivalent rule for schema import cycles. Use its general
+[`noImportCycles`](https://biomejs.dev/linter/rules/no-import-cycles/) rule
+instead, which reports every import cycle, including one through
+`convex/schema.ts`.
+
+To turn on the recommended rules:
+
+```json
+// biome.json
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "linter": {
+    "rules": {
+      "nursery": {
+        "noConvexOldRegisteredFunctionSyntax": "on",
+        "useConvexArgsValidator": "on",
+        "useConvexExplicitTableIds": "on",
+        "noConvexQueryFilter": "on",
+        "noConvexTopOfHourCrons": "on",
+        "noConvexDuplicateIndexes": "on",
+        "noConvexProcessEnv": "on",
+        "noConvexTimeOrRandomInQueries": "on"
+      },
+      "suspicious": {
+        "noImportCycles": "on"
+      }
+    }
+  }
+}
+```
+
+To turn on one of the other rules, add it to `nursery` as well, for example
+`"noConvexCollectInQuery": "on"`.
+
+## Older Biome versions
+
+Before 2.6.10, Biome has no Convex rules, and it can’t load ESLint plugins (its
+own plugins are written in [GritQL](https://biomejs.dev/linter/plugins/)).
+Instead, keep using Biome for formatting and general linting, and run the Convex
+rules on your `convex` directory with Oxlint or ESLint.
+
+### With Oxlint
 
 [Oxlint](/linting/oxlint) is fast like Biome, and supports every Convex rule.
 
@@ -61,7 +123,7 @@ Then run both in your lint script:
 A few rules work a bit differently without type information, see
 [Differences from ESLint](/linting/oxlint#differences-from-eslint).
 
-## With ESLint
+### With ESLint
 
 If you want every autofix, run ESLint with only the Convex plugin, and only on
 your `convex` directory, so it stays quick. Install ESLint, typescript-eslint
