@@ -47,6 +47,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/update_environment_variables_dry_run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dry run of an update of environment variables
+         * @description Report what `POST /update_environment_variables` would do with the same
+         *     changes, without applying them.
+         */
+        post: operations["update_environment_variables_dry_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/list_audit_log_events": {
         parameters: {
             query?: never;
@@ -1383,8 +1404,12 @@ export interface components {
             after: null | components["schemas"]["EnvVarStateResponse"];
             /** @description Whether the variable's value differs from before: true when the update
              *     created the variable, deleted it or set a different value. A change of
-             *     visibility alone leaves it false. Null when the server doesn't say. */
+             *     visibility alone leaves it false. Null when the server doesn't say: a
+             *     dry run never compares a new value with a secret's. */
             valueChanged: boolean | null;
+        };
+        UpdateEnvVarsDryRunRequest: {
+            changes: components["schemas"]["UpdateEnvVarRequest"][];
         };
         UpdateEnvVarsRequest: {
             /** @description The changes to apply, unsets first. A request may set a variable
@@ -1393,9 +1418,10 @@ export interface components {
             changes: components["schemas"]["UpdateEnvVarRequest"][];
         };
         UpdateEnvVarsResponse: {
-            /** @description What the changes did, one entry per variable they name: an unset and
-             *     a set of the same variable are reported together, comparing the
-             *     variable before the first with the variable after the last. */
+            /** @description What the changes did, or would do in a dry run, one entry per variable
+             *     they name: an unset and a set of the same variable are reported
+             *     together, comparing the variable before the first with the variable
+             *     after the last. */
             changes: components["schemas"]["UpdateEnvVarResponse"][];
         };
         UpdateLogStreamArgs: (components["schemas"]["UpdateDatadogSinkArgs"] & {
@@ -1601,6 +1627,7 @@ export type UpdateCanonicalUrlRequest = components['schemas']['UpdateCanonicalUr
 export type UpdateDatadogSinkArgs = components['schemas']['UpdateDatadogSinkArgs'];
 export type UpdateEnvVarRequest = components['schemas']['UpdateEnvVarRequest'];
 export type UpdateEnvVarResponse = components['schemas']['UpdateEnvVarResponse'];
+export type UpdateEnvVarsDryRunRequest = components['schemas']['UpdateEnvVarsDryRunRequest'];
 export type UpdateEnvVarsRequest = components['schemas']['UpdateEnvVarsRequest'];
 export type UpdateEnvVarsResponse = components['schemas']['UpdateEnvVarsResponse'];
 export type UpdateLogStreamArgs = components['schemas']['UpdateLogStreamArgs'];
@@ -1659,6 +1686,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListEnvVarsResponse"];
+                };
+            };
+        };
+    };
+    update_environment_variables_dry_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEnvVarsDryRunRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateEnvVarsResponse"];
                 };
             };
         };

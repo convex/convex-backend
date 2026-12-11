@@ -116,6 +116,12 @@ pub struct UpdateEnvVarsRequest {
     member_id: Option<MemberId>,
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UpdateEnvVarsDryRunRequest {
+    changes: Vec<UpdateEnvVarRequest>,
+}
+
 /// A variable as it is before or after a change.
 #[derive(Serialize, Deserialize, ToSchema)]
 pub struct EnvVarStateResponse {
@@ -147,7 +153,8 @@ pub struct UpdateEnvVarResponse {
     after: Option<EnvVarStateResponse>,
     /// Whether the variable's value differs from before: true when the update
     /// created the variable, deleted it or set a different value. A change of
-    /// visibility alone leaves it false. Null when the server doesn't say.
+    /// visibility alone leaves it false. Null when the server doesn't say: a
+    /// dry run never compares a new value with a secret's.
     #[schema(required = true)]
     value_changed: Option<bool>,
 }
@@ -165,9 +172,10 @@ impl From<EnvVarChangeOutcome> for UpdateEnvVarResponse {
 
 #[derive(Serialize, Deserialize, ToSchema)]
 pub struct UpdateEnvVarsResponse {
-    /// What the changes did, one entry per variable they name: an unset and
-    /// a set of the same variable are reported together, comparing the
-    /// variable before the first with the variable after the last.
+    /// What the changes did, or would do in a dry run, one entry per variable
+    /// they name: an unset and a set of the same variable are reported
+    /// together, comparing the variable before the first with the variable
+    /// after the last.
     changes: Vec<UpdateEnvVarResponse>,
 }
 
@@ -212,16 +220,10 @@ pub async fn update_environment_variables(
         .into());
     }
 
-    let mut env_var_changes = vec![];
-    for change in changes {
-        env_var_changes.extend(change.into_env_var_changes().await?);
-    }
-    env_var_changes.sort();
-
     let mut tx = st.application.begin(identity).await?;
     let update = st
         .application
-        .update_environment_variables(&mut tx, env_var_changes)
+        .update_environment_variables(&mut tx, into_env_var_changes(changes).await?)
         .await?;
     let response = UpdateEnvVarsResponse {
         changes: update.outcomes.into_iter().map(Into::into).collect(),
@@ -298,6 +300,67 @@ pub async fn legacy_update_environment_variables(
     )
     .await?;
     Ok(StatusCode::OK)
+}
+
+async fn into_env_var_changes(
+    changes: Vec<UpdateEnvVarRequest>,
+) -> anyhow::Result<Vec<EnvVarChange>> {
+    let mut env_var_changes = vec![];
+    for change in changes {
+        env_var_changes.extend(change.into_env_var_changes().await?);
+    }
+    env_var_changes.sort();
+    Ok(env_var_changes)
+}
+
+/// Dry run of an update of environment variables
+///
+/// Report what `POST /update_environment_variables` would do with the same
+/// changes, without applying them.
+#[utoipa::path(
+    post,
+    path = "/update_environment_variables_dry_run",
+    // `alpha` leaves it out of the published docs (prepare-openapi-specs.js).
+    tags = ["Environment Variables", "alpha"],
+    request_body = UpdateEnvVarsDryRunRequest,
+    responses((status = 200, body = UpdateEnvVarsResponse)),
+    security(
+        ("Deploy Key" = []),
+        ("OAuth Team Token" = []),
+        ("Team Token" = []),
+        ("OAuth Project Token" = []),
+    ),
+)]
+pub async fn update_environment_variables_dry_run(
+    MtState(st): MtState<LocalAppState>,
+    ExtractIdentity(identity): ExtractIdentity,
+    Json(UpdateEnvVarsDryRunRequest { changes }): Json<UpdateEnvVarsDryRunRequest>,
+) -> Result<impl IntoResponse, HttpResponseError> {
+    identity.require_operation(keybroker::DeploymentOp::WriteEnvironmentVariables)?;
+    // The transaction is dropped without being committed.
+    let mut tx = st.application.begin(identity).await?;
+    let update = st
+        .application
+        .update_environment_variables(&mut tx, into_env_var_changes(changes).await?)
+        .await?;
+    let changes = update
+        .outcomes
+        .into_iter()
+        .map(|outcome| {
+            // A dry run writes nothing, so it could be repeated to compare
+            // guesses with a secret's value until one matches.
+            let sets_secret = outcome.after.is_some()
+                && outcome
+                    .before
+                    .is_some_and(|before| before.visibility == Some(EnvVarVisibility::Secret));
+            let mut change = UpdateEnvVarResponse::from(outcome);
+            if sets_secret {
+                change.value_changed = None;
+            }
+            change
+        })
+        .collect();
+    Ok(Json(UpdateEnvVarsResponse { changes }))
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -427,4 +490,5 @@ where
             "/environment_variables",
             get(list_all_environment_variables),
         )
+        .routes(utoipa_axum::routes!(update_environment_variables_dry_run))
 }

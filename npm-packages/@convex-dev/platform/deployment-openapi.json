@@ -104,6 +104,53 @@
         ]
       }
     },
+    "/update_environment_variables_dry_run": {
+      "post": {
+        "tags": [
+          "Environment Variables",
+          "alpha"
+        ],
+        "summary": "Dry run of an update of environment variables",
+        "description": "Report what `POST /update_environment_variables` would do with the same\nchanges, without applying them.",
+        "operationId": "update_environment_variables_dry_run",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEnvVarsDryRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateEnvVarsResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      }
+    },
     "/list_audit_log_events": {
       "get": {
         "tags": [
@@ -3741,9 +3788,24 @@
               "boolean",
               "null"
             ],
-            "description": "Whether the variable's value differs from before: true when the update\ncreated the variable, deleted it or set a different value. A change of\nvisibility alone leaves it false. Null when the server doesn't say."
+            "description": "Whether the variable's value differs from before: true when the update\ncreated the variable, deleted it or set a different value. A change of\nvisibility alone leaves it false. Null when the server doesn't say: a\ndry run never compares a new value with a secret's."
           }
         }
+      },
+      "UpdateEnvVarsDryRunRequest": {
+        "type": "object",
+        "required": [
+          "changes"
+        ],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpdateEnvVarRequest"
+            }
+          }
+        },
+        "additionalProperties": false
       },
       "UpdateEnvVarsRequest": {
         "type": "object",
@@ -3771,7 +3833,7 @@
             "items": {
               "$ref": "#/components/schemas/UpdateEnvVarResponse"
             },
-            "description": "What the changes did, one entry per variable they name: an unset and\na set of the same variable are reported together, comparing the\nvariable before the first with the variable after the last."
+            "description": "What the changes did, or would do in a dry run, one entry per variable\nthey name: an unset and a set of the same variable are reported\ntogether, comparing the variable before the first with the variable\nafter the last."
           }
         }
       },
