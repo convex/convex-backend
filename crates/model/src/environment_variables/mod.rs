@@ -56,6 +56,7 @@ use crate::{
     SystemTable,
 };
 
+pub mod detection;
 pub mod types;
 
 pub const ENVIRONMENT_VARIABLES_TABLE: TableName = TableName::const_new("_environment_variables");

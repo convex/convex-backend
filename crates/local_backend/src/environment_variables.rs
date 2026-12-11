@@ -56,8 +56,10 @@ pub struct UpdateEnvVarRequest {
     /// Whether the variable is a secret: functions can read it, but the
     /// dashboard, the CLI and this API can only overwrite or delete it.
     /// When omitted, a variable that is already a secret or a config keeps
-    /// its visibility. A new variable is left undecided: readable like a
-    /// config until a later update decides.
+    /// its visibility. A new variable, or one whose visibility is
+    /// undecided, gets the visibility that its name and value leave no
+    /// doubt about, and is otherwise left undecided: readable like a config
+    /// until a later update decides.
     // Left out of the OpenAPI spec until secrets are released.
     #[serde(default)]
     #[schema(ignore)]
@@ -132,12 +134,19 @@ pub struct EnvVarStateResponse {
     // Left out of the OpenAPI spec until secrets are released.
     #[schema(ignore)]
     secret: Option<bool>,
+    /// True when the deployment chose `secret` from the variable's value
+    /// because the change didn't specify it.
+    // Left out of the OpenAPI spec until secrets are released.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schema(ignore)]
+    detected: bool,
 }
 
-impl From<EnvVarState> for EnvVarStateResponse {
-    fn from(state: EnvVarState) -> Self {
+impl EnvVarStateResponse {
+    fn new(state: EnvVarState, detected: bool) -> Self {
         Self {
             secret: state.visibility.map(is_secret),
+            detected,
         }
     }
 }
@@ -158,15 +167,26 @@ pub struct UpdateEnvVarResponse {
     /// dry run never compares a new value with a secret's.
     #[schema(required = true)]
     value_changed: Option<bool>,
+    /// True when the deployment chose `secret` from the variable's value
+    /// because the change didn't specify it.
+    // Left out of the OpenAPI spec until secrets are released.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[schema(ignore)]
+    detected: bool,
 }
 
 impl From<EnvVarChangeOutcome> for UpdateEnvVarResponse {
     fn from(outcome: EnvVarChangeOutcome) -> Self {
         Self {
             name: outcome.name.to_string(),
-            before: outcome.before.map(Into::into),
-            after: outcome.after.map(Into::into),
+            before: outcome
+                .before
+                .map(|state| EnvVarStateResponse::new(state, false)),
+            after: outcome
+                .after
+                .map(|state| EnvVarStateResponse::new(state, outcome.detected)),
             value_changed: outcome.value_changed,
+            detected: outcome.detected,
         }
     }
 }

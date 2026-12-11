@@ -32,10 +32,11 @@ pub enum EnvVarVisibility {
 pub struct PersistedEnvironmentVariable {
     pub variable: EnvironmentVariable,
     /// `None` while the visibility is undecided: the variable predates
-    /// secrets, or was set without a visibility. It is readable like a
-    /// config variable, and stays distinguishable from a variable that
-    /// someone explicitly made a config variable, so that a later write or
-    /// migration can still decide.
+    /// secrets, or was set without a visibility and
+    /// [`detect_visibility`](super::detection::detect_visibility) had no
+    /// clear answer. It is readable like a config variable, and stays
+    /// distinguishable from a variable that someone explicitly made a config
+    /// variable, so that a later write or migration can still decide.
     pub visibility: Option<EnvVarVisibility>,
 }
 

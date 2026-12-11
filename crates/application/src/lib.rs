@@ -260,6 +260,7 @@ use model::{
         DeploymentAuditLogModel,
     },
     environment_variables::{
+        detection::detect_visibility,
         types::{
             EnvVarVisibility,
             EnvironmentVariable,
@@ -586,8 +587,9 @@ pub enum EnvVarChange {
     Unset(EnvVarName),
     Set {
         variable: EnvironmentVariable,
-        /// `None` keeps the visibility of the variable being replaced, and
-        /// leaves the visibility of a new variable undecided.
+        /// `None` keeps the visibility of the variable being replaced. When
+        /// that variable is new or its visibility is undecided,
+        /// [`detect_visibility`] chooses.
         visibility: Option<EnvVarVisibility>,
     },
 }
@@ -603,6 +605,8 @@ pub struct EnvVarState {
 struct EnvVarSnapshot {
     visibility: Option<EnvVarVisibility>,
     value: EnvVarValue,
+    /// Whether [`detect_visibility`] chose `visibility`.
+    detected: bool,
 }
 
 /// What the [`EnvVarChange`]s for one variable did, for the client that
@@ -619,6 +623,9 @@ pub struct EnvVarChangeOutcome {
     /// update sets a variable that was a secret and was called with
     /// [`SecretValueComparison::Skip`].
     pub value_changed: Option<bool>,
+    /// Whether [`detect_visibility`] chose the visibility the variable has
+    /// after the update.
+    pub detected: bool,
 }
 
 /// Whether [`Application::update_environment_variables`] compares a new value
@@ -2099,12 +2106,18 @@ impl<RT: Runtime> Application<RT> {
                     let before = existing.as_ref().map(|existing| EnvVarSnapshot {
                         visibility: existing.visibility,
                         value: existing.variable.value().clone(),
+                        detected: false,
                     });
                     let previous_visibility = existing.map(|existing| existing.visibility);
+                    let chosen = visibility.or(previous_visibility.flatten());
+                    let detected = match chosen {
+                        Some(_) => None,
+                        None => detect_visibility(&variable),
+                    };
                     let visibility = model
                         .create_with_visibility(
                             variable,
-                            visibility.or(previous_visibility.flatten()),
+                            chosen.or(detected),
                             &self.system_env_var_names,
                         )
                         .await?
@@ -2122,7 +2135,15 @@ impl<RT: Runtime> Application<RT> {
                             visibility: Some(visibility),
                         },
                     });
-                    record(&name, before, Some(EnvVarSnapshot { visibility, value }));
+                    record(
+                        &name,
+                        before,
+                        Some(EnvVarSnapshot {
+                            visibility,
+                            value,
+                            detected: detected.is_some(),
+                        }),
+                    );
                 },
                 EnvVarChange::Unset(name) => {
                     let existing = model.delete(&name).await?;
@@ -2135,6 +2156,7 @@ impl<RT: Runtime> Application<RT> {
                     let before = existing.map(|existing| EnvVarSnapshot {
                         visibility: existing.visibility,
                         value: existing.variable.value().clone(),
+                        detected: false,
                     });
                     record(&name, before, None);
                 },
@@ -2166,6 +2188,7 @@ impl<RT: Runtime> Application<RT> {
                         Some(before.as_ref().map(|s| &s.value) != after.as_ref().map(|s| &s.value))
                     },
                 },
+                detected: after.as_ref().is_some_and(|s| s.detected),
                 before: before.map(|s| EnvVarState {
                     visibility: s.visibility,
                 }),
