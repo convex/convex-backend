@@ -141,6 +141,66 @@ export const SecretStates: Story = {
   },
 };
 
+// Pasting a value that is clearly a credential picks Secret.
+export const SecretPickedForCredential: Story = {
+  args: {
+    supportsSecrets: true,
+    environmentVariables: [],
+    initialFormValues: [{ name: "STRIPE_KEY", value: "" }],
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("textbox", { name: "Value" }));
+    await userEvent.paste("sk_live_51Mabcdefghijklmnop");
+    await waitFor(() =>
+      expect(canvas.getByRole("radio", { name: "Secret" })).toBeChecked(),
+    );
+  },
+};
+
+// A value that looks like a credential, set to Config: a new variable and
+// the edit form of a saved one.
+export const ConfigWithCredential: Story = {
+  args: {
+    supportsSecrets: true,
+    environmentVariables: [
+      {
+        name: "GITHUB_TOKEN",
+        value: "ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ012345",
+        secret: false,
+      },
+    ],
+    initialFormValues: [
+      {
+        name: "STRIPE_KEY",
+        value: "sk_live_51Mabcdefghijklmnop",
+        secret: false,
+      },
+    ],
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Edit" }));
+    await expect(canvas.getAllByText(/looks like a credential/)).toHaveLength(
+      2,
+    );
+  },
+};
+
+// Pasting a value that is clearly config picks Config.
+export const ConfigPickedForConfigValue: Story = {
+  args: {
+    supportsSecrets: true,
+    environmentVariables: [],
+    initialFormValues: [{ name: "SITE_URL", value: "" }],
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("textbox", { name: "Value" }));
+    await userEvent.paste("https://app.example.com");
+    await waitFor(() =>
+      expect(canvas.getByRole("radio", { name: "Config" })).toBeChecked(),
+    );
+  },
+};
+
 export const WithInitialFormValues: Story = {
   args: {
     initialFormValues: [
