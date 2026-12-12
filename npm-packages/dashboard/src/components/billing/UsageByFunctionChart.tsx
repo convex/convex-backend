@@ -191,13 +191,13 @@ function FunctionSeriesLabel({
   projectName?: string;
 }) {
   if (series === REST_SERIES) {
-    return <>All other functions</>;
+    return <span className="text-xs">All other functions</span>;
   }
   const { componentPath, path, deploymentType } = parseFunctionSeries(series);
   const specialKind = getSpecialRowKind(path);
   return (
     <span className="flex min-w-0 flex-col">
-      <span className="truncate text-content-primary">
+      <span className="truncate text-xs text-content-primary [font-size-adjust:cap-height_from-font]">
         {specialKind !== null ? (
           renderSpecialRowLabel(specialKind)
         ) : (
@@ -267,7 +267,7 @@ function FunctionWithProjectLegendLabel({ series }: { series: string }) {
     return <FunctionWithProjectSeriesLabel series={series} />;
   }
   return (
-    <span className="flex items-center gap-1">
+    <span className="flex items-center gap-1 text-xs">
       All other functions
       <Tooltip
         tip="Select a project to narrow the list of considered functions."
