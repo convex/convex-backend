@@ -81,15 +81,18 @@ pub(crate) fn delete_chunk(chunk_size: usize) -> String {
 }
 
 /// Loads the pages that `delete_chunk` will read, for each matched revision and
-/// for the entry after each range, so that the DELETE reads them from memory
-/// while it holds `documents_by_table_and_id` leaf latches. Bind with
-/// `prefetch_delete_params`.
+/// for the entry after each range within its table, so that the DELETE reads
+/// them from memory while it holds `documents_by_table_and_id` leaf latches.
+/// Bind with `prefetch_delete_params`.
+///
+/// A successor range bounded to its table keeps MySQL on a range scan; one
+/// reaching the end of the index can tie a full index scan on cost.
 pub(crate) fn prefetch_delete_chunk(chunk_size: usize) -> String {
     let ranges = iter::repeat_n("(table_id = ? AND id = ? AND ts <= ?)", chunk_size).join(" OR ");
     let next = r#"(SELECT deployment_id, ts, table_id, id
     FROM @db_name.documents FORCE INDEX (documents_by_table_and_id)
     WHERE deployment_id = ?
-    AND ((table_id = ? AND id = ? AND ts > ?) OR (table_id = ? AND id > ?) OR table_id > ?)
+    AND ((table_id = ? AND id = ? AND ts > ?) OR (table_id = ? AND id > ?))
     ORDER BY deployment_id ASC, table_id ASC, id ASC, ts ASC LIMIT 1)"#;
     let nexts = iter::repeat_n(next, chunk_size).join("\n    UNION ALL ");
     // With STRAIGHT_JOIN, MySQL reads N first, so that each PRIMARY read is a point

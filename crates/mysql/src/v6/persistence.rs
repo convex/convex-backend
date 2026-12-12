@@ -1069,7 +1069,7 @@ pub(crate) fn prefetch_delete_params(
     deployment_id: PersistenceDeploymentId,
     chunk: &[(Timestamp, InternalDocumentId)],
 ) -> Vec<Value> {
-    let mut params = Vec::with_capacity(1 + chunk.len() * (3 + 7));
+    let mut params = Vec::with_capacity(1 + chunk.len() * (3 + 6));
     params.push(deployment_id.into());
     for (ts, id) in chunk {
         params.extend([
@@ -1086,9 +1086,8 @@ pub(crate) fn prefetch_delete_params(
             table_id.clone(),
             internal_id.clone(),
             Value::Int(i64::from(*ts)),
-            table_id.clone(),
-            internal_id,
             table_id,
+            internal_id,
         ]);
     }
     params
