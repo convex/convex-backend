@@ -735,8 +735,8 @@ importers:
         specifier: ^14.0.0
         version: 14.0.0(commander@14.0.3)
       '@convex-dev/platform':
-        specifier: 0.1.11
-        version: 0.1.11
+        specifier: 0.1.13
+        version: 0.1.13
       '@eslint/compat':
         specifier: ~2.0.0
         version: 2.0.0(eslint@9.39.1(jiti@2.7.0)(supports-color@10.2.2))
@@ -7992,8 +7992,8 @@ packages:
     peerDependencies:
       typedoc: '>=0.24.0'
 
-  '@convex-dev/platform@0.1.11':
-    resolution: {integrity: sha512-qdX+tYjNhNpEeLIiUhKDQQwdvUJDB529TrfJ9dAIclzLOW7DW1ozgIcyB2nl/MhlhBOUlHLY3wZ1xkjafrJO+Q==}
+  '@convex-dev/platform@0.1.13':
+    resolution: {integrity: sha512-rxmgLxMBbdI8/O9n1hkQYiU3mWYXpEQwcol9+TC3T/aFpEV07LQCrU0om/aAiMi4QWDOa4XLDy37HgpTBbuPWA==}
 
   '@convex-dev/rate-limiter@0.3.2':
     resolution: {integrity: sha512-+oBPsBfFbzdxiF/9XaaTQmVnvDlvEfg/c69/v8LxTbw4VLuiflIKlfnPQL8OS0azXQQ11hcPWHmU8ytFmHKDXA==}
@@ -31140,7 +31140,7 @@ snapshots:
     dependencies:
       typedoc: 0.24.8(typescript@5.0.4)
 
-  '@convex-dev/platform@0.1.11':
+  '@convex-dev/platform@0.1.13':
     dependencies:
       openapi-fetch: 0.17.0
 
