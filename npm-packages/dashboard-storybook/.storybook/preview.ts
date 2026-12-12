@@ -72,6 +72,12 @@ sb.mock(import("dashboard-common/src/lib/appMetrics.ts"), {
 sb.mock(import("dashboard-common/src/features/settings/lib/api.ts"), {
   spy: true,
 });
+sb.mock(import("dashboard-common/src/features/functionRunner/lib/client.ts"), {
+  spy: true,
+});
+sb.mock(import("dashboard-common/src/lib/usePrettyReadonlyCode.tsx"), {
+  spy: true,
+});
 sb.mock(import("dashboard/src/hooks/useStripe.ts"));
 // Do not mock dashboard-common/src/lib/deploymentContext.tsx: the mocked
 // namespace hands out copies of the React context objects it defines, so a

@@ -1288,5 +1288,44 @@ export const screenshots = [
       "width": 1280,
       "height": 772
     }
+  },
+  {
+    "storyTitle": "docs/pages/project/deployment/Functions",
+    "light": {
+      "filename": "pages_project_deployment_functions_light.webp",
+      "width": 2880,
+      "height": 1800
+    },
+    "dark": {
+      "filename": "pages_project_deployment_functions_dark.webp",
+      "width": 2880,
+      "height": 1800
+    }
+  },
+  {
+    "storyTitle": "docs/pages/project/deployment/Functions#Run Function",
+    "light": {
+      "filename": "pages_project_deployment_functions_run_function_light.webp",
+      "width": 1852,
+      "height": 832
+    },
+    "dark": {
+      "filename": "pages_project_deployment_functions_run_function_dark.webp",
+      "width": 1852,
+      "height": 832
+    }
+  },
+  {
+    "storyTitle": "docs/pages/project/deployment/Functions#Act As User",
+    "light": {
+      "filename": "pages_project_deployment_functions_act_as_user_light.webp",
+      "width": 1020,
+      "height": 332
+    },
+    "dark": {
+      "filename": "pages_project_deployment_functions_act_as_user_dark.webp",
+      "width": 1020,
+      "height": 332
+    }
   }
 ] as const;

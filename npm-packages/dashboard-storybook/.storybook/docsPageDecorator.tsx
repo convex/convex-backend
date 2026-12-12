@@ -222,6 +222,14 @@ export const docsPageDecorator: DecoratorFunction<ReactRenderer> = (
         deploymentType?: "dev" | "prod";
         launchDarkly?: Partial<ReturnType<typeof useLaunchDarkly>>;
         entitlements?: Partial<ReturnType<typeof useTeamEntitlements>>;
+        // Registers query fakes on the client the deployment layout reads
+        // from, overriding the defaults below. The layout owns the
+        // FunctionsProvider and the function runner, so a story that shows
+        // either with real functions must register them here rather than on a
+        // client of its own.
+        registerQueryFakes?: (
+          client: ReturnType<typeof mockConvexReactClient>,
+        ) => void;
       };
     }
   )?.docsPage;
@@ -472,6 +480,7 @@ export const docsPageDecorator: DecoratorFunction<ReactRenderer> = (
     .registerQueryFake(udfs.deploymentEvents.lastPushEvent, () => null)
     .registerQueryFake(udfs.fileStorageV2.numFiles, () => 0)
     .registerQueryFake(udfs.tableSize.sizeOfAllTables, () => 0);
+  docsPageParams?.registerQueryFakes?.(mockClient);
   mocked(DeploymentProvider).mockImplementation(({ children }) => (
     <ConvexProvider client={mockClient}>{children}</ConvexProvider>
   ));
