@@ -54,6 +54,19 @@ const envSetCmd = new Command("set")
     "--force",
     "When setting multiple variables, overwrite existing environment variable values instead of failing on mismatch.",
   )
+  .addOption(
+    new Option(
+      "--type <type>",
+      "`secret`: functions can read the variables, but their values can't be read back from the CLI or the dashboard. `config`: the values are readable everywhere.",
+    )
+      .choices(["secret", "config"] as const)
+      .hideHelp(),
+  )
+  .addOption(
+    new Option("--secret", "Alias for --type secret.")
+      .conflicts("type")
+      .hideHelp(),
+  )
   .configureHelp({ showGlobalOptions: true })
   .allowExcessArguments(false)
   .action(async (name, value, cmdOptions, cmd) => {
@@ -67,7 +80,12 @@ const envSetCmd = new Command("set")
       deployment,
       action: async () => {
         const backend = deploymentEnvBackend(ctx, deployment);
-        const didAnything = await envSet(ctx, backend, name, value, cmdOptions);
+        const { type, secret: secretAlias, ...setOptions } = cmdOptions;
+        const secret = secretAlias ? true : secretFromType(type);
+        const didAnything = await envSet(ctx, backend, name, value, {
+          ...setOptions,
+          ...(secret === undefined ? {} : { secret }),
+        });
         if (didAnything === false) {
           cmd.outputHelp({ error: true });
           return await ctx.crash({
@@ -80,6 +98,12 @@ const envSetCmd = new Command("set")
       },
     });
   });
+
+function secretFromType(
+  type: "secret" | "config" | undefined,
+): boolean | undefined {
+  return type === undefined ? undefined : type === "secret";
+}
 
 export async function selectEnvDeployment(
   options: DeploymentSelectionOptions,

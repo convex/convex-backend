@@ -35,6 +35,9 @@ function formatList(items: string[]): string {
 export type EnvVarChange = {
   name: string;
   value: string | null; // null = delete
+  // Omitted: a secret or config variable stays one, and the deployment
+  // decides for a new variable or one that is neither yet.
+  secret?: boolean;
 };
 
 export type EnvVar = {
@@ -145,10 +148,11 @@ export async function envSet(
   options?: {
     fromFile?: string;
     force?: boolean;
+    // From `--type` or `--secret`. Undefined when neither is passed.
     secret?: boolean;
   },
 ) {
-  const { fromFile, force = false } = options ?? {};
+  const { fromFile, force = false, secret } = options ?? {};
   if (originalName) {
     let name = originalName,
       value: string;
@@ -164,17 +168,10 @@ export async function envSet(
         message: `Enter value for ${name}:`,
       });
     }
-    await backend.update([{ name, value }]);
-    if (options?.secret) {
-      const formatted = /\s/.test(value) ? `"${value}"` : value;
-      logFinishedStep(
-        `Successfully set ${chalkStderr.bold(name)} to ${chalkStderr.bold(formatted)}${backend.notice}`,
-      );
-    } else {
-      logFinishedStep(
-        `Successfully set ${chalkStderr.bold(name)}${backend.notice}`,
-      );
-    }
+    await backend.update([{ name, value, ...secretField(secret) }]);
+    logFinishedStep(
+      `Successfully set ${chalkStderr.bold(name)}${backend.notice}`,
+    );
     return true;
   }
   let content: string, source: string;
@@ -191,8 +188,13 @@ export async function envSet(
     content,
     source,
     force,
+    secret,
   });
   return true;
+}
+
+function secretField(secret: boolean | undefined): { secret?: boolean } {
+  return secret === undefined ? {} : { secret };
 }
 
 export async function envGet(
@@ -291,9 +293,10 @@ async function envSetFromContent(
     content: string;
     source: string;
     force: boolean;
+    secret: boolean | undefined;
   },
 ) {
-  const { content, source, force } = options;
+  const { content, source, force, secret } = options;
   const parsedEnv = dotenv.parse(content);
 
   // Filter out CLI-managed environment variables
@@ -379,36 +382,22 @@ async function envSetFromContent(
     });
   }
 
-  // Build the changes: only new vars when not replacing, new + updated when replacing
-  const varsToUpdate = force ? [...newVars, ...updatedVars] : newVars;
-  const changes: EnvVarChange[] = varsToUpdate.map(([name, value]) => ({
+  // Variables whose value is unchanged are sent too, so that `--type` applies
+  // to them.
+  const changes: EnvVarChange[] = envVarsToSet.map(([name, value]) => ({
     name,
     value,
+    ...secretField(secret),
   }));
-
-  if (changes.length > 0) {
-    await backend.update(changes);
-  }
-
-  const newCount = newVars.length;
-  const updatedCount = updatedVars.length;
-  const unchangedCount = unchangedVars.length;
+  await backend.update(changes);
 
   const parts = [];
-  if (newCount > 0) parts.push(`${newCount} new`);
-  if (updatedCount > 0) parts.push(`${updatedCount} updated`);
-  if (unchangedCount > 0) parts.push(`${unchangedCount} unchanged`);
-
-  const totalProcessed = newCount + updatedCount + unchangedCount;
-  if (changes.length === 0) {
-    logMessage(
-      `All ${totalProcessed} environment variable${totalProcessed === 1 ? "" : "s"} from ${chalkStderr.bold(source)} already set${backend.notice}`,
-    );
-  } else {
-    logFinishedStep(
-      `Successfully set ${changes.length} environment variable${changes.length === 1 ? "" : "s"} from ${chalkStderr.bold(source)} (${parts.join(", ")})${backend.notice}`,
-    );
-  }
+  if (newVars.length > 0) parts.push(`${newVars.length} new`);
+  if (updatedVars.length > 0) parts.push(`${updatedVars.length} updated`);
+  if (unchangedVars.length > 0) parts.push(`${unchangedVars.length} unchanged`);
+  logFinishedStep(
+    `Successfully set ${changes.length} environment variable${changes.length === 1 ? "" : "s"} from ${chalkStderr.bold(source)} (${parts.join(", ")})${backend.notice}`,
+  );
   warnAboutSkippedPlaceholders(skippedPlaceholders);
 }
 
