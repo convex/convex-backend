@@ -1,4 +1,5 @@
 import { formatBytes, formatNumberCompact } from "@common/lib/format";
+import { formatSpend } from "./usageSpend";
 
 export type QuantityType =
   // Receives data in units of the given entity name
@@ -10,7 +11,9 @@ export type QuantityType =
   // Receives and displays data in query-GB
   | "textSearch"
   // Receives and displays data in US dollars
-  | "currency";
+  | "currency"
+  // Receives data in US dollars, displays them rounded to cents
+  | "spend";
 
 const ACTION_COMPUTE_FORMAT_DECIMAL = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 0,
@@ -42,6 +45,8 @@ export function formatQuantity(value: number, quantityType: QuantityType) {
       return `${formatActionCompute(value)} Query-GB`;
     case "currency":
       return CURRENCY_FORMAT.format(value);
+    case "spend":
+      return formatSpend(value);
     default:
       return formatNumberCompact(value);
   }
@@ -61,6 +66,8 @@ export function formatQuantityCompact(
       return `${formatActionCompute(value)}\u00a0qGB`;
     case "currency":
       return CURRENCY_FORMAT.format(value);
+    case "spend":
+      return formatSpend(value);
     default:
       return formatNumberCompact(value);
   }

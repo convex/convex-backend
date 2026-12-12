@@ -27,7 +27,7 @@ const SINGLE_BAR_WIDTH = 91;
 const MS_IN_DAY = 24 * 60 * 60 * 1000;
 
 // Colors for series - we'll cycle through these
-const SERIES_COLORS = [
+export const SERIES_COLORS = [
   "fill-chart-line-1",
   "fill-chart-line-2",
   "fill-chart-line-3",

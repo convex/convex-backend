@@ -254,8 +254,17 @@ function TeamUsageContents({ team }: { team: TeamResponse }) {
   // A project slug resolves to its ID asynchronously; until then, usage
   // queries would read the whole team's usage.
   const projectPending = !!query.projectSlug && projectId === null;
-  const { dashboardShowCashUsage, usageHideFunctionBreakdown } =
-    useLaunchDarkly();
+  const {
+    dashboardShowCashUsage,
+    usageHideFunctionBreakdown,
+    usageDailySpendChart,
+  } = useLaunchDarkly();
+  // Prices load only with dashboardShowCashUsage.
+  const showDailySpend =
+    dashboardShowCashUsage &&
+    usageDailySpendChart &&
+    !isFiltered &&
+    pricing.status !== "unavailable";
   const pricedUsage = useUsageByPricingPeriod({
     teamId: team.id,
     pricing,
@@ -399,6 +408,8 @@ function TeamUsageContents({ team }: { team: TeamResponse }) {
                   subscriptionLoading={subscription === undefined}
                   showEntitlements={showEntitlements}
                   isCurrentBillingPeriod={isCurrentBillingPeriod}
+                  showDailySpend={showDailySpend}
+                  aiGatewayCostByDay={aiGatewayCostByDay}
                 />
                 {usageHideFunctionBreakdown ? (
                   <TeamUsageSection

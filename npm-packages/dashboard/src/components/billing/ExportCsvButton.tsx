@@ -17,6 +17,7 @@ const UNIT_BY_QUANTITY_TYPE: Record<QuantityType, string | null> = {
   actionCompute: "GB-hours",
   textSearch: "query-GB",
   currency: "USD",
+  spend: "USD",
 };
 
 export type UsageCsvSeries = { key: string; pivotValues: string[] };
