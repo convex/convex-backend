@@ -201,23 +201,25 @@ export async function initializeBigBrainAuth(
 }
 
 /**
- * Reads the deploy key from the environment, or mints a short-lived one when
- * the environment can provide it and has no other credentials.
+ * Mints a short-lived deploy key when the environment can provide one, and
+ * otherwise reads the deploy key from the environment.
  */
 async function readOrMintDeployKey(ctx: Context): Promise<string | undefined> {
   const deployKey = readDeployKeyFromEnv((name) => process.env[name]);
+  const deployConfig = process.env[CONVEX_DEPLOY_CONFIG_ENV_VAR_NAME];
+  const oidcToken = process.env.VERCEL_OIDC_TOKEN;
   if (
-    deployKey !== undefined ||
+    !deployConfig ||
+    !oidcToken ||
     process.env[CONVEX_SELF_HOSTED_URL_VAR_NAME] ||
     process.env.CONVEX_OVERRIDE_ACCESS_TOKEN
   ) {
     return deployKey;
   }
-  const deployConfig = process.env[CONVEX_DEPLOY_CONFIG_ENV_VAR_NAME];
-  const oidcToken = process.env.VERCEL_OIDC_TOKEN;
-  if (!deployConfig || !oidcToken) return undefined;
   // A Vercel build of a project connected to the Convex integration: exchange
-  // the build's OIDC token for short-lived credentials.
+  // the build's OIDC token for short-lived credentials. This replaces any
+  // CONVEX_DEPLOY_KEY, which resources without a static key set to a
+  // placeholder for CLI versions that can't exchange.
   const mintedKey = await deployKeyFromVercelOidcToken(ctx, {
     oidcToken,
     deployConfig,
