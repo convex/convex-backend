@@ -270,7 +270,10 @@ function rateShares(
         ? Math.min((own.usage.get(rate) ?? 0) / teamQuantity, 1)
         : 0;
     },
-    missingDimensions: own.missingDimensions,
+    missingDimensions: new Set([
+      ...own.missingDimensions,
+      ...team.missingDimensions,
+    ]),
   };
 }
 
@@ -389,21 +392,8 @@ function metricSpendShare(
   return {
     amount: teamSpend.amount,
     includedAmount: teamSpend.includedAmount,
-    missingDimensions: mergeMissingDimensions(
-      { missingDimensions: [...shares.missingDimensions] },
-      teamSpend,
-    ),
+    missingDimensions: [...shares.missingDimensions].sort(),
   };
-}
-
-// Usage the team can't price makes the team's spend, and so the share,
-// incomplete even when the filtered usage has none of it.
-function mergeMissingDimensions(
-  ...spends: Pick<UsageSpend, "missingDimensions">[]
-): string[] {
-  return [
-    ...new Set(spends.flatMap(({ missingDimensions }) => missingDimensions)),
-  ].sort();
 }
 
 // Whether any metric in the periods draws on an included allowance. Without
@@ -581,16 +571,16 @@ function usageDailySpend(
     for (const metric of metrics) {
       const price = period.metrics[metric.name];
       const periodUsage = usageByRate(days, metric, price);
-      if (periodUsage === undefined || periodUsage.missingDimensions.size > 0) {
+      const billedUsage = usageByRate(teamSummary ?? days, metric, price);
+      const shares = rateShares(days, teamSummary ?? days, metric, price);
+      if (
+        periodUsage === undefined ||
+        billedUsage === undefined ||
+        shares === undefined ||
+        shares.missingDimensions.size > 0
+      ) {
         return undefined;
       }
-      const billedUsage = teamSummary
-        ? usageByRate(teamSummary, metric, price)
-        : periodUsage;
-      const shares = teamSummary
-        ? rateShares(days, teamSummary, metric, price)
-        : { share: () => 1 };
-      if (billedUsage === undefined || shares === undefined) return undefined;
       const grossByRate = new Map<PriceAmount, Map<string, number>>();
       for (const [ds, rows] of rowsByDay(days)) {
         const dayUsage = usageByRate(rows, metric, price);
