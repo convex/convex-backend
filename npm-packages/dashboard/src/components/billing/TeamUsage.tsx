@@ -2321,14 +2321,16 @@ function TeamUsageSection({
   stickyHeader,
 }: React.PropsWithChildren<{
   header: React.ReactNode;
-  /** Prefixes the names of CSV files exported from the section's charts. */
+  /**
+   * Shows an Export CSV button for the section's charts and prefixes the names
+   * of the exported files.
+   */
   exportName?: string;
   stickyHeader?: boolean;
 }>) {
   const { usageCsvExport } = useLaunchDarkly();
-  const { register, button: exportButton } = useUsageCsvExportButton(
-    exportName ?? "usage",
-  );
+  const { register, button: exportButton } =
+    useUsageCsvExportButton(exportName);
   return (
     <section>
       <header

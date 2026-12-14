@@ -82,20 +82,21 @@ export function useUsageCsvExport(exporter: UsageCsvExport | null) {
   );
 }
 
-export function useUsageCsvExportButton(exportName: string) {
+export function useUsageCsvExportButton(exportName: string | undefined) {
   const [exporter, setExporter] =
     useState<RefObject<UsageCsvExport | null> | null>(null);
   const register = useCallback<RegisterUsageCsvExport>((ref) => {
     setExporter(() => ref);
     return () => setExporter((current) => (current === ref ? null : current));
   }, []);
-  const button = exporter && (
+  const button = exportName !== undefined && (
     <Button
       variant="neutral"
       size="sm"
       icon={<DownloadIcon />}
+      disabled={exporter === null}
       onClick={() => {
-        const current = exporter.current;
+        const current = exporter?.current ?? null;
         if (current === null) {
           return;
         }

@@ -365,3 +365,15 @@ export const FunctionCallsLoading: Story = {
     },
   },
 };
+
+export const FunctionCallsCsvExportLoading: Story = {
+  parameters: {
+    ...FunctionCallsLoading.parameters,
+    docsPage: {
+      launchDarkly: {
+        usageFunctionBreakdownInMetrics: true,
+        usageCsvExport: true,
+      },
+    },
+  },
+};
