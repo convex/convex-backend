@@ -193,3 +193,34 @@ export const WithDailySpend: Story = {
     aiGatewayCostByDay,
   },
 };
+
+export const WithDailySpendLoading: Story = {
+  beforeEach: WithDailySpend.beforeEach,
+  args: {
+    isBusinessPlan: true,
+    isCurrentBillingPeriod: false,
+    pricing: { status: "loading" },
+    pricedUsage: { status: "loading" },
+    showDailySpend: true,
+  },
+};
+
+export const WithDailySpendEmpty: Story = {
+  beforeEach: WithDailySpend.beforeEach,
+  args: {
+    ...WithDailySpend.args,
+    summary: summarizeDailyUsage([]),
+    aiGatewayCost: 0,
+    pricedUsage: {
+      status: "ready",
+      summaries: [
+        {
+          period: dailySpendPeriod,
+          summary: summarizeDailyUsage([]),
+          days: [],
+        },
+      ],
+    },
+    aiGatewayCostByDay: [],
+  },
+};

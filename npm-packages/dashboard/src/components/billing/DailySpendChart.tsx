@@ -11,8 +11,8 @@ import {
   type PricedUsageState,
 } from "./lib/usageSpend";
 import { DailyChart, useChartDays } from "./DailyChart";
-import { UsagePlotSkeleton } from "./UsageChartSkeleton";
-import { UsageDataError } from "./TeamUsageError";
+import { UsageSkeletonBlock } from "./UsageChartSkeleton";
+import { TeamUsageError, UsageDataError } from "./TeamUsageError";
 import { SERIES_COLORS } from "./UsageBySeriesChart";
 
 export type DailySpendSeries = {
@@ -79,11 +79,18 @@ export function DailySpendChart({
     return <UsageDataError entity="spend" />;
   }
   if (spend === undefined) {
-    return <UsagePlotSkeleton className="h-56" />;
+    return <UsageSkeletonBlock className="h-56" />;
   }
   return (
     <>
-      <DailySpendBars rows={spend.days} series={series} />
+      {series.length === 0 && unavailable.length === 0 ? (
+        <TeamUsageError
+          title="No spend"
+          description="No on-demand spend for the selected period. This does not include storage and deployment costs."
+        />
+      ) : (
+        <DailySpendBars rows={spend.days} series={series} />
+      )}
       {unavailable.length > 0 && (
         <p className="text-xs text-content-secondary">
           Spend is unavailable for {unavailable.join(", ")}.

@@ -1,7 +1,6 @@
 import { Sheet } from "@ui/Sheet";
 import sortBy from "lodash/sortBy";
 import { Tooltip } from "@ui/Tooltip";
-import { Spinner } from "@ui/Spinner";
 import { formatBytes, formatNumberCompact } from "@common/lib/format";
 import type { DailyMetricByProject, UsageSummaryRow } from "hooks/usageMetrics";
 import { useLaunchDarkly } from "hooks/useLaunchDarkly";
@@ -21,6 +20,7 @@ import { useRouter } from "next/router";
 import { Donut } from "@ui/Donut";
 import { Loading } from "@ui/Loading";
 import type { UsagePricing } from "./lib/usagePrices";
+import { UsageSkeletonBlock } from "./UsageChartSkeleton";
 import {
   getMultiPeriodUsageSpend,
   getUsageSpend,
@@ -563,7 +563,26 @@ export function BusinessPlanSummary({
         {error ? (
           <PlanSummaryError />
         ) : !aggregated || !layoutDecided ? (
-          <PlanSummaryLoading />
+          visibleSections.map((section) => (
+            <div
+              key={section.metric}
+              className={cn(
+                "col-span-full grid grid-cols-subgrid items-center px-4",
+                showDailySpend ? "min-h-8 py-1" : "min-h-10 py-2",
+              )}
+            >
+              <div className="flex items-center gap-2">
+                {showDailySpend && <span className="size-2.5 shrink-0" />}
+                <UsageSkeletonBlock className="h-4 w-32" />
+              </div>
+              <UsageSkeletonBlock className="h-4 w-16" />
+              {columns.showIncluded && (
+                <UsageSkeletonBlock className="h-4 w-12" />
+              )}
+              {columns.showSpend && <UsageSkeletonBlock className="h-4 w-12" />}
+              <span className="size-4" />
+            </div>
+          ))
         ) : (
           visibleSections.map((section, index) => {
             const sectionId = sectionToRoute[section.metric];
@@ -961,16 +980,6 @@ function PlanSummaryError() {
         An error occurred while fetching usage summary data. Please try again
         later.
       </p>
-    </div>
-  );
-}
-
-function PlanSummaryLoading() {
-  return (
-    <div className="col-span-full flex h-100 items-center justify-center p-4">
-      <div className="flex items-center justify-center">
-        <Spinner className="size-12" />
-      </div>
     </div>
   );
 }

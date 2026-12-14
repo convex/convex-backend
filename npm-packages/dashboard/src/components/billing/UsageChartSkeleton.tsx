@@ -15,7 +15,7 @@ export function UsageChartSkeleton({
 }) {
   return (
     <div className="flex flex-col gap-4">
-      <UsagePlotSkeleton className={withLegend ? "h-56" : "h-48"} />
+      <UsageSkeletonBlock className={withLegend ? "h-56" : "h-48"} />
       {withLegend && (
         <div className="-mx-4 flex flex-col gap-2">
           <div className="flex h-[33px] scrollbar-gutter-stable items-center justify-between gap-4 overflow-y-hidden border-y px-6">
@@ -44,8 +44,9 @@ export function UsageChartSkeleton({
   );
 }
 
-// Placeholder for a chart's plot alone, for charts whose legend is elsewhere.
-export function UsagePlotSkeleton({ className }: { className: string }) {
+// One placeholder block, sized by `className`, such as a plot whose legend is
+// elsewhere or a table cell.
+export function UsageSkeletonBlock({ className }: { className: string }) {
   return (
     <Loading fullHeight={false} className={cn(BLOCK_CLASS_NAME, className)} />
   );
