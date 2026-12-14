@@ -1,3 +1,4 @@
+import { REPLAY_MASK_CLASS } from "@common/lib/sessionReplay";
 import { Checkbox } from "@ui/Checkbox";
 import isEqual from "lodash/isEqual";
 import { S3ExportTableSelector } from "./S3ExportTableSelector";
@@ -570,11 +571,14 @@ export function S3ExportConfigurationForm({
       {!destinationError && (
         <p className="text-xs text-content-secondary">
           Convex writes Apache Iceberg tables to{" "}
-          <code>
+          <code className={REPLAY_MASK_CLASS}>
             s3://{bucket}/{exportRoot(prefix, deploymentName)}/data-lake/
           </code>{" "}
           and registers them in the AWS Glue database{" "}
-          <code>{glueDatabaseName(deploymentName)}</code>, which Convex creates.
+          <code className={REPLAY_MASK_CLASS}>
+            {glueDatabaseName(deploymentName)}
+          </code>
+          , which Convex creates.
         </p>
       )}
     </>
@@ -642,7 +646,8 @@ export function S3ExportConfigurationForm({
                         checked={createBucket}
                         onChange={() => setCreateBucket(!createBucket)}
                       />
-                      Create the bucket <code>{bucket}</code>
+                      Create the bucket{" "}
+                      <code className={REPLAY_MASK_CLASS}>{bucket}</code>
                     </label>
                     <p className="pl-6 text-xs text-content-secondary">
                       Turn this off if the bucket already exists.
@@ -668,12 +673,21 @@ export function S3ExportConfigurationForm({
                   label="AWS account ID"
                   id="roleArn"
                   placeholder="123456789012"
-                  error={fieldError("roleArn") ?? failure}
+                  error={
+                    fieldError("roleArn") ??
+                    // AWS errors can name the bucket in plain prose.
+                    (failure && (
+                      <span className={REPLAY_MASK_CLASS}>{failure}</span>
+                    ))
+                  }
                   onBlur={formState.handleBlur}
                   description={
                     resolvedRoleArn ? (
                       <>
-                        Convex connects to <code>{resolvedRoleArn}</code>
+                        Convex connects to{" "}
+                        <code className={REPLAY_MASK_CLASS}>
+                          {resolvedRoleArn}
+                        </code>
                       </>
                     ) : (
                       "Find it in the account menu at the top right of the AWS console. You can also paste the stack's ARN."
@@ -892,7 +906,9 @@ function RoleSetup({
                 stack.
                 <CopyButton text={terraform} label="Copy Terraform" size="xs" />
               </div>
-              <pre className="scrollbar max-h-64 overflow-auto rounded-sm border bg-background-tertiary p-2 font-mono text-xs">
+              <pre
+                className={`scrollbar max-h-64 overflow-auto rounded-sm border bg-background-tertiary p-2 font-mono text-xs ${REPLAY_MASK_CLASS}`}
+              >
                 {terraform}
               </pre>
             </div>

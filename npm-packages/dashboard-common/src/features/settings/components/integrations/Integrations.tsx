@@ -1,3 +1,4 @@
+import { unmaskInReplays } from "@common/lib/sessionReplay";
 import React, { useContext } from "react";
 import { LocalDevCallout } from "@common/elements/LocalDevCallout";
 import { Sheet } from "@ui/Sheet";
@@ -149,7 +150,7 @@ export function Integrations({
 
   return (
     <div className="flex flex-col gap-4">
-      <Sheet className="flex flex-col gap-4">
+      <Sheet className="flex flex-col gap-4" {...unmaskInReplays}>
         <div className="flex flex-col gap-2">
           <h3>Integrations</h3>
           <div className="max-w-prose text-sm">

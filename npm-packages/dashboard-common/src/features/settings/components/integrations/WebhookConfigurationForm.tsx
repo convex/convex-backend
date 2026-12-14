@@ -1,3 +1,4 @@
+import { REPLAY_MASK_CLASS } from "@common/lib/sessionReplay";
 import * as Yup from "yup";
 import { Link } from "@ui/Link";
 import { useFormik } from "formik";
@@ -49,7 +50,11 @@ function HmacSecretDisplay({
       </span>
       <div className="flex flex-col gap-2">
         <div className="flex flex-1 flex-row items-center gap-2">
-          <Snippet value={displayValue} monospace className="flex-1" />
+          <Snippet
+            value={displayValue}
+            monospace
+            className={`flex-1 ${REPLAY_MASK_CLASS}`}
+          />
           <Button
             tip={showSecret ? "Hide secret" : "Show secret"}
             type="button"

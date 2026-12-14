@@ -1,3 +1,4 @@
+import { REPLAY_MASK_CLASS, unmaskInReplays } from "@common/lib/sessionReplay";
 import { tableChoice } from "./s3ExportSelection";
 import { useContext, useState } from "react";
 import { ChevronRightIcon, ExternalLinkIcon } from "@radix-ui/react-icons";
@@ -97,7 +98,7 @@ function S3ExportDetails({ existing }: { existing: S3Export }) {
   const status = syncStatus(existing);
   const tables = tableChoice(existing.config.selection);
   return (
-    <div className="flex flex-col gap-4 py-3 text-xs">
+    <div className="flex flex-col gap-4 py-3 text-xs" {...unmaskInReplays}>
       {status ? (
         <SyncProgress status={status} />
       ) : needsRoleArn(existing) ? (
@@ -116,7 +117,8 @@ function S3ExportDetails({ existing }: { existing: S3Export }) {
           <div className="flex w-full flex-wrap items-center justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-1">
               <p className="font-medium">Export failed</p>
-              <p className="text-xs wrap-break-word">
+              {/* AWS errors can name the bucket in plain prose. */}
+              <p className={`text-xs wrap-break-word ${REPLAY_MASK_CLASS}`}>
                 {existing.status.reason}
               </p>
             </div>
@@ -138,7 +140,7 @@ function S3ExportDetails({ existing }: { existing: S3Export }) {
           }
         </dd>
         <dt className="text-content-secondary">S3 location</dt>
-        <dd className="min-w-0 break-all">
+        <dd className={`min-w-0 break-all ${REPLAY_MASK_CLASS}`}>
           <Link
             href={`https://s3.console.aws.amazon.com/s3/buckets/${bucket}?region=${encodeURIComponent(
               region,
@@ -151,7 +153,7 @@ function S3ExportDetails({ existing }: { existing: S3Export }) {
           </Link>
         </dd>
         <dt className="text-content-secondary">Glue database</dt>
-        <dd className="min-w-0 break-all">
+        <dd className={`min-w-0 break-all ${REPLAY_MASK_CLASS}`}>
           <Link
             href={`https://console.aws.amazon.com/glue/home?region=${encodeURIComponent(
               region,

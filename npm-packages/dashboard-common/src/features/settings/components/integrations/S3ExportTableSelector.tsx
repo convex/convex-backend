@@ -1,3 +1,4 @@
+import { REPLAY_MASK_CLASS } from "@common/lib/sessionReplay";
 import {
   Disclosure,
   DisclosureButton,
@@ -120,7 +121,8 @@ export function TableChoices({
   const selectedSize = selectedTableSize(selection, tables);
   const allNames = tableNames(tables);
   return (
-    <div className="flex flex-col gap-3">
+    // Table and component names describe the customer's schema.
+    <div className={`flex flex-col gap-3 ${REPLAY_MASK_CLASS}`}>
       <TextInput
         id="exportTableSearch"
         label="Search tables"

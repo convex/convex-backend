@@ -1,3 +1,4 @@
+import { REPLAY_MASK_CLASS } from "@common/lib/sessionReplay";
 import { useContext, useMemo, useState } from "react";
 import type {
   ActiveDataSync,
@@ -264,7 +265,9 @@ function SnapshotDetail({ status }: { status: ActiveDataSyncSnapshotting }) {
           </div>
         }
       >
-        <span className="underline decoration-dotted">{table}</span>
+        <span className={`underline decoration-dotted ${REPLAY_MASK_CLASS}`}>
+          {table}
+        </span>
       </Tooltip>
       {` · table ${formatNumber(tableIndex)} of ${formatNumber(status.totalTables)} · ${documents}`}
     </>

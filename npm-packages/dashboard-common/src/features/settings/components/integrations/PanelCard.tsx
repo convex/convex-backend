@@ -1,3 +1,4 @@
+import { REPLAY_MASK_CLASS, unmaskInReplays } from "@common/lib/sessionReplay";
 import classNames from "classnames";
 import {
   ExportIntegrationType,
@@ -174,7 +175,12 @@ export function PanelCard({
               }
             />
             {integration.kind === "s3Export" && integration.existing && (
-              <p className="truncate font-mono text-xs text-content-secondary">
+              <p
+                className={classNames(
+                  "truncate font-mono text-xs text-content-secondary",
+                  REPLAY_MASK_CLASS,
+                )}
+              >
                 s3://{integration.existing.config.bucket}/
                 {integration.existing.config.prefix ?? ""} ·{" "}
                 {integration.existing.config.region}
@@ -297,7 +303,7 @@ function renderForm(
     case "sentry":
       return (
         <Modal onClose={closeModal} title="Configure Sentry">
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-4" {...unmaskInReplays}>
             <div className="max-w-prose text-xs text-pretty text-content-secondary">
               Configure your Convex deployment to route function execution
               exceptions to Sentry for visibility.
@@ -329,7 +335,7 @@ function renderForm(
     case "postHogErrorTracking":
       return (
         <Modal onClose={closeModal} title="Configure PostHog Error Tracking">
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-4" {...unmaskInReplays}>
             <div className="max-w-prose text-xs text-pretty text-content-secondary">
               Configure your Convex deployment to route function execution
               exceptions to PostHog Error Tracking for visibility and analysis.
@@ -415,7 +421,7 @@ function LogIntegrationSidePanel({
               leaveFrom="translate-x-0"
               leaveTo="translate-x-full"
             >
-              <DialogPanel className="w-screen max-w-2xl">
+              <DialogPanel className="w-screen max-w-2xl" {...unmaskInReplays}>
                 <div className="flex h-full flex-col bg-background-secondary shadow-xl dark:border">
                   <div className="flex items-start justify-between px-6 pt-6 pb-4">
                     <div>
