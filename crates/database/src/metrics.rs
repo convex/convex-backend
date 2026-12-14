@@ -356,6 +356,17 @@ pub fn log_commit_persisted(elapsed: Duration) {
 }
 
 register_convex_histogram!(
+    DATABASE_COMMIT_PUBLISH_WAIT_SECONDS,
+    "Time per commit from persistence acknowledgment until the committer starts publishing it. \
+     Includes time waiting for earlier commits to publish."
+);
+
+pub fn log_commit_publish_wait(wait: Duration) {
+    let histogram = &*DATABASE_COMMIT_PUBLISH_WAIT_SECONDS;
+    log_distribution(histogram, wait.as_secs_f64());
+}
+
+register_convex_histogram!(
     DATABASE_COMMIT_ID_REUSE_SECONDS,
     "Time to check if IDs have been reused",
     &STATUS_LABEL

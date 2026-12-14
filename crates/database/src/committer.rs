@@ -180,6 +180,7 @@ enum PersistenceWrite {
         commit_id: usize,
         write_volume: WriteVolume,
         index_key_writes: IndexKeyWrites,
+        persisted_at: Instant,
     },
     MaxRepeatableTimestamp {
         new_max_repeatable: Timestamp,
@@ -461,16 +462,24 @@ impl<RT: Runtime> Committer<RT> {
                             parent_trace,
                             write_volume,
                             index_key_writes,
+                            persisted_at,
                             ..
                         } => {
+                            let publish_wait = persisted_at.elapsed();
                             let publish_commit_span = make_committer_span(
                                 "Committer::publish_commit",
                                 committer_span.as_ref(),
                                 parent_trace,
-                            );
+                            ).with_property(|| {
+                                (
+                                    "publish_wait_ms",
+                                    (publish_wait.as_secs_f64() * 1000.0).to_string(),
+                                )
+                            });
                             let _guard = publish_commit_span.set_local_parent();
                             let commit_ts = pending_write.must_commit_ts();
                             self.publish_commit(pending_write, write_volume, index_key_writes);
+                            metrics::log_commit_publish_wait(publish_wait);
                             let _ = result.send(Ok(commit_ts));
 
                             // When we next get free cycles and there is no ongoing bump,
@@ -1078,7 +1087,7 @@ impl<RT: Runtime> Committer<RT> {
         virtual_system_mapping: VirtualSystemMapping,
         write_source: WriteSource,
         submitted_at: Instant,
-    ) -> anyhow::Result<(WriteVolume, IndexKeyWrites)> {
+    ) -> anyhow::Result<(WriteVolume, IndexKeyWrites, Instant)> {
         Self::track_commit(
             usage_tracking,
             &index_writes,
@@ -1135,10 +1144,11 @@ impl<RT: Runtime> Committer<RT> {
             .write(document_writes, index_writes, write_bytes)
             .await
             .with_context(|| format!("Commit ({write_source:?}) failed to write to persistence"))?;
+        let persisted_at = Instant::now();
         metrics::log_commit_persisted(submitted_at.elapsed());
         index_write_metrics.log();
         document_delete_metrics.log();
-        Ok((write_volume, index_key_writes))
+        Ok((write_volume, index_key_writes, persisted_at))
     }
 
     /// After writing the new rows to persistence, mark the commit as complete
@@ -1296,7 +1306,7 @@ impl<RT: Runtime> Committer<RT> {
                     )
                     .in_span(Span::enter_with_local_parent(name)),
                 ));
-                let (write_volume, index_key_writes) = handle.await??;
+                let (write_volume, index_key_writes, persisted_at) = handle.await??;
                 pause_client.wait(AFTER_PENDING_WRITE_SNAPSHOT).await;
                 Ok(PersistenceWrite::Commit {
                     pending_write,
@@ -1306,6 +1316,7 @@ impl<RT: Runtime> Committer<RT> {
                     commit_id,
                     write_volume,
                     index_key_writes,
+                    persisted_at,
                 })
             }
             .in_span(outer_span)
