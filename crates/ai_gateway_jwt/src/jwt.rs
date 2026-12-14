@@ -67,6 +67,7 @@ use serde::{
 /// Limits decoding work on untrusted tokens before parsing.
 pub const MAX_JWT_SIZE: usize = 8 * 1024;
 
+const JWT_MEDIA_TYPE: &str = "JWT";
 const MIN_RSA_KEY_BITS: u64 = 2048;
 const MAX_KEY_ID_LENGTH: usize = 128;
 pub(crate) const MAX_VERIFICATION_KEYS: usize = 16;
@@ -181,13 +182,19 @@ impl Rs256JwtSigner {
         &self,
         claims: &ClaimsSet<C>,
     ) -> Result<Jwt, JwtError> {
-        sign_compact(&self.key_id, SignatureAlgorithm::RS256, claims, |input| {
-            Ok(self
-                .signing_key
-                .try_sign(input)
-                .map_err(|_| JwtError::SigningFailed)?
-                .to_vec())
-        })
+        sign_compact(
+            &self.key_id,
+            SignatureAlgorithm::RS256,
+            JWT_MEDIA_TYPE,
+            claims,
+            |input| {
+                Ok(self
+                    .signing_key
+                    .try_sign(input)
+                    .map_err(|_| JwtError::SigningFailed)?
+                    .to_vec())
+            },
+        )
     }
 }
 
@@ -249,27 +256,43 @@ impl Es256JwtSigner {
         &self,
         claims: &ClaimsSet<C>,
     ) -> Result<Jwt, JwtError> {
-        sign_compact(&self.key_id, SignatureAlgorithm::ES256, claims, |input| {
-            // `FIXED` signatures are the 64-byte `r || s` encoding JWS requires
-            // (RFC 7518 §3.4), not ASN.1 DER.
-            Ok(self
-                .key_pair
-                .sign(&SystemRandom::new(), input)
-                .map_err(|_| JwtError::SigningFailed)?
-                .as_ref()
-                .to_vec())
-        })
+        self.sign_with_type(JWT_MEDIA_TYPE, claims)
+    }
+
+    pub fn sign_with_type<C: Serialize + DeserializeOwned>(
+        &self,
+        media_type: &str,
+        claims: &ClaimsSet<C>,
+    ) -> Result<Jwt, JwtError> {
+        sign_compact(
+            &self.key_id,
+            SignatureAlgorithm::ES256,
+            media_type,
+            claims,
+            |input| {
+                // `FIXED` signatures are the 64-byte `r || s` encoding JWS requires
+                // (RFC 7518 §3.4), not ASN.1 DER.
+                Ok(self
+                    .key_pair
+                    .sign(&SystemRandom::new(), input)
+                    .map_err(|_| JwtError::SigningFailed)?
+                    .as_ref()
+                    .to_vec())
+            },
+        )
     }
 }
 
 fn sign_compact<C: Serialize + DeserializeOwned>(
     key_id: &str,
     algorithm: SignatureAlgorithm,
+    media_type: &str,
     claims: &ClaimsSet<C>,
     sign: impl FnOnce(&[u8]) -> Result<Vec<u8>, JwtError>,
 ) -> Result<Jwt, JwtError> {
     let header = Header::from_registered_header(RegisteredHeader {
         algorithm,
+        media_type: Some(media_type.to_owned()),
         key_id: Some(key_id.to_owned()),
         ..Default::default()
     });
