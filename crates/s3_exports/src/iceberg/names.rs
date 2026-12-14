@@ -51,6 +51,11 @@ pub(crate) fn glue_name(source: &SourceTable) -> String {
 }
 
 // experimental prototype: athena materialized view
+pub fn current_view_of(source: &SourceTable) -> String {
+    current_view_name(&glue_name(source))
+}
+
+// experimental prototype: athena materialized view
 pub(crate) fn current_view_name(glue_name: &str) -> String {
     fit(&format!("{glue_name}{SEPARATOR}current"), MAX_NAME_BYTES)
 }
