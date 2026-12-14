@@ -3723,6 +3723,17 @@
           "createTime": {
             "type": "integer",
             "format": "int64"
+          },
+          "projectId": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectId",
+                "description": "The project the agent may act on."
+              }
+            ]
           }
         }
       },

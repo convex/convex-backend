@@ -4,10 +4,10 @@ import { TeamAgents } from "components/agents/TeamAgents";
 
 export { getServerSideProps } from "lib/ssr";
 
-function Agents() {
+export function TeamAgentsPage() {
   return (
     <TeamSettingsLayout page="agents" Component={TeamAgents} title="Agents" />
   );
 }
 
-export default withAuthenticatedPage(Agents);
+export default withAuthenticatedPage(TeamAgentsPage);

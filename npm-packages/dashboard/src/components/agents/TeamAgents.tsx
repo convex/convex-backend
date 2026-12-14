@@ -4,11 +4,13 @@ import { DotsVerticalIcon } from "@radix-ui/react-icons";
 import { EmptySection } from "@common/elements/EmptySection";
 import { TimestampDistance } from "@common/elements/TimestampDistance";
 import { ConfirmationDialog } from "@ui/ConfirmationDialog";
+import { Link } from "@ui/Link";
 import { LoadingTransition } from "@ui/Loading";
 import { Menu, MenuItem } from "@ui/Menu";
 import { Sheet } from "@ui/Sheet";
 import { cn } from "@ui/cn";
 import { useRevokeAgent, useTeamAgents } from "api/agents";
+import { useProjectById } from "api/projects";
 import { useProfile } from "api/profile";
 import {
   useHasCustomRolePermission,
@@ -16,12 +18,14 @@ import {
 } from "api/roles";
 import { useTeamMembers } from "api/teams";
 import { AgentResponse, TeamResponse } from "generatedApi";
+import { TeamMemberLink } from "elements/TeamMemberLink";
 import { MEMBER_RESOURCE } from "lib/permissions";
 
 // Table cells reach the sheet's edges, so they carry its inset themselves.
 const TABLE_CELL = "px-4 py-3 align-middle";
 const TABLE_HEADER_CELL =
-  "px-4 py-2 text-left text-sm font-normal text-content-secondary";
+  "px-4 py-2 text-left text-sm font-normal whitespace-nowrap text-content-secondary";
+const DETAIL_COLUMN = "pl-10 whitespace-nowrap";
 
 export function TeamAgents({ team }: { team: TeamResponse }) {
   const agents = useTeamAgents(team.id);
@@ -45,8 +49,8 @@ export function TeamAgents({ team }: { team: TeamResponse }) {
       <div className="flex flex-col gap-1">
         <h2>Agents</h2>
         <p className="text-sm text-content-secondary">
-          An AI agent can do what the member who connected it can do, except
-          manage billing, members, access tokens, and SSO.
+          Each agent can only access its project, with the permissions of the
+          member who connected it.
         </p>
       </div>
       <Sheet className="overflow-x-auto" padding={false}>
@@ -59,7 +63,7 @@ export function TeamAgents({ team }: { team: TeamResponse }) {
                 Icon={CpuChipIcon}
                 sheet={false}
                 header="No agents connected"
-                body="When you ask an AI agent to work on Convex, it gives you a link to connect it. Open that link to choose its team, and it will appear here."
+                body="When an AI agent builds a Convex project for you, it shares a link to claim it. Agents you claim for this team show up here."
               />
             ) : (
               <table className="w-full border-collapse text-sm">
@@ -68,8 +72,15 @@ export function TeamAgents({ team }: { team: TeamResponse }) {
                     {/* The name column absorbs the slack so the other columns
                         stay packed against the actions menu. */}
                     <th className={cn(TABLE_HEADER_CELL, "w-full")}>Name</th>
-                    <th className={TABLE_HEADER_CELL}>Connected by</th>
-                    <th className={TABLE_HEADER_CELL}>Connected</th>
+                    <th className={cn(TABLE_HEADER_CELL, DETAIL_COLUMN)}>
+                      Project
+                    </th>
+                    <th className={cn(TABLE_HEADER_CELL, DETAIL_COLUMN)}>
+                      Connected by
+                    </th>
+                    <th className={cn(TABLE_HEADER_CELL, DETAIL_COLUMN)}>
+                      Connected
+                    </th>
                     <th className={cn(TABLE_HEADER_CELL, "w-0")}>
                       <span className="sr-only">Actions</span>
                     </th>
@@ -99,15 +110,22 @@ export function TeamAgents({ team }: { team: TeamResponse }) {
                           >
                             {agent.name}
                           </td>
-                          <td
-                            className={cn(
-                              TABLE_CELL,
-                              "whitespace-nowrap text-content-secondary",
-                            )}
-                          >
-                            {member?.name || member?.email || "Unknown member"}
+                          <td className={cn(TABLE_CELL, DETAIL_COLUMN)}>
+                            <AgentProject
+                              teamSlug={team.slug}
+                              projectId={agent.projectId ?? undefined}
+                            />
                           </td>
-                          <td className={cn(TABLE_CELL, "whitespace-nowrap")}>
+                          <td className={cn(TABLE_CELL, DETAIL_COLUMN)}>
+                            <TeamMemberLink
+                              memberId={agent.memberId}
+                              name={member?.name || member?.email || ""}
+                              isMember={
+                                members === undefined || member !== undefined
+                              }
+                            />
+                          </td>
+                          <td className={cn(TABLE_CELL, DETAIL_COLUMN)}>
                             <TimestampDistance
                               className="text-sm"
                               date={new Date(agent.createTime)}
@@ -148,7 +166,15 @@ export function TeamAgents({ team }: { team: TeamResponse }) {
       {agentToRevoke && (
         <ConfirmationDialog
           dialogTitle={`Revoke ${agentToRevoke.name}`}
-          dialogBody="This agent loses access to your team, and the deploy keys it created are deleted. A deploy key that is in use can keep working for up to a minute. To use the agent again, you'll need to connect it again."
+          dialogBody={
+            <div className="flex flex-col gap-2">
+              <p>
+                This agent loses access to its project. The project stays in
+                your team, and revoking can't be undone.
+              </p>
+              <p>The deploy keys it created are deleted.</p>
+            </div>
+          }
           confirmText="Revoke"
           onClose={() => setAgentToRevoke(undefined)}
           onConfirm={async () => {
@@ -158,4 +184,18 @@ export function TeamAgents({ team }: { team: TeamResponse }) {
       )}
     </div>
   );
+}
+
+function AgentProject({
+  teamSlug,
+  projectId,
+}: {
+  teamSlug: string;
+  projectId: number | undefined;
+}) {
+  const { project } = useProjectById(projectId);
+  if (!project) {
+    return <span className="text-content-tertiary">—</span>;
+  }
+  return <Link href={`/t/${teamSlug}/${project.slug}`}>{project.name}</Link>;
 }

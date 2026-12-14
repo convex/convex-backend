@@ -2054,6 +2054,7 @@ export interface components {
             memberId: components["schemas"]["MemberId"];
             /** Format: int64 */
             createTime: number;
+            projectId?: null | components["schemas"]["ProjectId"];
         };
         AppAccessTokenResponse: {
             /** @description Stable identifier for this access token. */
