@@ -9,6 +9,7 @@ use common::{
         FUNCTION_MAX_RESULT_SIZE,
         SYSTEM_FUNCTION_MAX_RESULT_SIZE,
     },
+    types::UdfType,
     value::ConvexValue,
 };
 use deno_core::v8;
@@ -113,15 +114,32 @@ pub fn deserialize_udf_result(
     deserialize_udf_result_inner(path, result_str, ConvexValue::try_from)
 }
 
-/// Like [`deserialize_udf_result`], but additionally accepting the
-/// `{"$commitTs": null}` token. Call this only for functions running inside a
-/// mutation's transaction, where the return value may contain unresolved
-/// commit timestamps.
-pub fn deserialize_udf_result_pending(
+/// Deserializes the return value of a query or mutation, which may hold the
+/// `{"$commitTs": null}` token for an unresolved commit timestamp.
+///
+/// Unresolved commit timestamps can only exist inside a mutation's
+/// transaction: in the mutation itself or in a nested call within one (a
+/// nested query can read one back from a pending write). A top-level query has
+/// no commit timestamp to resolve to, so it cannot return one.
+pub fn deserialize_database_udf_result(
     path: &ResolvedComponentFunctionPath,
+    udf_type: UdfType,
+    reactor_depth: usize,
     result_str: &str,
 ) -> anyhow::Result<Result<PendingValue, JsError>> {
-    deserialize_udf_result_inner(path, result_str, PendingValue::from_uncommitted_json)
+    let result =
+        deserialize_udf_result_inner(path, result_str, PendingValue::from_uncommitted_json)?;
+    if matches!(udf_type, UdfType::Mutation | UdfType::Init) || reactor_depth > 0 {
+        return Ok(result);
+    }
+    Ok(match result {
+        Ok(value) if value.is_pending() => Err(JsError::from_message(format!(
+            "Function {} return value invalid: queries cannot return an unresolved commit \
+             timestamp",
+            path.clone().for_logging().debug_str()
+        ))),
+        result => result,
+    })
 }
 
 fn deserialize_udf_result_inner<V: Size>(
