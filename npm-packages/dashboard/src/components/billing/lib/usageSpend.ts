@@ -290,19 +290,6 @@ export function isGaugeMetric(sectionMetric: string): boolean {
 
 // The spend the included allowance covered, from the units the ledger
 // recorded against each rate.
-function ledgerCoveredSpend(
-  price: MetricPrice | undefined,
-  share: (rate: PriceAmount) => number = () => 1,
-): number | undefined {
-  let covered = 0;
-  for (const amount of priceAmounts(price)) {
-    const rateCovered = rateLedgerCoveredSpend(amount);
-    if (rateCovered === undefined) return undefined;
-    covered += rateCovered * share(amount);
-  }
-  return covered;
-}
-
 function rateLedgerCoveredSpend(amount: PriceAmount): number | undefined {
   if (amount.consumedUnits === undefined || amount.consumedUnits === null) {
     return 0;
@@ -331,10 +318,13 @@ function metricSpend(
   let estimatedUnits = 0;
   let coveredSpend = 0;
 
-  if (!estimateMonthly) {
-    const ledgerSpend = ledgerCoveredSpend(price, share);
-    if (ledgerSpend === undefined) return undefined;
-    coveredSpend = ledgerSpend;
+  if (
+    !estimateMonthly &&
+    priceAmounts(price).some(
+      (amount) => rateLedgerCoveredSpend(amount) === undefined,
+    )
+  ) {
+    return undefined;
   }
   const byRate = usageByRate(summary, metric, price);
   if (byRate === undefined) return undefined;
@@ -343,7 +333,16 @@ function metricSpend(
     const rate = discountedRate(amount);
     if (rate === undefined) return undefined;
     const roundedQuantity = Math.ceil(quantity);
-    gross += roundedQuantity * rate * share(amount);
+    const rateGross = roundedQuantity * rate * share(amount);
+    gross += rateGross;
+    if (!estimateMonthly) {
+      // The ledger can record more included usage than was used at a rate,
+      // and the surplus doesn't cover other rates' usage.
+      coveredSpend += Math.min(
+        rateLedgerCoveredSpend(amount)! * share(amount),
+        rateGross,
+      );
+    }
     // The allowance applies to the team's total, so units aren't scaled.
     estimatedUnits += roundedQuantity;
   }
