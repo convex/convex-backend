@@ -149,6 +149,7 @@ use crate::{
     metrics::{
         async_syscall_timer,
         log_component_get_user_identity,
+        log_query_page,
         log_run_udf,
     },
 };
@@ -2257,18 +2258,26 @@ async fn query_page<RT: Runtime>(
         ));
     }
 
+    let is_first_page = args.cursor.is_none();
     let start_cursor = args
         .cursor
         .map(|c| provider.key_broker.decrypt_cursor(c))
         .transpose()?;
 
-    let end_cursor = match args.end_cursor {
-        Some(end_cursor) => Some(provider.key_broker.decrypt_cursor(end_cursor)?),
-        None => provider.prev_journal.end_cursor.clone(),
+    let (end_cursor, end_cursor_source) = match args.end_cursor {
+        Some(end_cursor) => (
+            Some(provider.key_broker.decrypt_cursor(end_cursor)?),
+            "explicit",
+        ),
+        None if provider.prev_journal.end_cursor.is_some() => {
+            (provider.prev_journal.end_cursor.clone(), "journal")
+        },
+        None => (None, "none"),
     };
 
     let component = provider.phase.component()?;
     let tx = provider.phase.tx()?;
+    let read_bytes_before = tx.user_tx_read_size().total_document_size;
 
     let (
         page,
@@ -2295,9 +2304,10 @@ async fn query_page<RT: Runtime>(
         let page = page
             .into_iter()
             .map(|(doc, ts)| developer_document_to_json(tx, component.into(), &doc, ts))
-            .collect::<anyhow::Result<_>>()?;
+            .collect::<anyhow::Result<Vec<_>>>()?;
         (page, metadata)
     };
+    let read_bytes = tx.user_tx_read_size().total_document_size - read_bytes_before;
 
     let page_status = page_status.map(|s| s.as_str());
 
@@ -2324,6 +2334,24 @@ async fn query_page<RT: Runtime>(
             )
         );
         provider.next_journal.end_cursor = Some(cursor);
+        // Queries run by actions aren't client subscriptions, so their pages are
+        // never re-run or split.
+        if provider.context.is_root() {
+            let position = if is_first_page {
+                "first"
+            } else if is_done {
+                "last"
+            } else {
+                "middle"
+            };
+            log_query_page(
+                end_cursor_source,
+                page_status.unwrap_or("none"),
+                position,
+                page.len() as f64 / page_size as f64,
+                read_bytes,
+            );
+        }
     }
 
     #[derive(Serialize)]

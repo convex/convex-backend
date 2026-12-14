@@ -337,6 +337,32 @@ pub fn async_syscall_timer(op_name: &str) -> StatusTimer {
     t
 }
 
+register_convex_histogram!(
+    UDF_QUERY_PAGE_LENGTH_RATIO,
+    "Documents returned by a paginated query page divided by the number requested",
+    &["end_cursor", "page_status", "position"]
+);
+register_convex_counter!(
+    UDF_QUERY_PAGE_READ_BYTES,
+    "Bytes of documents read by paginated query pages",
+    &["end_cursor", "page_status", "position"]
+);
+pub fn log_query_page(
+    end_cursor: &'static str,
+    page_status: &'static str,
+    position: &'static str,
+    length_ratio: f64,
+    read_bytes: usize,
+) {
+    let labels = vec![
+        StaticMetricLabel::new("end_cursor", end_cursor),
+        StaticMetricLabel::new("page_status", page_status),
+        StaticMetricLabel::new("position", position),
+    ];
+    log_distribution_with_labels(&UDF_QUERY_PAGE_LENGTH_RATIO, length_ratio, labels.clone());
+    log_counter_with_labels(&UDF_QUERY_PAGE_READ_BYTES, read_bytes as u64, labels);
+}
+
 register_convex_counter!(
     UDF_UNAWAITED_OP_TOTAL,
     "Count of async syscalls/ops still pending when a function resolves",

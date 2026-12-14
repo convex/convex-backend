@@ -67,6 +67,8 @@ const ALLOWED_SUFFIXES: &[&str] = &[
     "_writes",
     "_operations",
     "_updates",
+    // Use `_ratio` for a unitless quotient of two quantities with the same unit.
+    "_ratio",
     // Use `_total` as a generic unit-less count that doesn't fit into a unit above.
     "_total",
     // Use `_info` as a generic unit-less gauge that doesn't fit into a unit above.
