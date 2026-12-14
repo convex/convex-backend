@@ -166,6 +166,26 @@ pub async fn sign_jwt(
     Ok(Json(SignJwtResponse { token }))
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateIntegrationRuntimeTokenRequest {
+    pub integration: String,
+}
+
+pub async fn create_integration_runtime_token(
+    MtState(st): MtState<LocalAppState>,
+    ExtractActionIdentity { identity, .. }: ExtractActionIdentity,
+    Json(CreateIntegrationRuntimeTokenRequest { integration }): Json<
+        CreateIntegrationRuntimeTokenRequest,
+    >,
+) -> Result<impl IntoResponse, HttpResponseError> {
+    let token = st
+        .application
+        .mint_integration_runtime_jwt(&identity, &integration)
+        .await?;
+    Ok(Json(CreateServiceTokenResponse { token }))
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GetServiceUrlResponse {

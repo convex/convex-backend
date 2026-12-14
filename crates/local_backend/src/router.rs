@@ -98,6 +98,7 @@ use crate::{
         audit_log,
         cancel_developer_job,
         create_function_handle,
+        create_integration_runtime_token,
         create_service_token,
         get_service_url,
         internal_action_post,
@@ -469,6 +470,10 @@ where
         .route("/mutation", post(internal_mutation_post))
         .route("/action", post(internal_action_post))
         .route("/create_service_token", post(create_service_token))
+        .route(
+            "/create_integration_runtime_token",
+            post(create_integration_runtime_token),
+        )
         .route("/get_service_url", post(get_service_url))
         .route("/sign_jwt", post(sign_jwt))
         .route("/schedule_job", post(schedule_job))

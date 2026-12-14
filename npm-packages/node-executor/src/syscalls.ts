@@ -34,7 +34,7 @@ type CachedServiceToken = {
 function serviceTokenExpirationMs(token: string): number {
   const expirationSeconds = decodeJwt(token).exp;
   if (expirationSeconds === undefined || !Number.isFinite(expirationSeconds)) {
-    throw new Error("AI Gateway service token has no valid expiration");
+    throw new Error("Service token has no valid expiration");
   }
   return expirationSeconds * 1000;
 }
@@ -180,8 +180,10 @@ const storageGetSchema = z.object({
   version: z.string(),
 });
 
+// Any service other than "ai-gateway" is an integration, which the backend
+// validates.
 const createServiceTokenSchema = z.object({
-  service: z.literal("ai-gateway"),
+  service: z.string(),
   version: z.string(),
 });
 
@@ -272,10 +274,12 @@ export class SyscallsImpl {
   // unrelated invocation that reuses this process.
   abortController: AbortController;
 
-  aiGatewayToken?: CachedServiceToken;
+  // Keyed by service, since each has its own audience.
+  serviceTokens: Map<string, CachedServiceToken> = new Map();
 
-  // Kept separate from the cached value so a failed refresh can be retried.
-  aiGatewayTokenRefreshPromise?: Promise<CachedServiceToken>;
+  // Kept separate from the cached values so a failed refresh can be retried.
+  serviceTokenRefreshPromises: Map<string, Promise<CachedServiceToken>> =
+    new Map();
 
   // Service URLs are stable for an action, so avoid repeated backend callbacks.
   aiGatewayUrlPromise?: Promise<string>;
@@ -813,20 +817,31 @@ export class SyscallsImpl {
       operationName,
       false,
     );
+    // A separate route for integrations means an older backend fails the
+    // callback rather than returning an AI gateway token.
+    const key = args.service;
+    const { path, body } =
+      args.service === "ai-gateway"
+        ? { path: "/api/actions/create_service_token", body: {} }
+        : {
+            path: "/api/actions/create_integration_runtime_token",
+            body: { integration: args.service },
+          };
+    const cachedToken = this.serviceTokens.get(key);
     if (
-      this.aiGatewayToken !== undefined &&
-      this.aiGatewayToken.expiresAtMs - Date.now() >=
+      cachedToken !== undefined &&
+      cachedToken.expiresAtMs - Date.now() >=
         this.serviceTokenGuaranteedLifetimeMs
     ) {
-      return this.aiGatewayToken.token;
+      return cachedToken.token;
     }
 
-    let pending = this.aiGatewayTokenRefreshPromise;
+    let pending = this.serviceTokenRefreshPromises.get(key);
     if (pending === undefined) {
       pending = this.actionCallback({
         version: args.version,
-        body: {},
-        path: "/api/actions/create_service_token",
+        body,
+        path,
         operationName,
         responseValidator: createServiceTokenReturn,
         retryTransient: true,
@@ -840,19 +855,19 @@ export class SyscallsImpl {
           this.serviceTokenGuaranteedLifetimeMs
         ) {
           throw new Error(
-            "Newly minted AI Gateway service token does not satisfy the guaranteed lifetime",
+            "Newly minted service token does not satisfy the guaranteed lifetime",
           );
         }
-        this.aiGatewayToken = cached;
+        this.serviceTokens.set(key, cached);
         return cached;
       });
-      this.aiGatewayTokenRefreshPromise = pending;
+      this.serviceTokenRefreshPromises.set(key, pending);
     }
     try {
       return (await pending).token;
     } finally {
-      if (this.aiGatewayTokenRefreshPromise === pending) {
-        this.aiGatewayTokenRefreshPromise = undefined;
+      if (this.serviceTokenRefreshPromises.get(key) === pending) {
+        this.serviceTokenRefreshPromises.delete(key);
       }
     }
   }
