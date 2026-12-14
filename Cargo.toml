@@ -212,6 +212,7 @@ sodium_secretbox = { path = "crates/sodium_secretbox" }
 sourcemap = "9"
 spki = { version = "0.7.3", features = [ "std" ] }
 sqlite = { path = "crates/sqlite" }
+sqlparser = { version = "0.64", default-features = false, features = [ "std", "visitor" ] }
 storage = { path = "crates/storage" }
 storage_zip_reader = { path = "crates/storage_zip_reader" }
 streaming_export = { path = "crates/streaming_export" }
