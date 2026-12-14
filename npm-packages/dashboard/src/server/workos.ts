@@ -229,9 +229,8 @@ export function withPageAuthRequired(
   options: WithPageAuthRequiredOptions = {},
 ) {
   return async (context: GetServerSidePropsContext) => {
-    let session: WorkOSSession | null;
     try {
-      session = await getSession(context.req);
+      await getSession(context.req);
     } catch (error) {
       if (error instanceof WorkOSUnavailableError) {
         return {
@@ -246,22 +245,10 @@ export function withPageAuthRequired(
       throw error;
     }
 
-    // If there's a custom getServerSideProps, call it
     if (options.getServerSideProps) {
-      const result = await options.getServerSideProps(context);
-
-      // Merge session info with the result
-      if (result.props) {
-        result.props.session = session;
-      }
-
-      return result;
+      return await options.getServerSideProps(context);
     }
 
-    return {
-      props: {
-        session,
-      },
-    };
+    return { props: {} };
   };
 }
