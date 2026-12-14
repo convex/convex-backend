@@ -779,6 +779,7 @@ impl MySqlTransaction<'_> {
             .affected_rows())
     }
 
+    #[fastrace::trace]
     pub async fn commit(self) -> anyhow::Result<()> {
         with_timeout(self.inner.commit()).await?;
         *self.dirty = false;
@@ -1059,6 +1060,7 @@ impl<RT: Runtime> ConvexMySqlPool<RT> {
             .await
     }
 
+    #[fastrace::trace]
     pub(crate) async fn acquire<'a>(
         &'a self,
         name: &'static str,
