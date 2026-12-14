@@ -88,6 +88,9 @@ impl<RT: Runtime> TaskExecutor<RT> {
                 "1.0/actions/schedule" => self.async_syscall_schedule(args).await?.into(),
                 "1.0/actions/cancel_job" => self.async_syscall_cancel_job(args).await?.into(),
                 "1.0/actions/vectorSearch" => self.async_syscall_vectorSearch(args).await?.into(),
+                "1.0/actions/analyticsQuery" => {
+                    self.async_syscall_analyticsQuery(args).await?.into()
+                },
                 "1.0/getFunctionMetadata" => self.async_syscall_getFunctionMetadata()?.into(),
                 "1.0/getDeploymentMetadata" => self.async_syscall_getDeploymentMetadata()?.into(),
                 "1.0/getRequestMetadata" => self.async_syscall_getRequestMetadata()?.into(),
@@ -434,6 +437,34 @@ impl<RT: Runtime> TaskExecutor<RT> {
         self.usage_tracker.add(usage_stats);
         let results: Vec<_> = results.into_iter().map(JsonValue::from).collect();
         Ok(json!({ "results": results }))
+    }
+
+    async fn async_syscall_analyticsQuery(&self, args: JsonValue) -> anyhow::Result<JsonValue> {
+        #[derive(serde::Deserialize)]
+        struct AnalyticsQueryArgs {
+            sql: String,
+            parameters: Option<serde_json::Map<String, JsonValue>>,
+            #[serde(rename = "timeoutMs")]
+            timeout_ms: Option<u64>,
+        }
+        let AnalyticsQueryArgs {
+            sql,
+            parameters,
+            timeout_ms,
+        } = serde_json::from_value(args)?;
+        // Only the app's own tables for now: a component would otherwise read
+        // the tables of the app that mounts it.
+        anyhow::ensure!(
+            self.component_id().is_root(),
+            ErrorMetadata::bad_request(
+                "AnalyticsNotInComponents",
+                "analytics.query is not available in components",
+            )
+        );
+        let parameters = parameters.map(|p| JsonValue::Object(p).to_string());
+        self.action_callbacks
+            .analytics_query(self.identity.clone(), sql, parameters, timeout_ms)
+            .await
     }
 
     fn async_syscall_getFunctionMetadata(&self) -> anyhow::Result<JsonValue> {

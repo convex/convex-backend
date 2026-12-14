@@ -6,12 +6,15 @@ use common::{
     },
 };
 use database::DatabaseSnapshot;
+use errors::ErrorMetadata;
 use futures::future::BoxFuture;
 use model::exports::types::{
     ExportFormat,
     ExportRequestor,
 };
 use streaming_export::managed::{
+    AnalyticsResult,
+    AnalyticsTable,
     SyncDestination,
     SyncFormat,
     SyncPage,
@@ -42,6 +45,25 @@ pub trait ExportProvider<RT: Runtime>: Send + Sync {
         // Seals the state in the destination; from `KeyBroker`.
         export_state_key: [u8; 16],
     ) -> anyhow::Result<SyncPage>;
+
+    /// Runs one read-only query over `tables` in the export at
+    /// `destination`. `parameters` is a JSON object of values for the
+    /// query's `:name` placeholders.
+    async fn analytics_query(
+        &self,
+        _runtime: &RT,
+        _instance_name: &str,
+        _destination: SyncDestination,
+        _tables: Vec<AnalyticsTable>,
+        _sql: String,
+        _parameters: Option<String>,
+        _timeout_ms: Option<u64>,
+    ) -> anyhow::Result<AnalyticsResult> {
+        anyhow::bail!(ErrorMetadata::bad_request(
+            "AnalyticsNotEnabled",
+            "Analytics is not enabled for this deployment",
+        ))
+    }
 
     async fn export(
         &self,

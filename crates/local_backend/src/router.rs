@@ -95,6 +95,7 @@ use crate::{
     },
     node_action_callbacks::{
         action_callbacks_middleware,
+        analytics_query,
         audit_log,
         cancel_developer_job,
         create_function_handle,
@@ -478,6 +479,7 @@ where
         .route("/sign_jwt", post(sign_jwt))
         .route("/schedule_job", post(schedule_job))
         .route("/vector_search", post(vector_search))
+        .route("/analytics_query", post(analytics_query))
         .route("/cancel_job", post(cancel_developer_job))
         .route("/create_function_handle", post(create_function_handle))
         // file storage endpoints

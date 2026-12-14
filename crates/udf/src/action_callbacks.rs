@@ -135,6 +135,18 @@ pub trait ActionCallbacks: Send + Sync {
         query: JsonValue,
     ) -> anyhow::Result<(Vec<PublicVectorSearchQueryResult>, FunctionUsageStats)>;
 
+    // Analytics
+    /// Runs one read-only SQL statement over the deployment's analytics
+    /// tables. `parameters` is a JSON object of the statement's `:name`
+    /// values. Returns `{columns, rows, stats}`.
+    async fn analytics_query(
+        &self,
+        identity: Identity,
+        sql: String,
+        parameters: Option<String>,
+        timeout_ms: Option<u64>,
+    ) -> anyhow::Result<JsonValue>;
+
     // Components
     async fn lookup_function_handle(
         &self,

@@ -11183,6 +11183,7 @@ dependencies = [
  "keybroker",
  "pb_data_sync",
  "prost 0.14.3",
+ "serde_json",
  "table_iteration",
  "tracing",
  "usage_tracking",

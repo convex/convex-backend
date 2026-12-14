@@ -12,6 +12,7 @@ use std::{
     time::Duration,
 };
 
+use ::exports::interface::ExportProvider;
 use anyhow::Context;
 use async_trait::async_trait;
 use authentication::token_to_authorization_header;
@@ -223,6 +224,7 @@ use self::metrics::{
 };
 use crate::{
     ai_gateway_jwt::AiGatewayJwtMinter,
+    analytics::analytics_result_json,
     application_function_runner::metrics::{
         function_run_timer,
         function_total_timer,
@@ -770,10 +772,10 @@ impl<RT: Runtime> Drop for RequestGuard<'_, RT> {
 /// v8 Actions are instead routed through the FunctionRouter and its
 /// FunctionRunner implementation.
 pub struct ApplicationFunctionRunner<RT: Runtime> {
-    runtime: RT,
+    pub(crate) runtime: RT,
     pub(crate) database: Database<RT>,
 
-    key_broker: KeyBroker,
+    pub(crate) key_broker: KeyBroker,
 
     isolate_functions: FunctionRouter<RT>,
     // Used for analyze, schema, etc.
@@ -791,7 +793,8 @@ pub struct ApplicationFunctionRunner<RT: Runtime> {
     node_action_limiter: Limiter<RT>,
     ai_gateway_jwt_minter: Option<Arc<dyn AiGatewayJwtMinter>>,
     integration_runtime_jwt_minter: Option<Arc<dyn IntegrationRuntimeJwtMinter>>,
-    deployment: DeploymentMetadata,
+    pub(crate) deployment: DeploymentMetadata,
+    pub(crate) export_provider: Arc<dyn ExportProvider<RT>>,
 }
 
 impl<RT: Runtime> ApplicationFunctionRunner<RT> {
@@ -811,6 +814,7 @@ impl<RT: Runtime> ApplicationFunctionRunner<RT> {
         ai_gateway_jwt_minter: Option<Arc<dyn AiGatewayJwtMinter>>,
         integration_runtime_jwt_minter: Option<Arc<dyn IntegrationRuntimeJwtMinter>>,
         deployment: DeploymentMetadata,
+        export_provider: Arc<dyn ExportProvider<RT>>,
     ) -> Self {
         let isolate_functions = FunctionRouter::new(
             function_runner,
@@ -853,6 +857,7 @@ impl<RT: Runtime> ApplicationFunctionRunner<RT> {
             ai_gateway_jwt_minter,
             integration_runtime_jwt_minter,
             deployment,
+            export_provider,
         }
     }
 
@@ -2713,6 +2718,17 @@ impl<RT: Runtime> ActionCallbacks for ApplicationFunctionRunner<RT> {
             )
             .await?;
         Ok(())
+    }
+
+    async fn analytics_query(
+        &self,
+        _identity: Identity,
+        sql: String,
+        parameters: Option<String>,
+        timeout_ms: Option<u64>,
+    ) -> anyhow::Result<JsonValue> {
+        let result = self.query_analytics(sql, parameters, timeout_ms).await?;
+        Ok(analytics_result_json(result))
     }
 
     async fn vector_search(

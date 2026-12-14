@@ -27,6 +27,7 @@ fastrace = { workspace = true }
 keybroker = { workspace = true }
 pb_data_sync = { workspace = true }
 prost = { workspace = true }
+serde_json = { workspace = true }
 table_iteration = { workspace = true }
 tracing = { workspace = true }
 usage_tracking = { workspace = true }

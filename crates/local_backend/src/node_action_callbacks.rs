@@ -514,6 +514,38 @@ pub async fn create_function_handle(
     }))
 }
 
+#[derive(Deserialize)]
+pub struct AnalyticsQueryRequest {
+    sql: String,
+    parameters: Option<serde_json::Map<String, JsonValue>>,
+    #[serde(rename = "timeoutMs")]
+    timeout_ms: Option<u64>,
+}
+
+pub async fn analytics_query(
+    MtState(st): MtState<LocalAppState>,
+    ExtractActionIdentity {
+        identity,
+        component_id,
+    }: ExtractActionIdentity,
+    Json(req): Json<AnalyticsQueryRequest>,
+) -> Result<impl IntoResponse, HttpResponseError> {
+    if !component_id.is_root() {
+        return Err(anyhow::anyhow!(ErrorMetadata::bad_request(
+            "AnalyticsNotInComponents",
+            "analytics.query is not available in components",
+        ))
+        .into());
+    }
+    let parameters = req.parameters.map(|p| JsonValue::Object(p).to_string());
+    let result = st
+        .application
+        .runner()
+        .analytics_query(identity, req.sql, parameters, req.timeout_ms)
+        .await?;
+    Ok(Json(result))
+}
+
 pub async fn vector_search(
     MtState(st): MtState<LocalAppState>,
     ExtractActionIdentity {

@@ -3,6 +3,7 @@
 //! rather than the customer pulling pages from the data sync API.
 
 use usage_tracking::FunctionUsageStats;
+use value::TabletId;
 
 use crate::SyncStatus;
 
@@ -42,4 +43,21 @@ pub struct SyncPage {
     pub status: SyncStatus,
     pub num_documents: u64,
     pub usage: FunctionUsageStats,
+}
+
+/// One table that analytics queries can read.
+pub struct AnalyticsTable {
+    /// Empty for the root component.
+    pub component: String,
+    pub name: String,
+    pub tablet: TabletId,
+}
+
+/// The result of an analytics query.
+pub struct AnalyticsResult {
+    /// Name and engine type of each result column.
+    pub columns: Vec<(String, String)>,
+    pub rows: Vec<Vec<serde_json::Value>>,
+    pub elapsed_ms: u64,
+    pub bytes_scanned: Option<u64>,
 }

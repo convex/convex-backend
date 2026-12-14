@@ -436,6 +436,7 @@ use crate::{
 
 pub mod ai_gateway_jwt;
 pub mod airbyte_import;
+mod analytics;
 pub mod api;
 pub mod app_metric_seed;
 pub mod application_function_runner;
@@ -987,6 +988,7 @@ impl<RT: Runtime> Application<RT> {
             ai_gateway_jwt_minter,
             integration_runtime_jwt_minter,
             deployment.clone(),
+            export_provider.clone(),
         ));
         function_runner.set_action_callbacks(runner.clone());
 
@@ -1035,7 +1037,7 @@ impl<RT: Runtime> Application<RT> {
             database.clone(),
             application_storage.exports_storage.clone(),
             application_storage.files_storage.clone(),
-            export_provider,
+            export_provider.clone(),
             usage_counter.clone(),
             deployment_name.clone(),
             usage_gauges_tracking_worker.clone(),
