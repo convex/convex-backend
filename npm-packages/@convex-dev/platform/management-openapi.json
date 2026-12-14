@@ -2175,6 +2175,43 @@
         ]
       }
     },
+    "/deployments/{deployment_name}/validate_custom_domains": {
+      "post": {
+        "tags": [
+          "Custom Domains"
+        ],
+        "summary": "Validate custom domains",
+        "description": "Revalidate the DNS records of the deployment's custom domains that aren't\nverified yet.",
+        "operationId": "validate custom domains",
+        "parameters": [
+          {
+            "name": "deployment_name",
+            "in": "path",
+            "description": "Deployment name",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "PAT": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      }
+    },
     "/teams/{team_id}/list_members": {
       "get": {
         "tags": [

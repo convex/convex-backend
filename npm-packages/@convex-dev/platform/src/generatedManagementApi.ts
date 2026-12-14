@@ -800,6 +800,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/deployments/{deployment_name}/validate_custom_domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate custom domains
+         * @description Revalidate the DNS records of the deployment's custom domains that aren't
+         *     verified yet.
+         */
+        post: operations["validate custom domains"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{team_id}/list_members": {
         parameters: {
             query?: never;
@@ -2966,6 +2987,26 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PlatformListCustomDomainsResponse"];
                 };
+            };
+        };
+    };
+    "validate custom domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Deployment name */
+                deployment_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
