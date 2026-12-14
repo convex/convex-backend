@@ -57,6 +57,7 @@ pub use database_index_workers::{
     index_writer::{
         IndexRateLimit,
         IndexWriter,
+        TabletBackfillProgress,
         PERFORM_BACKFILL_LABEL,
     },
     IndexWorker,
