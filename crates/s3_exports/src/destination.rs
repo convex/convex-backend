@@ -53,6 +53,12 @@ use pb::managed_export as pb_state;
 use prost::Message;
 
 use crate::iceberg::{
+    columns::{
+        DELETED_COLUMN,
+        ID_COLUMN,
+        TS_COLUMN,
+    },
+    current_view_name,
     S3Destination,
     TableState,
 };
@@ -191,6 +197,8 @@ pub struct ExportStore {
     /// Stamped on every Glue table so `publish` can tell our tables from a
     /// deleted export's.
     export_id: String,
+    // experimental prototype: athena materialized view
+    pub current_views: bool,
 }
 
 impl ExportStore {
@@ -228,6 +236,7 @@ impl ExportStore {
             key,
             database,
             export_id,
+            current_views: false,
         }
     }
 
@@ -409,6 +418,8 @@ impl ExportStore {
             Some(schema) => glue_columns(schema)?,
             None => self.read_glue_columns(&location).await?,
         };
+        // experimental prototype: athena materialized view
+        let view = view_input(&self.database, &name, &columns);
         let Some((previous, version_id)) = current else {
             self.glue
                 .create_table()
@@ -424,6 +435,7 @@ impl ExportStore {
                 .send()
                 .await
                 .map_err(|e| aws_error(e, "create a Glue table"))?;
+            self.write_view(view).await;
             return Ok(());
         };
         let mut update = self
@@ -446,7 +458,47 @@ impl ExportStore {
             .send()
             .await
             .map_err(|e| aws_error(e, "update a Glue table"))?;
+        self.write_view(view).await;
         Ok(())
+    }
+
+    // experimental prototype: athena materialized view
+    async fn write_view(&self, input: Result<TableInput>) {
+        if !self.current_views {
+            return;
+        }
+        // Best effort, after the table: a view never blocks the export.
+        if let Err(mut e) = self.try_write_view(input).await {
+            common::errors::report_error(&mut e).await;
+        }
+    }
+
+    async fn try_write_view(&self, input: Result<TableInput>) -> Result<()> {
+        let input = input?;
+        let update = self
+            .glue
+            .update_table()
+            .database_name(&self.database)
+            .table_input(input.clone())
+            .send()
+            .await;
+        match update {
+            Ok(_) => Ok(()),
+            Err(e)
+                if e.as_service_error()
+                    .is_some_and(|e| e.is_entity_not_found_exception()) =>
+            {
+                self.glue
+                    .create_table()
+                    .database_name(&self.database)
+                    .table_input(input)
+                    .send()
+                    .await
+                    .map_err(|e| aws_error(e, "create a Glue view"))?;
+                Ok(())
+            },
+            Err(e) => Err(aws_error(e, "update a Glue view")),
+        }
     }
 
     /// The Glue columns for the table whose current metadata file is at
@@ -587,6 +639,56 @@ fn glue_columns(schema: &Schema) -> Result<Vec<Column>> {
                 .build()?)
         })
         .collect()
+}
+
+// experimental prototype: athena materialized view
+fn view_input(database: &str, table: &str, columns: &[Column]) -> Result<TableInput> {
+    let quote = |name: &str| format!("\"{}\"", name.replace('"', "\"\""));
+    let mut names = Vec::new();
+    let mut view_columns = Vec::new();
+    let mut glue = Vec::new();
+    for column in columns.iter().filter(|c| c.name() != DELETED_COLUMN) {
+        // Athena lowercases identifiers, and a view lists Trino type names.
+        let name = column.name().to_lowercase();
+        let hive = column.r#type().unwrap_or_default();
+        let trino = match hive {
+            "string" => "varchar",
+            "binary" => "varbinary",
+            "timestamp" => "timestamp(6) with time zone",
+            other => other,
+        };
+        names.push(quote(&name));
+        view_columns.push(serde_json::json!({ "name": name, "type": trino }));
+        glue.push(Column::builder().name(&name).r#type(hive).build()?);
+    }
+    let sql = format!(
+        "SELECT {} FROM (SELECT *, row_number() OVER (PARTITION BY {} ORDER BY {} DESC) AS \
+         \"_convex_rank\" FROM {}.{}) WHERE \"_convex_rank\" = 1 AND NOT {}",
+        names.join(", "),
+        quote(ID_COLUMN),
+        quote(TS_COLUMN),
+        quote(database),
+        quote(table),
+        quote(DELETED_COLUMN),
+    );
+    let definition = serde_json::json!({
+        "originalSql": sql,
+        "catalog": "awsdatacatalog",
+        "schema": database,
+        "columns": view_columns,
+    });
+    Ok(TableInput::builder()
+        .name(current_view_name(table))
+        .table_type("VIRTUAL_VIEW")
+        .view_original_text(format!(
+            "/* Presto View: {} */",
+            base64::encode(serde_json::to_vec(&definition)?)
+        ))
+        .view_expanded_text("/* Presto View */")
+        .parameters("presto_view", "true")
+        .parameters("comment", "Presto View")
+        .storage_descriptor(StorageDescriptor::builder().set_columns(Some(glue)).build())
+        .build()?)
 }
 
 fn table_input(

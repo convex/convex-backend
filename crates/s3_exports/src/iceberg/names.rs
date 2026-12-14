@@ -50,6 +50,11 @@ pub(crate) fn glue_name(source: &SourceTable) -> String {
     )
 }
 
+// experimental prototype: athena materialized view
+pub(crate) fn current_view_name(glue_name: &str) -> String {
+    fit(&format!("{glue_name}{SEPARATOR}current"), MAX_NAME_BYTES)
+}
+
 pub(crate) fn tablet_str(tablet: TabletId) -> String {
     base32::encode(&tablet.0 .0)
 }

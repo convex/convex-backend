@@ -25,6 +25,7 @@ aws-sdk-glue = { version = "1.85", default-features = false, features = [
     "rt-tokio",
 ] }
 aws-sdk-s3 = { workspace = true }
+base64 = { workspace = true }
 common = { workspace = true }
 errors = { workspace = true }
 fastrace = { workspace = true }

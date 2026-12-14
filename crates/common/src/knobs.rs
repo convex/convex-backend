@@ -17,6 +17,7 @@ use std::{
         max,
         min,
     },
+    collections::BTreeSet,
     num::{
         NonZeroU32,
         NonZeroUsize,
@@ -2390,6 +2391,18 @@ pub static MAX_LOG_LINES_DATABASE_UDFS: LazyLock<usize> =
 /// from its checkpoint on the restart after this is unset.
 pub static DISABLE_S3_EXPORT: LazyLock<bool> =
     LazyLock::new(|| env_config("DISABLE_S3_EXPORT", false));
+
+/// Prototype: analytics runs only for S3 exports that write to one of these
+/// AWS accounts (comma-separated IDs). The default is Convex's own accounts;
+/// empty turns analytics off.
+pub static ANALYTICS_EXPORT_AWS_ACCOUNTS: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
+    let accounts = env_config(
+        "ANALYTICS_EXPORT_AWS_ACCOUNTS",
+        "625132402745,715951115348,608645726753,685401541621".to_owned(),
+    );
+    let accounts = accounts.split(',').map(|account| account.trim().to_owned());
+    accounts.filter(|account| !account.is_empty()).collect()
+});
 
 /// Number of parallel Glue table writes in one S3 export page.
 pub static S3_EXPORT_GLUE_CONCURRENCY: LazyLock<usize> =

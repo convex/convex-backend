@@ -9918,6 +9918,7 @@ dependencies = [
  "aws-credential-types",
  "aws-sdk-glue",
  "aws-sdk-s3",
+ "base64 0.13.1",
  "common",
  "errors",
  "fastrace",

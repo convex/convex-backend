@@ -34,6 +34,7 @@ use value::ConvexObject;
 pub mod columns;
 mod names;
 mod writer;
+pub(crate) use names::current_view_name;
 pub use writer::{
     IcebergChangeWriter,
     S3Destination,
