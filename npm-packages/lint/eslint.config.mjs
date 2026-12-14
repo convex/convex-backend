@@ -594,6 +594,9 @@ const config = [
             // Monaco classes
             "codicon-.+",
             "mtk.+",
+
+            // PostHog's session recording block class
+            "ph-no-capture",
           ],
         },
       ],

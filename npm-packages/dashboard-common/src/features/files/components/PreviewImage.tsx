@@ -7,7 +7,8 @@ export function PreviewImage({ url }: { url: string }) {
     [number | undefined, number | undefined]
   >([undefined, undefined]);
   return (
-    <div className="relative">
+    // `ph-no-capture` keeps file contents out of session recordings.
+    <div className="ph-no-capture relative">
       {(!width || !height) && <Spinner className="animate-fadeInFromLoading" />}
       <Image
         src={url}
