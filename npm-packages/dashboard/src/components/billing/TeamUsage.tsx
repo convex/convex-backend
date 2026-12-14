@@ -263,7 +263,6 @@ function TeamUsageContents({ team }: { team: TeamResponse }) {
   const showDailySpend =
     dashboardShowCashUsage &&
     usageDailySpendChart &&
-    !isFiltered &&
     pricing.status !== "unavailable";
   const pricedUsage = useUsageByPricingPeriod({
     teamId: team.id,

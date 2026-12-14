@@ -517,8 +517,12 @@ export type DailySpend = {
   unavailable: string[];
 };
 
+type DailySpendPeriod = Omit<PricedUsageSummary, "summary" | "days"> & {
+  days: DailyUsageSummaryRow[];
+};
+
 export function getDailySpend(
-  periods: { period: PricesPeriod; days: DailyUsageSummaryRow[] }[],
+  periods: DailySpendPeriod[],
   sectionMetrics: string[],
 ): DailySpend {
   const spendByDay = new Map<string, DailyPerTagMetrics>();
@@ -569,17 +573,24 @@ function rowsByDay(
 }
 
 function usageDailySpend(
-  periods: { period: PricesPeriod; days: DailyUsageSummaryRow[] }[],
+  periods: DailySpendPeriod[],
   metrics: Metric[],
 ): Map<string, number> | undefined {
   const spend = new Map<string, number>();
-  for (const { period, days } of periods) {
+  for (const { period, days, teamSummary } of periods) {
     for (const metric of metrics) {
       const price = period.metrics[metric.name];
       const periodUsage = usageByRate(days, metric, price);
       if (periodUsage === undefined || periodUsage.missingDimensions.size > 0) {
         return undefined;
       }
+      const billedUsage = teamSummary
+        ? usageByRate(teamSummary, metric, price)
+        : periodUsage;
+      const shares = teamSummary
+        ? rateShares(days, teamSummary, metric, price)
+        : { share: () => 1 };
+      if (billedUsage === undefined || shares === undefined) return undefined;
       const grossByRate = new Map<PriceAmount, Map<string, number>>();
       for (const [ds, rows] of rowsByDay(days)) {
         const dayUsage = usageByRate(rows, metric, price);
@@ -587,12 +598,15 @@ function usageDailySpend(
         for (const [amount, quantity] of dayUsage.usage) {
           const rate = discountedRate(amount);
           if (rate === undefined) return undefined;
-          const periodQuantity = periodUsage.usage.get(amount)!;
+          const periodGross =
+            Math.ceil(billedUsage.usage.get(amount) ?? 0) *
+            rate *
+            shares.share(amount);
           const gross = grossByRate.get(amount) ?? new Map<string, number>();
           gross.set(
             ds,
             (gross.get(ds) ?? 0) +
-              (Math.ceil(periodQuantity) * rate * quantity) / periodQuantity,
+              (periodGross * quantity) / periodUsage.usage.get(amount)!,
           );
           grossByRate.set(amount, gross);
         }
@@ -600,8 +614,9 @@ function usageDailySpend(
       // Each rate's included spend covers that rate's earliest days in the
       // period.
       for (const [amount, gross] of grossByRate) {
-        let covered = rateLedgerCoveredSpend(amount);
-        if (covered === undefined) return undefined;
+        const ledgerSpend = rateLedgerCoveredSpend(amount);
+        if (ledgerSpend === undefined) return undefined;
+        let covered = ledgerSpend * shares.share(amount);
         for (const ds of [...gross.keys()].sort()) {
           const dayGross = gross.get(ds)!;
           const dayCovered = Math.min(dayGross, covered);

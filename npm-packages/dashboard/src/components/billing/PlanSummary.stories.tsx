@@ -224,3 +224,36 @@ export const WithDailySpendEmpty: Story = {
     aiGatewayCostByDay: [],
   },
 };
+
+// One project's part of the team's usage in `WithDailySpend`.
+const projectDailyUsage: DailyUsageSummaryRow[] = dailyUsage.map((row) => ({
+  ...row,
+  ...Object.fromEntries(
+    Object.entries(row)
+      .filter(([, value]) => typeof value === "number")
+      .map(([field, value]) => [field, (value as number) * 0.4]),
+  ),
+  projectId: 1,
+}));
+
+export const WithDailySpendFiltered: Story = {
+  beforeEach: WithDailySpend.beforeEach,
+  args: {
+    ...WithDailySpend.args,
+    isFiltered: true,
+    summary: summarizeDailyUsage(projectDailyUsage),
+    aiGatewayCost: 0,
+    aiGatewayCostByDay: [],
+    pricedUsage: {
+      status: "ready",
+      summaries: [
+        {
+          period: dailySpendPeriod,
+          summary: summarizeDailyUsage(projectDailyUsage),
+          teamSummary: summarizeDailyUsage(dailyUsage),
+          days: projectDailyUsage,
+        },
+      ],
+    },
+  },
+};

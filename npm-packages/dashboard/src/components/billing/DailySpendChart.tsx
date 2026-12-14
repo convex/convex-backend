@@ -35,11 +35,11 @@ export function getDailySpendRows(
   ) {
     return undefined;
   }
-  const periods = pricedUsage.summaries.map(({ period, days }) => {
+  const periods = pricedUsage.summaries.map(({ period, days, teamSummary }) => {
     if (!days) {
       throw new Error("Daily spend needs usage read by day");
     }
-    return { period, days };
+    return { period, days, teamSummary };
   });
   const { days, unavailable } = getDailySpend(
     periods,
