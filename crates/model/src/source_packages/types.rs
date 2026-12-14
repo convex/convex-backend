@@ -292,18 +292,37 @@ impl std::fmt::Display for PackageSize {
     }
 }
 
-const MAX_UNZIPPED_PACKAGES_SIZE: usize = 230_000_000; // 230 MB - Lambda gives us 250 MB
+// Bounded by `MAX_FUNRUN_PUSH_MESSAGE_SIZE`
+const MAX_ISOLATE_PACKAGE_SIZE: usize = 230_000_000;
+// Bounded by Lambda's 250 MB deployment package limit.
+const MAX_NODE_PACKAGE_SIZE: usize = 230_000_000;
+// A combined package goes to both funrun and Lambda.
+const MAX_COMBINED_PACKAGE_SIZE: usize = if MAX_ISOLATE_PACKAGE_SIZE < MAX_NODE_PACKAGE_SIZE {
+    MAX_ISOLATE_PACKAGE_SIZE
+} else {
+    MAX_NODE_PACKAGE_SIZE
+};
 
 impl PackageSize {
-    pub fn verify_size(&self) -> anyhow::Result<()> {
-        if self.unzipped_size_bytes >= MAX_UNZIPPED_PACKAGES_SIZE {
+    pub fn verify_size(&self, environment: SourcePackageEnvironment) -> anyhow::Result<()> {
+        let (label, max_size) = match environment {
+            SourcePackageEnvironment::Combined => ("Total module size", MAX_COMBINED_PACKAGE_SIZE),
+            SourcePackageEnvironment::Isolate => {
+                ("Total Convex runtime module size", MAX_ISOLATE_PACKAGE_SIZE)
+            },
+            SourcePackageEnvironment::Node => (
+                "Total size of Node.js modules and external packages",
+                MAX_NODE_PACKAGE_SIZE,
+            ),
+        };
+        if self.unzipped_size_bytes >= max_size {
             anyhow::bail!(ErrorMetadata::bad_request(
                 "ModulesTooLarge",
                 format!(
-                    "Total module size exceeded the maximum ({} > maximum size {}). See \
+                    "{label} exceeded the maximum ({} > maximum size {}). See \
                      https://docs.convex.dev/functions/bundling#code-size-limits to debug.",
                     self.unzipped_size_bytes.format_size(BINARY),
-                    MAX_UNZIPPED_PACKAGES_SIZE.format_size(BINARY)
+                    max_size.format_size(BINARY)
                 ),
             ),);
         }

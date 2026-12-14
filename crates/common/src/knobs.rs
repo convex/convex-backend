@@ -1991,7 +1991,7 @@ pub static MAX_PUSH_BYTES: LazyLock<usize> =
 
 /// The limit on the size of push-time messages to and from funrun (analyze and
 /// schema, auth config, and component definition evaluation).
-/// This needs to be large enough to cover all of `MAX_UNZIPPED_PACKAGES_SIZE`,
+/// This needs to be large enough to cover all of `MAX_ISOLATE_PACKAGE_SIZE`,
 /// plus some buffer for environment variables, module paths, and protobuf
 /// framing.
 pub static MAX_FUNRUN_PUSH_MESSAGE_SIZE: LazyLock<usize> =

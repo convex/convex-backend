@@ -12,6 +12,7 @@ use std::{
         BTreeSet,
         HashSet,
     },
+    iter,
     ops::Bound,
     sync::Arc,
     time::{
@@ -2800,19 +2801,29 @@ impl<RT: Runtime> Application<RT> {
         let ((external_deps, app_pkgs), component_pkgs) =
             tokio::try_join!(root_future, component_pkg_future)?;
 
-        let mut total_size = PackageSize::default();
+        let mut isolate_size = PackageSize::default();
+        let mut node_size = PackageSize::default();
         if let Some((_, ref pkg)) = external_deps {
-            total_size += pkg.package_size;
+            // The Node.js limit covers the external deps because the Lambda deployment
+            // package bundles them with the Node.js modules.
+            node_size += pkg.package_size;
         }
-        for pkg in app_pkgs.iter() {
-            total_size += pkg.package_size;
-        }
-        for (_, pkgs) in &component_pkgs {
-            for pkg in pkgs.iter() {
-                total_size += pkg.package_size;
+        for pkgs in iter::once(&app_pkgs).chain(component_pkgs.iter().map(|(_, pkgs)| pkgs)) {
+            match pkgs {
+                PushSourcePackages::Combined(pkg) => {
+                    isolate_size += pkg.package_size;
+                    node_size += pkg.package_size;
+                },
+                PushSourcePackages::Split { isolate, node } => {
+                    isolate_size += isolate.package_size;
+                    if let Some(node) = node {
+                        node_size += node.package_size;
+                    }
+                },
             }
         }
-        total_size.verify_size()?;
+        isolate_size.verify_size(SourcePackageEnvironment::Isolate)?;
+        node_size.verify_size(SourcePackageEnvironment::Node)?;
 
         let mut component_definition_packages = BTreeMap::new();
         component_definition_packages.insert(ComponentDefinitionPath::root(), app_pkgs);

@@ -1216,7 +1216,7 @@ impl<RT: Runtime> Application<RT> {
         let end_upload_source_package = Instant::now();
         // Verify that we have not exceeded the max unzipped file size
         let combined_pkg_size = source_package.package_size + external_deps_pkg_size;
-        combined_pkg_size.verify_size()?;
+        combined_pkg_size.verify_size(SourcePackageEnvironment::Combined)?;
 
         let udf_config = self
             .generate_udf_config(
