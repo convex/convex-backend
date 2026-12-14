@@ -1,6 +1,10 @@
-use std::time::{
-    Duration,
-    SystemTime,
+use std::{
+    collections::HashMap,
+    sync::Arc,
+    time::{
+        Duration,
+        SystemTime,
+    },
 };
 
 use ai_gateway_jwt::unverified_expiration;
@@ -9,6 +13,13 @@ use anyhow::{
     Context,
 };
 use common::knobs::GET_SERVICE_TOKEN_GUARANTEED_LIFETIME;
+
+/// Each kind of token has its own audience, so the cache holds one of each.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum ServiceTokenKind {
+    AiGateway,
+    Integration(String),
+}
 
 #[derive(Clone)]
 struct CachedServiceToken {
@@ -24,8 +35,16 @@ impl CachedServiceToken {
     }
 }
 
+type InFlightMint = Arc<tokio::sync::OnceCell<CachedServiceToken>>;
+
+#[derive(Default)]
+struct ServiceTokenCacheState {
+    tokens: HashMap<ServiceTokenKind, CachedServiceToken>,
+    in_flight: HashMap<ServiceTokenKind, InFlightMint>,
+}
+
 pub(crate) struct ServiceTokenCache {
-    cached: tokio::sync::Mutex<Option<CachedServiceToken>>,
+    state: parking_lot::Mutex<ServiceTokenCacheState>,
     guaranteed_lifetime: Duration,
 }
 
@@ -38,26 +57,76 @@ impl Default for ServiceTokenCache {
 impl ServiceTokenCache {
     fn new(guaranteed_lifetime: Duration) -> Self {
         Self {
-            cached: tokio::sync::Mutex::new(None),
+            state: parking_lot::Mutex::new(ServiceTokenCacheState::default()),
             guaranteed_lifetime,
         }
     }
 
-    /// The lock stays held while minting so concurrent refreshes share the
-    /// result. A failed mint releases the lock without replacing the cache.
-    pub(crate) async fn get_or_mint<N, F, Fut>(&self, now: N, mint: F) -> anyhow::Result<String>
+    /// Concurrent requests for a kind share one mint, while other kinds mint in
+    /// parallel. If the mint fails or its caller is cancelled, the next waiter
+    /// runs its own, and only the caller whose mint failed sees its error.
+    pub(crate) async fn get_or_mint<N, F, Fut>(
+        &self,
+        kind: ServiceTokenKind,
+        now: N,
+        mint: F,
+    ) -> anyhow::Result<String>
     where
         N: Fn() -> SystemTime,
         F: FnOnce() -> Fut,
         Fut: std::future::Future<Output = anyhow::Result<String>>,
     {
-        let mut cached = self.cached.lock().await;
-        if let Some(token) = cached.as_ref()
-            && token.is_reusable(now(), self.guaranteed_lifetime)
+        let requested_at = now();
+        let in_flight = {
+            let mut state = self.state.lock();
+            if let Some(token) = state.tokens.get(&kind)
+                && token.is_reusable(requested_at, self.guaranteed_lifetime)
+            {
+                return Ok(token.token.clone());
+            }
+            state.in_flight.entry(kind.clone()).or_default().clone()
+        };
+        let result = in_flight
+            .get_or_try_init(|| self.mint_and_validate(&now, mint))
+            .await;
+        let mut state = self.state.lock();
+        // A later mint for the same kind may already have replaced this one.
+        if !state
+            .in_flight
+            .get(&kind)
+            .is_some_and(|current| Arc::ptr_eq(current, &in_flight))
         {
-            return Ok(token.token.clone());
+            return Ok(result?.token.clone());
         }
+        match result {
+            // The first caller to succeed retires the mint.
+            Ok(token) => {
+                state.in_flight.remove(&kind);
+                state.tokens.insert(kind, token.clone());
+                Ok(token.token.clone())
+            },
+            Err(e) => {
+                // Waiters still holding the mint retry in it, so the last one
+                // retires it. Clones are only made under `state`, so the count
+                // can't grow concurrently.
+                if Arc::strong_count(&in_flight) == 2 {
+                    state.in_flight.remove(&kind);
+                }
+                Err(e)
+            },
+        }
+    }
 
+    async fn mint_and_validate<N, F, Fut>(
+        &self,
+        now: &N,
+        mint: F,
+    ) -> anyhow::Result<CachedServiceToken>
+    where
+        N: Fn() -> SystemTime,
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = anyhow::Result<String>>,
+    {
         let token = mint().await?;
         let expires_at = unverified_expiration(&token)
             .context("Newly minted service token is not a valid JWT")?;
@@ -68,10 +137,6 @@ impl ServiceTokenCache {
             remaining_lifetime >= self.guaranteed_lifetime,
             "Newly minted service token does not satisfy the guaranteed lifetime"
         );
-        *cached = Some(CachedServiceToken {
-            token: token.clone(),
-            expires_at,
-        });
-        Ok(token)
+        Ok(CachedServiceToken { token, expires_at })
     }
 }

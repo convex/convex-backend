@@ -2444,6 +2444,17 @@ impl<RT: Runtime> ActionCallbacks for ApplicationFunctionRunner<RT> {
     }
 
     #[fastrace::trace]
+    async fn create_integration_runtime_token(
+        &self,
+        identity: Identity,
+        integration: String,
+        _request_id: RequestId,
+    ) -> anyhow::Result<String> {
+        self.mint_integration_runtime_jwt(&identity, &integration)
+            .await
+    }
+
+    #[fastrace::trace]
     async fn execute_query(
         &self,
         identity: Identity,

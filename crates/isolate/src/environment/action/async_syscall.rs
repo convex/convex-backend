@@ -47,10 +47,13 @@ use vector::{
 
 use super::task_executor::TaskExecutor;
 use crate::{
-    environment::helpers::{
-        remove_rejected_before_execution,
-        with_argument_error,
-        ArgName,
+    environment::{
+        action::service_token::ServiceTokenKind,
+        helpers::{
+            remove_rejected_before_execution,
+            with_argument_error,
+            ArgName,
+        },
     },
     metrics::async_syscall_timer,
 };
@@ -188,11 +191,35 @@ impl<RT: Runtime> TaskExecutor<RT> {
     }
 
     async fn async_syscall_createServiceToken(&self, args: JsonValue) -> anyhow::Result<JsonValue> {
-        // Claims are chosen entirely by the backend per service; the caller only
-        // names the service.
-        let CreateServiceTokenArgs {
-            service: Service::AiGateway,
-        } = with_argument_error("createServiceToken", || Ok(serde_json::from_value(args)?))?;
+        // Claims are chosen entirely by the backend; the caller only names the
+        // service or integration.
+        let CreateServiceTokenArgs { service } =
+            with_argument_error("createServiceToken", || Ok(serde_json::from_value(args)?))?;
+        let token = match service {
+            TokenService::AiGateway => self.ai_gateway_token().await?,
+            TokenService::Integration(integration) => self.integration_token(integration).await?,
+        };
+        Ok(JsonValue::String(token))
+    }
+
+    async fn integration_token(&self, integration: String) -> anyhow::Result<String> {
+        let action_callbacks = self.action_callbacks.clone();
+        let identity = self.identity.clone();
+        let request_id = self.context.request_id.clone();
+        self.service_token
+            .get_or_mint(
+                ServiceTokenKind::Integration(integration.clone()),
+                || self.rt.system_time(),
+                || async move {
+                    action_callbacks
+                        .create_integration_runtime_token(identity, integration, request_id)
+                        .await
+                },
+            )
+            .await
+    }
+
+    async fn ai_gateway_token(&self) -> anyhow::Result<String> {
         // Every value here comes from the executor's own state, so a function
         // cannot misattribute its spend by lying about who it is.
         let component_path = self.component_path.clone();
@@ -209,9 +236,9 @@ impl<RT: Runtime> TaskExecutor<RT> {
         let action_callbacks = self.action_callbacks.clone();
         let identity = self.identity.clone();
         let request_id = self.context.request_id.clone();
-        let token = self
-            .service_token
+        self.service_token
             .get_or_mint(
+                ServiceTokenKind::AiGateway,
                 || self.rt.system_time(),
                 || async move {
                     action_callbacks
@@ -219,8 +246,7 @@ impl<RT: Runtime> TaskExecutor<RT> {
                         .await
                 },
             )
-            .await?;
-        Ok(JsonValue::String(token))
+            .await
     }
 
     fn async_syscall_getServiceUrl(&self, args: JsonValue) -> anyhow::Result<JsonValue> {
@@ -593,17 +619,27 @@ impl<RT: Runtime> TaskExecutor<RT> {
     }
 }
 
-/// The service a `1.0/createServiceToken` or `1.0/getServiceUrl` syscall
-/// names.
+/// The service a `1.0/getServiceUrl` syscall names.
 #[derive(Deserialize, Debug, PartialEq, Eq)]
 enum Service {
     #[serde(rename = "ai-gateway")]
     AiGateway,
 }
 
+/// The service a `1.0/createServiceToken` syscall names. Any name other than a
+/// Convex-managed service is an integration, which the integration minter
+/// validates against the integrations it knows.
+#[derive(Deserialize, Debug, PartialEq, Eq)]
+enum TokenService {
+    #[serde(rename = "ai-gateway")]
+    AiGateway,
+    #[serde(untagged)]
+    Integration(String),
+}
+
 #[derive(Deserialize)]
 struct CreateServiceTokenArgs {
-    service: Service,
+    service: TokenService,
 }
 
 #[derive(Deserialize)]

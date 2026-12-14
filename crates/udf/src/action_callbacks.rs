@@ -41,6 +41,20 @@ pub trait ActionCallbacks: Send + Sync {
         request_id: RequestId,
     ) -> anyhow::Result<String>;
 
+    /// Mints a runtime JWT that identifies the deployment to `integration`,
+    /// which the calling function names. Node actions call
+    /// `Application::mint_integration_runtime_jwt` over HTTP instead.
+    ///
+    /// `identity` is the identity the action runs under; it gates the mint on
+    /// `DeploymentOp::CreateIntegrationIdentityToken` for deploy keys and
+    /// dashboard members.
+    async fn create_integration_runtime_token(
+        &self,
+        identity: Identity,
+        integration: String,
+        request_id: RequestId,
+    ) -> anyhow::Result<String>;
+
     // Executing UDFs
     async fn execute_query(
         &self,
