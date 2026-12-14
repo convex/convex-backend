@@ -220,7 +220,6 @@ impl<RT: Runtime> FunctionRunnerInMemoryIndexes<RT> {
     /// Get the index from the cache or load it from persistence and put it in
     /// the cache. If the index is not in the last_modified map, it is not an
     /// in-memory index and should not be cached.
-    #[fastrace::trace]
     async fn get_or_load(
         &self,
         index: IndexRef,

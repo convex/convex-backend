@@ -240,7 +240,6 @@ impl<RT: Runtime> UdfPhase<RT> {
         Ok(*component)
     }
 
-    #[fastrace::trace]
     pub async fn get_module(
         &mut self,
         module_path: &ModulePath,

@@ -106,7 +106,6 @@ impl<RT: Runtime, S: StorageForDeployment<RT>> FunctionRunnerModuleLoader<RT, S>
 impl<RT: Runtime, S: StorageForDeployment<RT>> isolate::module_cache::ModuleCache<RT>
     for FunctionRunnerModuleLoader<RT, S>
 {
-    #[fastrace::trace]
     async fn get_module_with_metadata(
         &self,
         module_metadata: &ParsedDocument<ModuleMetadata>,

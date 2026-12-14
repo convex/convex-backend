@@ -1129,7 +1129,6 @@ impl PendingWrites {
     }
 
     /// Returns a pending write that conflicts with `reads`, if there is one.
-    #[fastrace::trace]
     pub fn is_stale(&self, reads: &ReadSet) -> Option<ConflictingReadWithWriteSource> {
         self.database_index_conflict(reads)
             .or_else(|| self.text_index_conflict(reads))
