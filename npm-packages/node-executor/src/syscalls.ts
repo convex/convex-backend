@@ -874,7 +874,14 @@ export class SyscallsImpl {
 
   async syscallSignJwt(rawArgs: string): Promise<string> {
     const operationName = "sign JWT";
-    const args = this.validateArgs(rawArgs, signJwtSchema, operationName);
+    // The standalone `signJwt` from `convex/server` has no `requestId` so
+    // we pass `false` when validating.
+    const args = this.validateArgs(
+      rawArgs,
+      signJwtSchema,
+      operationName,
+      false,
+    );
     const { token } = await this.actionCallback({
       version: args.version,
       body: {
