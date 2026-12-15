@@ -77,6 +77,12 @@ export type PostHogEventMap = {
     shownCount: number;
     totalCount: number;
   };
+  // The Export CSV button in a usage section, e.g. exportName "Database I/O"
+  // and chartName "by Project".
+  usage_csv_exported: {
+    exportName: string;
+    chartName: string;
+  };
 };
 
 export type UsageMetricKey =

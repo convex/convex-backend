@@ -9,6 +9,7 @@ import {
 } from "react";
 import { DownloadIcon } from "@radix-ui/react-icons";
 import { Button } from "@ui/Button";
+import { usePostHog } from "hooks/usePostHog";
 import { QuantityType } from "./lib/formatQuantity";
 
 const UNIT_BY_QUANTITY_TYPE: Record<QuantityType, string | null> = {
@@ -94,6 +95,7 @@ export function useUsageCsvExport(exporter: UsageCsvExport | null) {
 }
 
 export function useUsageCsvExportButton(exportName: string | undefined) {
+  const { capture } = usePostHog();
   const [exporter, setExporter] =
     useState<RefObject<UsageCsvExport | null> | null>(null);
   const register = useCallback<RegisterUsageCsvExport>((ref) => {
@@ -111,6 +113,10 @@ export function useUsageCsvExportButton(exportName: string | undefined) {
         if (current === null) {
           return;
         }
+        capture("usage_csv_exported", {
+          exportName,
+          chartName: current.chartName,
+        });
         const fileName = [
           exportName,
           current.chartName,
