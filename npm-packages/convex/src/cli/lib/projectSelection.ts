@@ -43,8 +43,7 @@ export async function selectProject(
   projectSlug: string;
   devDeployment: "cloud" | "local";
 }> {
-  // Prompt the user to select a project.
-  const choice =
+  const newOrExisting =
     chosenConfiguration !== "ask" && chosenConfiguration !== null
       ? chosenConfiguration
       : await askToConfigure(ctx);
@@ -53,72 +52,92 @@ export async function selectProject(
     cmdOptions.team,
     "Team:",
   );
-  switch (choice) {
-    case "new":
-      return selectNewProject(ctx, chosenConfiguration, {
-        team,
-        choseTeamInteractively,
-        project: cmdOptions.project,
-        devDeployment: cmdOptions.devDeployment,
-        defaultProjectName: cmdOptions.defaultProjectName,
-      });
-    case "existing":
-      return selectExistingProject(ctx, chosenConfiguration, {
-        team,
-        choseTeamInteractively,
-        project: cmdOptions.project,
-        devDeployment: cmdOptions.devDeployment,
-      });
-    default:
-      return await ctx.crash({
-        exitCode: 1,
-        errorType: "fatal",
-        printedMessage: "No project selected.",
-      });
-  }
-}
-
-const cwd = path.basename(process.cwd());
-async function selectNewProject(
-  ctx: Context,
-  chosenConfiguration: ChosenConfiguration,
-  config: {
-    team: TeamResponse;
-    choseTeamInteractively: boolean;
-    project?: string | undefined;
-    devDeployment?: "cloud" | "local" | undefined;
-    defaultProjectName?: string | undefined;
-  },
-) {
-  const { team: selectedTeam, choseTeamInteractively: didChooseBetweenTeams } =
-    config;
-  let projectName: string = config.project || cwd;
-  let choseProjectInteractively = false;
-  if (!config.project) {
-    projectName = await promptString(ctx, {
-      message: "Project name:",
-      default: config.defaultProjectName || cwd,
-    });
-    choseProjectInteractively = true;
-  }
+  const project =
+    newOrExisting === "new"
+      ? await chooseNewProjectName(ctx, {
+          project: cmdOptions.project,
+          defaultProjectName: cmdOptions.defaultProjectName,
+        })
+      : await chooseExistingProject(ctx, { team, project: cmdOptions.project });
 
   const { devDeployment } = await selectDevDeploymentType(ctx, {
     chosenConfiguration,
-    newOrExisting: "new",
-    teamSlug: selectedTeam.slug,
+    teamSlug: team.slug,
+    projectSlug: project.kind === "existing" ? project.projectSlug : null,
     userHasChosenSomethingInteractively:
-      didChooseBetweenTeams || choseProjectInteractively,
-    projectSlug: undefined,
-    devDeploymentFromFlag: config.devDeployment,
+      choseTeamInteractively || project.choseInteractively,
+    devDeploymentFromFlag: cmdOptions.devDeployment,
   });
 
+  if (project.kind === "existing") {
+    logFinishedStep(
+      `Reinitialized project ${chalkStderr.bold(project.projectSlug)}`,
+    );
+    return {
+      teamSlug: team.slug,
+      projectSlug: project.projectSlug,
+      devDeployment,
+    };
+  }
   const { projectSlug } = await createNewProject(ctx, {
-    team: selectedTeam,
-    projectName,
+    team,
+    projectName: project.projectName,
     devDeployment,
-    mentionTeam: didChooseBetweenTeams,
+    mentionTeam: choseTeamInteractively,
   });
-  return { teamSlug: selectedTeam.slug, projectSlug, devDeployment };
+  return { teamSlug: team.slug, projectSlug, devDeployment };
+}
+
+type ProjectChoice = { choseInteractively: boolean } & (
+  | { kind: "new"; projectName: string }
+  | { kind: "existing"; projectSlug: string }
+);
+
+const cwd = path.basename(process.cwd());
+async function chooseNewProjectName(
+  ctx: Context,
+  config: {
+    project?: string | undefined;
+    defaultProjectName?: string | undefined;
+  },
+): Promise<ProjectChoice> {
+  if (config.project) {
+    return {
+      kind: "new",
+      projectName: config.project,
+      choseInteractively: false,
+    };
+  }
+  const projectName = await promptString(ctx, {
+    message: "Project name:",
+    default: config.defaultProjectName || cwd,
+  });
+  return { kind: "new", projectName, choseInteractively: true };
+}
+
+async function chooseExistingProject(
+  ctx: Context,
+  config: { team: TeamResponse; project?: string | undefined },
+): Promise<ProjectChoice> {
+  const projectSlug = await validateOrSelectProject(
+    ctx,
+    config.project,
+    config.team.id,
+    "Configure project",
+    "Project:",
+  );
+  if (projectSlug === null) {
+    return await ctx.crash({
+      exitCode: 1,
+      errorType: "fatal",
+      printedMessage: "Run the command again to create a new project instead.",
+    });
+  }
+  return {
+    kind: "existing",
+    projectSlug,
+    choseInteractively: !config.project,
+  };
 }
 
 /**
@@ -187,53 +206,6 @@ async function createNewProject(
     projectDir: path.resolve(path.dirname(configPath)),
   });
   return { projectSlug };
-}
-
-async function selectExistingProject(
-  ctx: Context,
-  chosenConfiguration: ChosenConfiguration,
-  config: {
-    team: TeamResponse;
-    choseTeamInteractively: boolean;
-    project?: string | undefined;
-    devDeployment?: "cloud" | "local" | undefined;
-  },
-): Promise<{
-  teamSlug: string;
-  projectSlug: string;
-  devDeployment: "cloud" | "local";
-}> {
-  const {
-    team: { id: teamId, slug: teamSlug },
-    choseTeamInteractively: chosen,
-  } = config;
-
-  const projectSlug = await validateOrSelectProject(
-    ctx,
-    config.project,
-    teamId,
-    "Configure project",
-    "Project:",
-  );
-  if (projectSlug === null) {
-    return await ctx.crash({
-      exitCode: 1,
-      errorType: "fatal",
-      printedMessage: "Run the command again to create a new project instead.",
-    });
-  }
-  const { devDeployment } = await selectDevDeploymentType(ctx, {
-    chosenConfiguration,
-    newOrExisting: "existing",
-    teamSlug,
-    projectSlug,
-    userHasChosenSomethingInteractively: chosen || !config.project,
-    devDeploymentFromFlag: config.devDeployment,
-  });
-
-  logFinishedStep(`Reinitialized project ${chalkStderr.bold(projectSlug)}`);
-
-  return { teamSlug, projectSlug, devDeployment };
 }
 
 async function askToConfigure(ctx: Context): Promise<"new" | "existing"> {

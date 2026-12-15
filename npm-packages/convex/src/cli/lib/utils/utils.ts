@@ -453,34 +453,23 @@ export async function selectDevDeploymentType(
   ctx: Context,
   {
     chosenConfiguration,
-    newOrExisting,
     teamSlug,
     projectSlug,
     userHasChosenSomethingInteractively,
     // from `--configure --dev-deployment local|cloud`
     devDeploymentFromFlag,
-  }:
-    | {
-        chosenConfiguration: "new" | "existing" | "ask" | null;
-        newOrExisting: "existing";
-        teamSlug: string;
-        projectSlug: string;
-        userHasChosenSomethingInteractively: boolean;
-        devDeploymentFromFlag: "cloud" | "local" | undefined;
-      }
-    | {
-        chosenConfiguration: "new" | "existing" | "ask" | null;
-        newOrExisting: "new";
-        teamSlug: string;
-        // For new projects we don't know the project slug yet.
-        projectSlug: undefined;
-        userHasChosenSomethingInteractively: boolean;
-        devDeploymentFromFlag: "cloud" | "local" | undefined;
-      },
+  }: {
+    chosenConfiguration: "new" | "existing" | "ask" | null;
+    teamSlug: string;
+    // `null` for a project that hasn't been created yet.
+    projectSlug: string | null;
+    userHasChosenSomethingInteractively: boolean;
+    devDeploymentFromFlag: "cloud" | "local" | undefined;
+  },
 ): Promise<{ devDeployment: "cloud" | "local" }> {
   if (devDeploymentFromFlag) return { devDeployment: devDeploymentFromFlag };
 
-  if (newOrExisting === "existing" && chosenConfiguration === null) {
+  if (projectSlug !== null && chosenConfiguration === null) {
     // Don't suggest local dev if developer already has a cloud deployment.
     if (await projectHasExistingCloudDev(ctx, { projectSlug, teamSlug })) {
       // TODO Expand rollout to offer local dev in this case. ENG-8307
