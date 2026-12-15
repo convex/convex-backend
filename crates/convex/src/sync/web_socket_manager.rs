@@ -1,7 +1,4 @@
-use std::{
-    convert::Infallible,
-    time::Duration,
-};
+use std::time::Duration;
 
 use anyhow::Context;
 use async_trait::async_trait;
@@ -84,7 +81,7 @@ struct WebSocketWorker {
 
 pub struct WebSocketManager {
     internal_sender: mpsc::UnboundedSender<WebSocketRequest>,
-    worker_handle: JoinHandle<Infallible>,
+    worker_handle: JoinHandle<()>,
 }
 impl Drop for WebSocketManager {
     fn drop(&mut self) {
@@ -142,7 +139,7 @@ impl WebSocketWorker {
         on_state_change: Option<mpsc::Sender<WebSocketState>>,
         internal_receiver: mpsc::UnboundedReceiver<WebSocketRequest>,
         client_id: String,
-    ) -> Infallible {
+    ) {
         let ping_ticker = tokio::time::interval(Self::HEARTBEAT_INTERVAL);
         let backoff = Backoff::new(INITIAL_BACKOFF, MAX_BACKOFF);
 
@@ -198,12 +195,18 @@ impl WebSocketWorker {
             let _ = worker.on_response.send(ProtocolResponse::Failure);
             tracing::debug!("Waiting for base client to acknowledge reconnect");
             loop {
-                let request = worker.internal_receiver.next().await;
+                // `None` means `WebSocketManager` dropped its sender, so no `Reconnect` can
+                // arrive. Return here: the fused `internal_receiver` now answers `None`
+                // immediately on every call, so looping again would never yield to tokio and
+                // the abort in `WebSocketManager::drop` could not cancel this task.
+                let Some(request) = worker.internal_receiver.next().await else {
+                    return;
+                };
                 // TODO: There is a potential issue where we have multiple queued reconnect
                 // requests in which case max_observed_timestamp might be lower than actually
                 // observed. This is fine since it will never cause errors. Will can fix this
                 // when we restructure the wider protocol to be a single routine.
-                if let Some(WebSocketRequest::Reconnect(reconnect)) = request {
+                if let WebSocketRequest::Reconnect(reconnect) = request {
                     max_observed_timestamp = reconnect.max_observed_timestamp;
                     let _ = worker.on_response.send(ProtocolResponse::ReconnectStarted);
                     break;
