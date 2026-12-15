@@ -26,10 +26,11 @@ Then run the backend!
 If you are switching between local storage and S3 storage (or vice versa),
 you'll need to run a snapshot export and import to migrate your data.
 
-Run:
+Export from the source backend with `--include-file-storage` so the snapshot
+includes uploaded files:
 
 ```sh
-npx convex export --path <path-to-export-file>
+npx convex export --include-file-storage --path <path-to-export-file>
 ```
 
 Then set up a fresh backend with the new storage provider and import the data:
