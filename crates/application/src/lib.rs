@@ -1952,13 +1952,10 @@ impl<RT: Runtime> Application<RT> {
         id: Either<DeveloperDocumentId, Timestamp>,
     ) -> anyhow::Result<(StorageGetStream, String)> {
         let mut tx = self.begin(identity).await?;
+        let mut exports = ExportsModel::new(&mut tx);
         let export = match id {
-            Either::Left(id) => ExportsModel::new(&mut tx).get(id).await?,
-            Either::Right(ts) => {
-                ExportsModel::new(&mut tx)
-                    .completed_export_at_ts(ts)
-                    .await?
-            },
+            Either::Left(id) => exports.get(id).await?,
+            Either::Right(ts) => exports.completed_export_at_ts(ts).await?,
         }
         .context(ErrorMetadata::not_found(
             "ExportNotFound",
@@ -1972,8 +1969,18 @@ impl<RT: Runtime> Application<RT> {
             Export::Completed {
                 zip_object_key,
                 start_ts,
+                expiration_ts,
                 ..
-            } => (zip_object_key, start_ts),
+            } => {
+                anyhow::ensure!(
+                    !exports.is_expired(expiration_ts),
+                    ErrorMetadata::bad_request(
+                        "ExportExpired",
+                        "This export has expired and can no longer be downloaded.",
+                    )
+                );
+                (zip_object_key, start_ts)
+            },
             Export::Failed { .. }
             | Export::Canceled { .. }
             | Export::InProgress { .. }

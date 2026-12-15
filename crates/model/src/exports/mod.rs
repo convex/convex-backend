@@ -19,7 +19,10 @@ use common::{
         Order,
         Query,
     },
-    runtime::Runtime,
+    runtime::{
+        Runtime,
+        UnixTimestamp,
+    },
     types::ObjectKey,
 };
 use database::{
@@ -100,6 +103,12 @@ pub struct ExportsModel<'a, RT: Runtime> {
 impl<'a, RT: Runtime> ExportsModel<'a, RT> {
     pub fn new(tx: &'a mut Transaction<RT>) -> Self {
         Self { tx }
+    }
+
+    pub fn is_expired(&self, expiration_ts: u64) -> bool {
+        // Deletes use database time. Natural expiration follows wall time.
+        let read_ts = UnixTimestamp::from_nanos((*self.tx.begin_timestamp()).into());
+        UnixTimestamp::from_nanos(expiration_ts) <= self.tx.runtime().unix_timestamp().max(read_ts)
     }
 
     pub async fn insert_requested(
