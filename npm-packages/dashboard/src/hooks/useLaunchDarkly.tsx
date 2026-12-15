@@ -32,6 +32,7 @@ export const flagDefaults: {
   usageDailySpendChart: boolean;
   usageCsvExport: boolean;
   enableIntegrationLinks: { enabled_integrations: string[] };
+  validateCustomDomains: boolean;
 } = {
   allowDefaultEnvRollout: false,
   commandPaletteDeleteProjects: false,
@@ -63,6 +64,7 @@ export const flagDefaults: {
   usageDailySpendChart: false,
   usageCsvExport: false,
   enableIntegrationLinks: { enabled_integrations: [] },
+  validateCustomDomains: false,
 };
 
 export const flagDefaultsKebabCase = Object.entries(flagDefaults).reduce(

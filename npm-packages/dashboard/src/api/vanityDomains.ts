@@ -41,3 +41,18 @@ export function useDeleteVanityDomain(deploymentName: string) {
     successToast: "Custom domain has been deleted.",
   });
 }
+
+export function useValidateVanityDomains(deploymentName: string) {
+  return useManagementApiMutation({
+    path: "/deployments/{deployment_name}/validate_custom_domains",
+    pathParams: {
+      deployment_name: deploymentName,
+    },
+    mutateKey: "/deployments/{deployment_name}/custom_domains",
+    mutatePathParams: {
+      deployment_name: deploymentName,
+    },
+    successToast: "Requested custom domain revalidation.",
+    toastOnError: false,
+  });
+}

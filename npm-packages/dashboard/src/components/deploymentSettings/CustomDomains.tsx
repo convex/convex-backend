@@ -36,11 +36,14 @@ import {
   useListVanityDomains,
   useCreateVanityDomain,
   useDeleteVanityDomain,
+  useValidateVanityDomains,
 } from "api/vanityDomains";
 import { useDeploymentUrl } from "@common/lib/deploymentApi";
 import { useQuery } from "convex/react";
 import udfs from "@common/udfs";
 import { useUpdateCanonicalUrl } from "hooks/deploymentApi";
+import { useLaunchDarkly } from "hooks/useLaunchDarkly";
+import { toast } from "@common/lib/utils";
 import { Loading } from "@ui/Loading";
 import { CopyButton } from "@common/elements/CopyButton";
 
@@ -277,6 +280,7 @@ export function CustomDomainsForm({
                       key={index}
                       vanityDomain={domain}
                       enabled={hasEntitlement && canDelete}
+                      canValidate={hasEditAccess}
                       deleteDisabledTip={permissionDeniedTip(
                         "You do not have permission to delete custom domains.",
                         "deployment:customDomain:delete",
@@ -646,13 +650,16 @@ function VanityDomainForm({
 export function DisplayVanityDomain({
   vanityDomain,
   enabled,
+  canValidate,
   deleteDisabledTip,
 }: {
   vanityDomain: PlatformCustomDomainResponse;
   enabled: boolean;
+  canValidate: boolean;
   deleteDisabledTip?: ReactNode;
 }) {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const { validateCustomDomains } = useLaunchDarkly();
   return (
     <div className="flex flex-col">
       <div className={ENVIRONMENT_VARIABLES_ROW_CLASSES}>
@@ -745,10 +752,64 @@ export function DisplayVanityDomain({
               ))}
             </div>
           </div>
-          <span className="my-4 font-light">{VERIFICATION_DELAY_NOTE}</span>
+          <div className="my-4 flex flex-wrap items-center justify-between gap-2">
+            <span className="font-light">{VERIFICATION_DELAY_NOTE}</span>
+            {validateCustomDomains && (
+              <ValidateDomainsButton
+                deploymentName={vanityDomain.deploymentName}
+                disabled={!canValidate}
+              />
+            )}
+          </div>
         </>
       )}
     </div>
+  );
+}
+
+function ValidateDomainsButton({
+  deploymentName,
+  disabled,
+}: {
+  deploymentName: string;
+  disabled: boolean;
+}) {
+  const validateVanityDomains = useValidateVanityDomains(deploymentName);
+  const [isValidating, setIsValidating] = useState(false);
+  return (
+    <Button
+      type="button"
+      variant="neutral"
+      size="sm"
+      disabled={disabled}
+      tip={
+        disabled
+          ? permissionDeniedTip(
+              "You do not have permission to validate custom domains.",
+              "deployment:customDomain:create",
+            )
+          : undefined
+      }
+      loading={isValidating}
+      onClick={async () => {
+        setIsValidating(true);
+        try {
+          await validateVanityDomains();
+        } catch (e) {
+          const error = e as { code?: string; message?: string };
+          toast(
+            "error",
+            error.code === "TooManyRequests"
+              ? "Too many validation attempts. Try again in a few minutes."
+              : (error.message ?? "Failed to validate custom domains."),
+          );
+        } finally {
+          setIsValidating(false);
+        }
+      }}
+    >
+      Check now
+    </Button>
   );
 }
 

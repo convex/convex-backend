@@ -3,9 +3,11 @@ import type { Meta, StoryObj } from "@storybook/nextjs";
 import {
   useCreateVanityDomain,
   useDeleteVanityDomain,
+  useValidateVanityDomains,
 } from "api/vanityDomains";
 import { useDeployments } from "api/deployments";
 import { useHasProjectAdminPermissions } from "api/roles";
+import { flagDefaults, useLaunchDarkly } from "hooks/useLaunchDarkly";
 import { CustomDomainsForm } from "./CustomDomains";
 
 const deploymentName = "festive-capybara-729";
@@ -103,6 +105,11 @@ export const UnverifiedDomain: Story = {
   beforeEach() {
     mocked(useCreateVanityDomain).mockReturnValue(fn());
     mocked(useDeleteVanityDomain).mockReturnValue(fn());
+    mocked(useValidateVanityDomains).mockReturnValue(fn());
+    mocked(useLaunchDarkly).mockReturnValue({
+      ...flagDefaults,
+      validateCustomDomains: true,
+    });
     mocked(useDeployments).mockReturnValue({
       deployments: [],
       isLoading: false,
