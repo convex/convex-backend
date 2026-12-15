@@ -44,6 +44,10 @@ import {
   getDailySpendRows,
   type DailySpendSeries,
 } from "./DailySpendChart";
+import {
+  UsageCsvExportContext,
+  useUsageCsvExportButton,
+} from "./ExportCsvButton";
 
 const BUSINESS_METRIC_TO_SECTION: Record<string, string> = {
   functionCalls: "functionCalls",
@@ -294,7 +298,9 @@ export function BusinessPlanSummary({
   aiGatewayCostByDay?: DailyMetricByProject[];
 }) {
   const router = useRouter();
-  const { dashboardShowCashUsage } = useLaunchDarkly();
+  const { dashboardShowCashUsage, usageCsvExport } = useLaunchDarkly();
+  const { register: registerCsvExport, button: exportButton } =
+    useUsageCsvExportButton("Usage breakdown");
   const showSpend =
     dashboardShowCashUsage &&
     (pricing.status === "ready" || pricing.status === "loading");
@@ -524,26 +530,29 @@ export function BusinessPlanSummary({
     >
       {showDailySpend && (
         <>
-          <div className="border-b bg-background-secondary px-4 py-2">
+          <div className="flex flex-wrap items-center gap-2 border-b bg-background-secondary px-4 py-2 [&>h3]:mr-auto">
             <h3 className="py-2">Usage Breakdown</h3>
+            {usageCsvExport && exportButton}
           </div>
           <div className="border-b px-4 pt-4 pb-2">
-            <DailySpendChart
-              spend={dailySpend}
-              error={
-                !!error ||
-                pricing.status === "error" ||
-                pricedUsage.status === "error"
-              }
-              series={dailySpendSeries}
-              selectedDate={selectedDay?.date ?? null}
-              setSelectedDate={setSelectedDate}
-              unavailable={visibleSections
-                .filter(({ metric }) =>
-                  dailySpend?.unavailable.includes(metric),
-                )
-                .map(({ title }) => title)}
-            />
+            <UsageCsvExportContext.Provider value={registerCsvExport}>
+              <DailySpendChart
+                spend={dailySpend}
+                error={
+                  !!error ||
+                  pricing.status === "error" ||
+                  pricedUsage.status === "error"
+                }
+                series={dailySpendSeries}
+                selectedDate={selectedDay?.date ?? null}
+                setSelectedDate={setSelectedDate}
+                unavailable={visibleSections
+                  .filter(({ metric }) =>
+                    dailySpend?.unavailable.includes(metric),
+                  )
+                  .map(({ title }) => title)}
+              />
+            </UsageCsvExportContext.Provider>
           </div>
         </>
       )}

@@ -14,6 +14,7 @@ import { DailyChart, selectableBarProps, useChartDays } from "./DailyChart";
 import { UsageSkeletonBlock } from "./UsageChartSkeleton";
 import { TeamUsageError, UsageDataError } from "./TeamUsageError";
 import { SERIES_COLORS } from "./UsageBySeriesChart";
+import { usageCsv, useUsageCsvExport } from "./ExportCsvButton";
 
 export type DailySpendSeries = {
   metric: string;
@@ -137,6 +138,26 @@ function DailySpendBars({
         series.map(({ metric, color }) => [metric, SERIES_COLORS[color - 1]]),
       ),
     [series],
+  );
+
+  useUsageCsvExport(
+    days.length > 0 && series.length > 0
+      ? {
+          chartName: "spend",
+          firstDay: days[0],
+          lastDay: days[days.length - 1],
+          getCsv: () =>
+            usageCsv(
+              data,
+              ["Resource"],
+              series.map(({ metric, name }) => ({
+                key: metric,
+                pivotValues: [name],
+              })),
+              "spend",
+            ),
+        }
+      : null,
   );
 
   return (

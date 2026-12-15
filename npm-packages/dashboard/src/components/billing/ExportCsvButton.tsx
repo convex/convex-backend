@@ -20,6 +20,13 @@ const UNIT_BY_QUANTITY_TYPE: Record<QuantityType, string | null> = {
   spend: "USD",
 };
 
+// Rounds like `formatSpend`, without the currency symbol or grouping.
+const SPEND_CSV_FORMAT = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  useGrouping: false,
+});
+
 export type UsageCsvSeries = { key: string; pivotValues: string[] };
 
 export function usageCsv(
@@ -41,7 +48,11 @@ export function usageCsv(
       return [
         new Date(day.dateNumeric).toISOString().slice(0, 10),
         ...pivotValues,
-        hasData ? String(day[key] ?? 0) : "",
+        !hasData
+          ? ""
+          : quantityType === "spend"
+            ? SPEND_CSV_FORMAT.format(day[key] ?? 0)
+            : String(day[key] ?? 0),
       ];
     });
   });

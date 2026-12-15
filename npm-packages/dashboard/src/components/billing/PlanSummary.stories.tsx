@@ -160,6 +160,7 @@ export const WithDailySpend: Story = {
       ...flagDefaults,
       dashboardShowCashUsage: true,
       usageDailySpendChart: true,
+      usageCsvExport: true,
     });
   },
   args: {
