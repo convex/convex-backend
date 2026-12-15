@@ -610,13 +610,10 @@ export async function hasProjects(ctx: Context) {
   return !!(await bigBrainAPI({ ctx, method: "GET", path: `has_projects` }));
 }
 
-export async function validateOrSelectProject(
+export async function listProjectsInTeam(
   ctx: Context,
-  projectSlug: string | undefined,
   teamId: number,
-  singleProjectPrompt: string,
-  multiProjectPrompt: string,
-): Promise<string | null> {
+): Promise<Project[]> {
   const projects: Project[] = [];
   const client = typedPlatformClient(ctx);
   let cursor: string | undefined;
@@ -634,6 +631,17 @@ export async function validateOrSelectProject(
       ? (pagination.nextCursor ?? undefined)
       : undefined;
   } while (cursor !== undefined);
+  return projects;
+}
+
+export async function validateOrSelectProject(
+  ctx: Context,
+  projectSlug: string | undefined,
+  teamId: number,
+  singleProjectPrompt: string,
+  multiProjectPrompt: string,
+): Promise<string | null> {
+  const projects = await listProjectsInTeam(ctx, teamId);
   if (projects.length === 0) {
     return await ctx.crash({
       exitCode: 1,
