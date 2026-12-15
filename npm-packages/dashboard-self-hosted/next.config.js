@@ -19,6 +19,12 @@ const securityHeaders = [
     key: "Referrer-Policy",
     value: "origin-when-cross-origin",
   },
+  // Cuts the handle `window.open` returns to other origins, so they can't
+  // message or navigate the dashboard. Iframes are unaffected.
+  {
+    key: "Cross-Origin-Opener-Policy",
+    value: "same-origin",
+  },
 ];
 
 const optionsForExport = {
