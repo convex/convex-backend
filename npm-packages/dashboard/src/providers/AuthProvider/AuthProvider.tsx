@@ -11,11 +11,14 @@ import { AuthContext, AuthContextType } from "./AuthContext";
 
 interface AuthProviderProps {
   children: ReactNode;
+  initialUser?: WorkOSSession["user"];
 }
 
-export function AuthProvider({ children }: AuthProviderProps) {
-  const [session, setSession] = useState<WorkOSSession | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+export function AuthProvider({ children, initialUser }: AuthProviderProps) {
+  const [session, setSession] = useState<WorkOSSession | null>(
+    initialUser ? { user: initialUser } : null,
+  );
+  const [isLoading, setIsLoading] = useState(!initialUser);
   const [error, setError] = useState<Error | null>(null);
 
   const fetchSession = useCallback(async () => {

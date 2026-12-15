@@ -6,12 +6,12 @@ export function useHasOptedIn(): {
   isLoading?: boolean;
   optInsWithMessageToAccept?: OptInToAccept[];
 } {
-  const { data, isLoading } = useBBQuery({
+  const { data } = useBBQuery({
     path: "/optins",
     pathParams: undefined,
     swrOptions: { refreshInterval: 0 },
   });
-  if (!data || isLoading) return { isLoading: true };
+  if (data === undefined) return { isLoading: true };
   if (!data.optInsToAccept) {
     throw new Error("Cannot determine optins status");
   }

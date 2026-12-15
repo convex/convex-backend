@@ -70,7 +70,7 @@ export default function App({ Component, pageProps }: AppProps) {
         <Favicon />
       </Head>
       <UIProvider Link={Link}>
-        <AuthProvider>
+        <AuthProvider initialUser={pageProps.user}>
           <PostHogProvider>
             <ThemeProvider attribute="class" disableTransitionOnChange>
               <ThemeConsumer />
