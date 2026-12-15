@@ -25,8 +25,7 @@ import {
 import { useCurrentTheme } from "@common/lib/useCurrentTheme";
 import { customRoleCompletionSource } from "./customRoleCompletions";
 
-// The JSON language service Monaco's JSON mode is built on, so validation
-// messages match the Monaco editor's.
+// VS Code's JSON language service, which validates against the JSON schema.
 const jsonService = getLanguageService({});
 
 export async function validateStatements(
@@ -42,7 +41,7 @@ export async function validateStatements(
   const diagnostics = await jsonService.doValidation(
     document,
     jsonService.parseJSONDocument(document),
-    // Schema findings and trailing commas are errors, not Monaco's default
+    // Schema findings and trailing commas are errors rather than the default
     // warnings, because `JSON.parse` rejects them and errors block saving.
     { comments: "error", trailingCommas: "error", schemaValidation: "error" },
     schema,

@@ -580,20 +580,13 @@ const config = [
             "animate-gift.+",
             "bg-stripes",
             "bottom-four",
-            "commandPaletteEditor",
             "DataRow",
-            "disabled",
             "focused",
             "gift-paper",
             "gift-spark",
-            "hover-decoration",
 
             // Classes not used for styling but only for referencing from JS code
             "js-.+",
-
-            // Monaco classes
-            "codicon-.+",
-            "mtk.+",
 
             // PostHog's session recording block class
             "ph-no-capture",

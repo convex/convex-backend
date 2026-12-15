@@ -4,7 +4,6 @@ import { Preview } from "@storybook/nextjs";
 import themeDecorator from "./themeDecorator";
 import { docsPageDecorator } from "./docsPageDecorator";
 import { commandPaletteDecorator } from "./commandPaletteDecorator";
-import { codeEditorDecorator } from "./codeEditorDecorator";
 import { configure, sb } from "storybook/test";
 
 // Register modules for mocking in stories
@@ -94,21 +93,6 @@ configure({ asyncUtilTimeout: 10_000 });
 const preview: Preview = {
   initialGlobals: {
     a11y: { manual: false },
-    codeEditor: "monaco",
-  },
-  globalTypes: {
-    codeEditor: {
-      description: "Code editor implementation",
-      toolbar: {
-        title: "Editor",
-        icon: "markup",
-        items: [
-          { value: "monaco", title: "Monaco" },
-          { value: "codemirror", title: "CodeMirror" },
-        ],
-        dynamicTitle: true,
-      },
-    },
   },
   parameters: {
     a11y: { test: "error" },
@@ -123,7 +107,6 @@ const preview: Preview = {
 
   decorators: [
     commandPaletteDecorator,
-    codeEditorDecorator,
     docsPageDecorator,
     themeDecorator({
       themes: {

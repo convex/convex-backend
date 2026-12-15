@@ -2,7 +2,7 @@ import { Meta, StoryObj } from "@storybook/nextjs";
 import { useEffect } from "react";
 import { ConvexReactClient } from "convex/react";
 import { convexToJson, GenericId, jsonToConvex } from "convex/values";
-import { loader } from "@monaco-editor/react";
+import { EditorView } from "@codemirror/view";
 import { mocked, screen, userEvent, waitFor, within } from "storybook/test";
 import udfs from "@common/udfs";
 import { mockConvexReactClient } from "@common/lib/mockConvexReactClient";
@@ -220,26 +220,28 @@ function formatOutputSynchronously() {
   });
 }
 
-/** Replaces the contents of the runner's Monaco editor whose path matches. */
-async function setEditorValue(pathIncludes: string, value: string) {
-  const monaco = await loader.init();
-  let model: ReturnType<typeof monaco.editor.getModels>[number] | undefined;
-  await waitFor(() => {
-    model = monaco.editor
-      .getModels()
-      .find((m) => !m.isDisposed() && m.uri.path.includes(pathIncludes));
-    if (!model) {
-      throw new Error(`No editor for ${pathIncludes}`);
+/** Replaces the contents of the runner's arguments editor. */
+async function setArgumentsValue(runner: HTMLElement, value: string) {
+  const view = await waitFor(() => {
+    const editor = runner.querySelector<HTMLElement>(
+      '[data-testid="objectEditor"] .cm-editor',
+    );
+    const found = editor && EditorView.findFromDOM(editor);
+    if (!found) {
+      throw new Error("No arguments editor");
     }
+    return found;
   });
-  model!.setValue(value);
+  view.dispatch({
+    changes: { from: 0, to: view.state.doc.length, insert: value },
+  });
 }
 
 /**
  * Resolves once no editor in `container` has changed size for a few frames.
  *
  * The runner's argument editor fills a grid row whose height depends on the
- * editor's own size, and Monaco's automatic layout re-measures it one resize
+ * editor's own size, and the editor re-measures it one resize
  * observation at a time. It takes a few frames to settle, and where it settles
  * depends on what else changed in the runner meanwhile, so interacting with the
  * runner before it has settled leaves its rows a fraction of a pixel off from
@@ -284,7 +286,7 @@ async function openRunner(
   const runner = await screen.findByRole("complementary", {
     name: "Function runner",
   });
-  await setEditorValue("arguments-", '{ channel: "general" }');
+  await setArgumentsValue(runner, '{ channel: "general" }');
   await within(runner).findByText(/Who invented avocado toast\?/);
   await waitForEditorsToSettle(runner);
   return runner;

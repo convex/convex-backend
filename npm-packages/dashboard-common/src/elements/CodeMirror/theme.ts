@@ -13,8 +13,8 @@ import {
 } from "@codemirror/language";
 import { tags } from "@lezer/highlight";
 
-// Token colors from Monaco's `vs` and `vs-dark` themes, so switching editors
-// doesn't change how code reads.
+// Token colors from VS Code's `vs` and `vs-dark` themes. The light number
+// color is darkened from `#098658` to meet a 4.5:1 contrast ratio.
 const palettes = {
   dark: {
     text: "#d4d4d4",
@@ -32,7 +32,7 @@ const palettes = {
     text: "#000000",
     keyword: "#0000ff",
     string: "#a31515",
-    number: "#098658",
+    number: "#088456",
     property: "#0451a5",
     comment: "#008000",
     type: "#267f99",
@@ -68,7 +68,7 @@ function highlightStyle(dark: boolean) {
   );
 }
 
-// Monaco's default font on macOS, Windows, and Linux respectively.
+// VS Code's default font on macOS, Windows, and Linux respectively.
 export const editorFontFamily =
   'Menlo, Monaco, Consolas, "Droid Sans Mono", "monospace", monospace';
 
@@ -100,7 +100,7 @@ function baseTheme(dark: boolean, size: "sm" | "md") {
         minWidth: "3.5em",
         paddingRight: "10px",
       },
-      // Fold markers appear while hovering the gutter, like Monaco's.
+      // Fold markers appear while hovering the gutter.
       ".cm-foldGutter .cm-gutterElement": {
         opacity: "0",
         transition: "opacity 0.2s",
@@ -136,10 +136,10 @@ const bracketMarks = [0, 1, 2].map((i) =>
 const openBrackets = new Set(["{", "[", "("]);
 const closeBrackets = new Set(["}", "]", ")"]);
 
-// Colors brackets by nesting depth, cycling through three colors, like
-// Monaco's bracket pair colorization. Only the viewport is traversed: brackets
-// outside it are balanced except those that are direct children of the nodes
-// enclosing its start, so those give the depth there.
+// Colors brackets by nesting depth, cycling through three colors. Only the
+// viewport is traversed: brackets outside it are balanced except those that
+// are direct children of the nodes enclosing its start, so those give the
+// depth there.
 function bracketDecorations(view: EditorView) {
   const builder = new RangeSetBuilder<Decoration>();
   const { from, to } = view.viewport;

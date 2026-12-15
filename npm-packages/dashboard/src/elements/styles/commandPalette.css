@@ -236,14 +236,3 @@
 [cmdk-empty] {
   @apply text-sm flex flex-col items-center justify-center gap-1 py-6 whitespace-pre-wrap text-content-tertiary animate-fadeInFromLoading;
 }
-
-/* The inline document preview reuses the shared Monaco read-only editor, which
-   globally forces a solid `background-secondary`. Inside the palette we want it
-   to read as part of the glass surface, so make its backgrounds transparent.
-   The extra descendant qualifier outranks the global `!important` rules. */
-.commandPaletteEditor .monaco-editor,
-.commandPaletteEditor .monaco-editor .margin,
-.commandPaletteEditor .monaco-editor .monaco-editor-background,
-.commandPaletteEditor .monaco-scrollable-element {
-  background: transparent !important;
-}

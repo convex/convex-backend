@@ -1,4 +1,4 @@
-import { Compartment, EditorState, Extension } from "@codemirror/state";
+import { Compartment, EditorState, Extension, Prec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -24,7 +24,10 @@ export function useCodeMirror(
         parent,
         state: EditorState.create({
           doc: initial.current.doc,
-          extensions: compartment.of(initial.current.extensions),
+          extensions: [
+            compartment.of(initial.current.extensions),
+            defaultAccessibleName,
+          ],
         }),
       });
       initial.current.onCreate?.(v);
@@ -43,6 +46,12 @@ export function useCodeMirror(
 
   return { parentRef, view };
 }
+
+// Names the editor for assistive technology when its caller doesn't, since an
+// unnamed `role="textbox"` fails accessibility checks.
+const defaultAccessibleName = Prec.lowest(
+  EditorView.contentAttributes.of({ "aria-label": "Editor content" }),
+);
 
 export function replaceDoc(view: EditorView, doc: string) {
   if (view.state.doc.toString() !== doc) {

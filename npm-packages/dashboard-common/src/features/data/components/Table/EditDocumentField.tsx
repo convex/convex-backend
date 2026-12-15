@@ -65,7 +65,6 @@ export function EditDocumentField({
         void save();
       }}
     >
-      {/* Monaco editor cannot show a placeholder, so render our own. */}
       {!innerText && editedValue === UNDEFINED_PLACEHOLDER && (
         <div className="absolute top-2.5 left-2.5 z-50 font-mono text-xs text-content-secondary italic select-none">
           {value.length > 1 ? "enter a value to save" : "unset"}

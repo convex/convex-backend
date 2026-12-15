@@ -3,8 +3,7 @@ import { ReadonlyCodeDiff } from "@common/elements/ReadonlyCode";
 
 const meta = {
   component: ReadonlyCodeDiff,
-  // Monaco loads asynchronously, so whether axe sees the editor varies from
-  // run to run, and the loaded editor has violations of its own.
+  // The editor loads lazily, so whether axe sees it varies from run to run.
   parameters: { a11y: { test: "todo" } },
   args: {
     language: "javascript",

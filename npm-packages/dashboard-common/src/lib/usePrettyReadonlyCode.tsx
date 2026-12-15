@@ -63,7 +63,7 @@ export function usePrettyReadonlyCode(
 
   return {
     loading: isFormattingCode,
-    // Don't render code that's too large in monaco.
+    // Don't render code that's too large in the editor.
     component: isTooBig ? (
       <pre className="scrollbar max-w-full overflow-x-auto text-xs">
         <code>{prettyCode}</code>

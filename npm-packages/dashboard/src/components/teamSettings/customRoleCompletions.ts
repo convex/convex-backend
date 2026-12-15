@@ -1,5 +1,3 @@
-import type { Monaco } from "@monaco-editor/react";
-import type { IDisposable, IRange, editor, languages } from "monaco-editor";
 import { RoleStatementAction } from "@convex-dev/platform/managementApi";
 import {
   getLocation,
@@ -9,13 +7,9 @@ import {
 } from "jsonc-parser";
 import { ACTIONS_BY_CATEGORY, ActionCategory } from "./customRoleActions";
 
-type ITextModel = editor.ITextModel;
-type IPosition = { lineNumber: number; column: number };
-type CompletionItem = languages.CompletionItem;
-
 // Resource template list shown when typing a `"resource"` value. Each entry
 // is inserted as literal text — the user can edit selectors after acceptance
-// using normal IntelliSense rather than tabbing through snippet placeholders.
+// using normal autocomplete rather than tabbing through snippet placeholders.
 type ResourceTemplate = {
   label: string;
   insertText: string;
@@ -218,7 +212,7 @@ function categoryForResource(resource: string): ActionCategory | null {
 }
 
 // The editor buffer may be invalid JSON mid-edit, so we use `jsonc-parser`
-// (the same tolerant parser that powers Monaco's JSON support). It hands us
+// (the same tolerant parser that powers the JSON language service). It hands us
 // the path to the cursor and a forgiving syntax tree we can walk for siblings.
 
 export type Context =
@@ -323,21 +317,6 @@ export function analyzeContext(text: string, offset: number): Context {
   return { kind: "none" };
 }
 
-function makeRange(
-  model: ITextModel,
-  startOffset: number,
-  endOffset: number,
-): IRange {
-  const start = model.getPositionAt(startOffset);
-  const end = model.getPositionAt(endOffset);
-  return {
-    startLineNumber: start.lineNumber,
-    startColumn: start.column,
-    endLineNumber: end.lineNumber,
-    endColumn: end.column,
-  };
-}
-
 export const EFFECT_SUGGESTIONS: Array<{ value: string; doc: string }> = [
   {
     value: "allow",
@@ -348,37 +327,6 @@ export const EFFECT_SUGGESTIONS: Array<{ value: string; doc: string }> = [
     doc: "Block the listed actions even if another statement allows them. Deny wins.",
   },
 ];
-
-function buildEffectSuggestions(
-  monaco: Monaco,
-  range: IRange,
-  insideString: boolean,
-): CompletionItem[] {
-  return EFFECT_SUGGESTIONS.map(({ value, doc }) => ({
-    label: value,
-    kind: monaco.languages.CompletionItemKind.EnumMember,
-    insertText: insideString ? value : `"${value}"`,
-    range,
-    documentation: { value: doc },
-    sortText: value,
-  }));
-}
-
-function buildResourceSuggestions(
-  monaco: Monaco,
-  range: IRange,
-  insideString: boolean,
-): CompletionItem[] {
-  return RESOURCE_TEMPLATES.map((tpl, i) => ({
-    label: { label: tpl.label, description: tpl.detail },
-    kind: monaco.languages.CompletionItemKind.Value,
-    insertText: insideString ? tpl.insertText : `"${tpl.insertText}"`,
-    range,
-    detail: tpl.detail,
-    documentation: { value: tpl.documentation },
-    sortText: String(i).padStart(3, "0"),
-  }));
-}
 
 // The actions valid for `resource`, or every action when it's unknown.
 export function actionsForResource(
@@ -395,137 +343,5 @@ export function actionsForResource(
   return Array.from(seen).sort();
 }
 
-function buildActionSuggestions(
-  monaco: Monaco,
-  range: IRange,
-  insideString: boolean,
-  siblingResource: string | null,
-): CompletionItem[] {
-  return actionsForResource(siblingResource).map((action, i) => ({
-    label: action,
-    kind: monaco.languages.CompletionItemKind.EnumMember,
-    insertText: insideString ? action : `"${action}"`,
-    range,
-    sortText: String(i).padStart(3, "0"),
-  }));
-}
-
 export const WILDCARD_DOC =
   'Wildcard. Grants every action valid for the statement\'s `"resource"`. Cannot be combined with other actions.';
-
-function buildActionsValueSuggestions(
-  monaco: Monaco,
-  range: IRange,
-  insideString: boolean,
-): CompletionItem[] {
-  if (insideString) {
-    return [
-      {
-        label: { label: "*", description: "All actions for this resource" },
-        kind: monaco.languages.CompletionItemKind.Keyword,
-        insertText: "*",
-        range,
-        documentation: { value: WILDCARD_DOC },
-        sortText: "0",
-      },
-    ];
-  }
-  return [
-    {
-      label: { label: '"*"', description: "All actions for this resource" },
-      kind: monaco.languages.CompletionItemKind.Keyword,
-      insertText: '"*"',
-      range,
-      documentation: { value: WILDCARD_DOC },
-      sortText: "0",
-    },
-    {
-      label: { label: "[…]", description: "Specific actions" },
-      kind: monaco.languages.CompletionItemKind.Snippet,
-      insertText: '[\n  "$0"\n]',
-      insertTextRules:
-        monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-      range,
-      documentation: {
-        value:
-          "Pick specific actions. The list will autocomplete based on the statement's resource.",
-      },
-      sortText: "1",
-    },
-  ];
-}
-
-export function registerCustomRoleCompletions(
-  monaco: Monaco,
-  modelUri: string,
-): IDisposable {
-  return monaco.languages.registerCompletionItemProvider("json", {
-    triggerCharacters: ['"', ":", ",", "[", " "],
-    provideCompletionItems(
-      model: ITextModel,
-      position: IPosition,
-    ): { suggestions: CompletionItem[] } {
-      if (model.uri.toString() !== modelUri) return { suggestions: [] };
-      const text = model.getValue();
-      const offset = model.getOffsetAt(position);
-      const ctx = analyzeContext(text, offset);
-
-      switch (ctx.kind) {
-        case "effect": {
-          const range = makeRange(model, ctx.replace.start, ctx.replace.end);
-          return { suggestions: buildEffectSuggestions(monaco, range, true) };
-        }
-        case "effect-empty": {
-          const range = makeRange(model, ctx.insertAt, ctx.insertAt);
-          return { suggestions: buildEffectSuggestions(monaco, range, false) };
-        }
-        case "resource": {
-          const range = makeRange(model, ctx.replace.start, ctx.replace.end);
-          return { suggestions: buildResourceSuggestions(monaco, range, true) };
-        }
-        case "resource-empty": {
-          const range = makeRange(model, ctx.insertAt, ctx.insertAt);
-          return {
-            suggestions: buildResourceSuggestions(monaco, range, false),
-          };
-        }
-        case "actions-value": {
-          const range = makeRange(model, ctx.replace.start, ctx.replace.end);
-          return {
-            suggestions: buildActionsValueSuggestions(monaco, range, true),
-          };
-        }
-        case "actions-value-empty": {
-          const range = makeRange(model, ctx.insertAt, ctx.insertAt);
-          return {
-            suggestions: buildActionsValueSuggestions(monaco, range, false),
-          };
-        }
-        case "actions-item": {
-          const range = makeRange(model, ctx.replace.start, ctx.replace.end);
-          return {
-            suggestions: buildActionSuggestions(
-              monaco,
-              range,
-              true,
-              ctx.siblingResource,
-            ),
-          };
-        }
-        case "actions-item-empty": {
-          const range = makeRange(model, ctx.insertAt, ctx.insertAt);
-          return {
-            suggestions: buildActionSuggestions(
-              monaco,
-              range,
-              false,
-              ctx.siblingResource,
-            ),
-          };
-        }
-        default:
-          return { suggestions: [] };
-      }
-    },
-  });
-}

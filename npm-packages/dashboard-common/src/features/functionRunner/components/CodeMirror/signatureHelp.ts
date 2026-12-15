@@ -61,7 +61,7 @@ function renderSignature(help: SignatureHelp) {
   return dom;
 }
 
-// Typing `(` or `,` opens the hint, like Monaco; once open, it follows the
+// Typing `(` or `,` opens the hint; once open, it follows the
 // cursor until it leaves the call.
 function opensHelp(update: ViewUpdate) {
   let opens = false;

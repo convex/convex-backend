@@ -128,7 +128,9 @@ export function ObjectEditor(props: ObjectEditorProps) {
       EditorState.readOnly.of(disabled),
       EditorView.editable.of(!disabled),
       EditorView.contentAttributes.of({
-        "aria-label": latestProps.current["aria-label"] ?? "",
+        ...(latestProps.current["aria-label"]
+          ? { "aria-label": latestProps.current["aria-label"] }
+          : {}),
         ...(disabled ? { tabindex: "-1" } : {}),
       }),
       // Error popups escape the dialogs and panels the editor sits in.
@@ -175,8 +177,8 @@ export function ObjectEditor(props: ObjectEditorProps) {
       const position = initialCursorPosition(initialText, defaultValue);
       if (position) {
         const line = createdView.state.doc.line(position.lineNumber);
-        // Positions use Monaco's 1-based columns, where Monaco clamps column 0
-        // (the empty line of an empty object) to the start of the line.
+        // Positions use 1-based columns, and column 0 (the empty line of an
+        // empty object) is clamped to the start of the line.
         createdView.dispatch({
           selection: EditorSelection.cursor(
             Math.min(line.from + Math.max(position.column - 1, 0), line.to),
@@ -329,7 +331,7 @@ function toDiagnostics(
     let from = offsetOf(doc, e.loc.start);
     let to = offsetOf(doc, e.loc.end);
     if (from === to) {
-      // Mark the character at the error, like Monaco does for point markers.
+      // Mark the character at the error so a zero-width error is visible.
       const line = doc.lineAt(from);
       if (to < line.to) {
         to += 1;
@@ -337,7 +339,7 @@ function toDiagnostics(
         from -= 1;
       }
     }
-    const link = e.markerData.code;
+    const { link } = e;
     return [
       {
         from,
@@ -346,16 +348,16 @@ function toDiagnostics(
         severity: isWarning(e, shouldSurfaceValidatorErrors)
           ? "warning"
           : "error",
-        ...(typeof link === "object"
+        ...(link
           ? {
               renderMessage: () => {
                 const el = document.createElement("span");
                 el.textContent = `${e.message} `;
                 const a = document.createElement("a");
-                a.href = String(link.target);
+                a.href = link.url;
                 a.target = "_blank";
                 a.rel = "noreferrer";
-                a.textContent = link.value;
+                a.textContent = link.label;
                 a.className = "underline";
                 a.style.color = "var(--color-content-link)";
                 el.appendChild(a);

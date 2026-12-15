@@ -39,16 +39,11 @@ import {
 } from "api/roles";
 import { NoPermissionMessage } from "elements/NoPermissionMessage";
 import { CUSTOM_ROLE_RESOURCE } from "lib/permissions";
-import Editor, { BeforeMount, OnMount } from "@monaco-editor/react";
-import { editorOptions } from "@common/elements/ObjectEditor/ObjectEditor";
-import { useCurrentTheme } from "@common/lib/useCurrentTheme";
-import { useCodeMirrorEnabled } from "@common/elements/CodeMirror/flag";
 import { ActionCategory, ACTIONS_BY_CATEGORY } from "./customRoleActions";
 import {
   CUSTOM_ROLE_TEMPLATES,
   CUSTOM_ROLE_TEMPLATES_BY_ID,
 } from "./customRoleTemplates";
-import { registerCustomRoleCompletions } from "./customRoleCompletions";
 const CodeMirrorStatementsEditor = lazy(() =>
   import("./CodeMirror/StatementsEditor").then((module) => ({
     default: module.StatementsEditor,
@@ -64,8 +59,6 @@ const BLANK_STATEMENT: RoleStatement = {
   resource: "",
   actions: [],
 };
-
-const STATEMENTS_EDITOR_PATH = "custom-role-statements.json";
 
 const STATEMENTS_PRINT_WIDTH = 160;
 const STATEMENTS_INDENT = "  ";
@@ -129,10 +122,11 @@ const actionsForCategory = (category: ActionCategory) => ({
   then: {
     minItems: 1,
     // Validating via `pattern` rather than `enum` so the diagnostic stays
-    // compact. Monaco's enum error inlines the full list of allowed values
-    // ("value `foo` is not allowed. Allowed values: …"), which is unreadable
-    // for action lists with 60+ entries — IntelliSense already surfaces the
-    // valid options, so a short message + the per-action docs there is enough.
+    // compact. The JSON language service's enum error inlines the full list
+    // of allowed values ("value `foo` is not allowed. Allowed values: …"),
+    // which is unreadable for action lists with 60+ entries — autocomplete
+    // already surfaces the valid options, so a short message + the per-action
+    // docs there is enough.
     items: {
       type: "string",
       pattern: `^(${ACTIONS_BY_CATEGORY[category].join("|")})$`,
@@ -380,39 +374,12 @@ function CustomRoleForm({
   // cache for `list_custom_roles` hasn't yet repopulated `existingRole`.
   const [createdRoleId, setCreatedRoleId] = useState<number | undefined>();
   const savedRoleId = existingRole?.id ?? createdRoleId;
-  const currentTheme = useCurrentTheme();
-  const prefersDark = currentTheme === "dark";
-  const codeMirrorEnabled = useCodeMirrorEnabled();
-
-  // A dedicated DOM node attached to `<body>` that hosts Monaco's overflow
-  // widgets (suggest popup, hover, parameter hints). The form's slide-in
-  // animation puts the editor inside a CSS `transform` subtree, which
-  // establishes a new containing block for `position: fixed` — so
-  // `fixedOverflowWidgets` alone still clips the popup. Attaching widgets to a
-  // body-level node sidesteps the transformed ancestor entirely. We render the
-  // editor only after the node exists so Monaco picks it up at construction.
-  const [overflowWidgetsNode, setOverflowWidgetsNode] =
-    useState<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const el = document.createElement("div");
-    // `monaco-editor` class makes Monaco's widget CSS apply inside this node.
-    el.className = "monaco-editor";
-    el.style.position = "absolute";
-    el.style.top = "0";
-    el.style.left = "0";
-    el.style.zIndex = "1000";
-    document.body.appendChild(el);
-    setOverflowWidgetsNode(el);
-    return () => {
-      el.remove();
-    };
-  }, []);
 
   const createCustomRole = useCreateCustomRole(teamId);
   const updateCustomRole = useUpdateCustomRole(teamId);
 
   // Synchronous validation, derived from `statementsText`. `hasSchemaError`
-  // reflects Monaco markers, which update asynchronously after typing — a
+  // reflects the editor's diagnostics, which update asynchronously after typing — a
   // quick Save before markers settle would otherwise slip past every gate and
   // only fail inside `handleSubmit`. Keep this in sync with the checks there.
   const statementsValidationError = useMemo<string | undefined>(() => {
@@ -455,102 +422,7 @@ function CustomRoleForm({
         : undefined;
   const canSave = !isSubmitting && saveBlockedReason === undefined;
 
-  const handleEditorBeforeMount: BeforeMount = (monaco) => {
-    monaco.languages.json.jsonDefaults.setDiagnosticsOptions({
-      validate: true,
-      allowComments: false,
-      // Monaco defaults schema-validation and trailing-comma findings to
-      // Warning severity, but we treat them as hard errors: the marker check
-      // below only blocks saving on severity-Error markers, and `JSON.parse`
-      // rejects trailing commas anyway.
-      schemaValidation: "error",
-      trailingCommas: "error",
-      comments: "error",
-      schemas: [
-        {
-          uri: STATEMENTS_EDITOR_PATH,
-          fileMatch: [STATEMENTS_EDITOR_PATH],
-          schema: statementsSchema,
-        },
-      ],
-    });
-    // Turn off the JSON service's built-in completions so they don't duplicate
-    // the richer items from `registerCustomRoleCompletions` (the schema-driven
-    // ones surface plain enum values with no docs and a different item-kind
-    // badge). Validation/hovers/etc. live on `setDiagnosticsOptions` above and
-    // aren't affected. The dashboard's other Monaco editors use JavaScript, so
-    // this global setting only impacts the statements editor.
-    monaco.languages.json.jsonDefaults.setModeConfiguration({
-      ...monaco.languages.json.jsonDefaults.modeConfiguration,
-      completionItems: false,
-    });
-  };
-
   const handleSubmitRef = useRef<() => void>(() => {});
-
-  const handleEditorMount: OnMount = (editorInstance, monaco) => {
-    editorInstance.addAction({
-      id: "saveCustomRole",
-      label: "Save custom role",
-      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
-      run() {
-        handleSubmitRef.current();
-      },
-    });
-
-    const model = editorInstance.getModel();
-    if (!model) return;
-
-    const completionsDisposable = registerCustomRoleCompletions(
-      monaco,
-      model.uri.toString(),
-    );
-    const updateMarkers = () => {
-      const markers = monaco.editor.getModelMarkers({ resource: model.uri });
-      setHasSchemaError(
-        markers.some((m) => m.severity === monaco.MarkerSeverity.Error),
-      );
-    };
-    updateMarkers();
-    const markersDisposable = monaco.editor.onDidChangeMarkers((uris) => {
-      if (uris.some((u) => u.toString() === model.uri.toString())) {
-        updateMarkers();
-      }
-    });
-
-    const denyDecorations = editorInstance.createDecorationsCollection();
-    const updateDenyDecorations = () => {
-      const matches = model.findMatches(
-        '"deny"',
-        false,
-        false,
-        true,
-        null,
-        false,
-      );
-      denyDecorations.set(
-        matches.map((match) => ({
-          range: new monaco.Range(
-            match.range.startLineNumber,
-            match.range.startColumn + 1,
-            match.range.endLineNumber,
-            match.range.endColumn - 1,
-          ),
-          options: { inlineClassName: "customRoleDenyHighlight" },
-        })),
-      );
-    };
-    updateDenyDecorations();
-    const contentDisposable = model.onDidChangeContent(() => {
-      updateDenyDecorations();
-    });
-
-    editorInstance.onDidDispose(() => {
-      markersDisposable.dispose();
-      contentDisposable.dispose();
-      completionsDisposable.dispose();
-    });
-  };
 
   const handleSubmit = async () => {
     setError(undefined);
@@ -660,62 +532,19 @@ function CustomRoleForm({
             Statements
           </div>
           <div className="min-h-48 flex-1 overflow-hidden rounded-sm border">
-            {codeMirrorEnabled && (
-              <Suspense fallback={null}>
-                <CodeMirrorStatementsEditor
-                  value={statementsText}
-                  onChange={(v) => {
-                    setStatementsText(v);
-                    setSavedRoleName(undefined);
-                  }}
-                  onSave={() => handleSubmitRef.current()}
-                  onHasErrorsChange={setHasSchemaError}
-                  schema={statementsSchema}
-                  readOnly={readOnly}
-                />
-              </Suspense>
-            )}
-            {!codeMirrorEnabled && overflowWidgetsNode && (
-              <Editor
-                path={STATEMENTS_EDITOR_PATH}
+            <Suspense fallback={null}>
+              <CodeMirrorStatementsEditor
                 value={statementsText}
-                language="json"
-                theme={prefersDark ? "vs-dark" : "light"}
                 onChange={(v) => {
-                  setStatementsText(v ?? "");
+                  setStatementsText(v);
                   setSavedRoleName(undefined);
                 }}
-                beforeMount={handleEditorBeforeMount}
-                onMount={handleEditorMount}
-                options={{
-                  ...editorOptions,
-                  readOnly,
-                  scrollBeyondLastLine: false,
-                  padding: { top: 8, bottom: 8 },
-                  // Shared `editorOptions` disables IntelliSense; re-enable it
-                  // for this editor so the schema + custom completion provider
-                  // can surface action/resource/effect suggestions.
-                  quickSuggestions: {
-                    other: true,
-                    comments: false,
-                    strings: true,
-                  },
-                  suggestOnTriggerCharacters: true,
-                  snippetSuggestions: "inline",
-                  tabCompletion: "on",
-                  // Render suggestion/hover popups in a fixed-position container
-                  // outside the editor DOM so they aren't clipped. The form's
-                  // slide-in animation puts the editor inside a `transform`
-                  // ancestor, which establishes a new containing block for
-                  // `position: fixed` — so `fixedOverflowWidgets` alone isn't
-                  // enough. We additionally attach widgets to a portal'd div on
-                  // `document.body` (`overflowWidgetsRef` below).
-                  fixedOverflowWidgets: true,
-                  overflowWidgetsDomNode: overflowWidgetsNode,
-                  suggest: { preview: true, showWords: false },
-                }}
+                onSave={() => handleSubmitRef.current()}
+                onHasErrorsChange={setHasSchemaError}
+                schema={statementsSchema}
+                readOnly={readOnly}
               />
-            )}
+            </Suspense>
           </div>
         </div>
         <div className="flex w-full items-start justify-end gap-2">

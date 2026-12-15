@@ -270,7 +270,7 @@ async function captureScreenshot(
       await p.route("**/api/status", (route) => route.abort());
       await p.route("**/api/auth/**", (route) => route.abort());
       // Disable CSS animations and cursor blinking to ensure stable screenshots
-      // of components like Monaco editor that otherwise have non-deterministic renders.
+      // of components like code editors that otherwise have non-deterministic renders.
       await p.emulateMedia({ reducedMotion: "reduce" });
       await p.goto(url, { waitUntil: "networkidle", timeout: 60_000 });
       // Network idle does not imply the story rendered and its `play` function
@@ -285,13 +285,9 @@ async function captureScreenshot(
       );
       await p.evaluate(() => document.fonts.ready);
 
-      // Hide Monaco editor cursors to ensure stable screenshots
+      // Hide code editor cursors to ensure stable screenshots
       await p.addStyleTag({
-        content:
-          ".monaco-editor .cursors-layer > .cursor { display: none !important; }",
-      });
-      await p.addStyleTag({
-        content: ".monaco-editor .slider { opacity: 0 !important; }",
+        content: ".cm-cursorLayer { display: none !important; }",
       });
       return p;
     };

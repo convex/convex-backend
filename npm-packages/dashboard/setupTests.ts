@@ -12,6 +12,11 @@ global.ResizeObserver = function MockResizeObserver() {
 
 mockAnimationsApi();
 
+// CodeMirror measures text through `Range` layout methods, which jsdom lacks.
+Range.prototype.getClientRects = () =>
+  Object.assign([], { item: () => null }) as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect = () => new DOMRect();
+
 // Mock Transition from @headlessui/react to avoid waiting for the transition to complete in tests
 jest.mock("@headlessui/react", () => ({
   ...jest.requireActual("@headlessui/react"),

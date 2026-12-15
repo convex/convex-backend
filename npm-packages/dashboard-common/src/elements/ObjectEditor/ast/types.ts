@@ -1,6 +1,5 @@
 import { Node as AcornNode, Position, SourceLocation } from "acorn";
 import { ValidatorJSON, Value } from "convex/values";
-import type { editor } from "monaco-editor";
 import { displayValidatorPretty } from "@common/lib/format";
 import { typeForValue } from "@common/elements/ObjectEditor/ast/helpers";
 
@@ -82,19 +81,18 @@ export type TemplateLiteralNode = {
   expressions: Node[];
 } & AcornNode;
 
+// A link shown after the error message.
+export type ErrorLink = { url: string; label: string };
+
 export class ConvexValidationError extends Error {
-  public readonly markerData: Partial<editor.IMarkerData>;
+  public readonly link?: ErrorLink;
 
   public readonly loc?: SourceLocation;
 
-  constructor(
-    message: string,
-    loc?: SourceLocation,
-    markerData?: Partial<editor.IMarkerData>,
-  ) {
+  constructor(message: string, loc?: SourceLocation, link?: ErrorLink) {
     super(message);
     this.name = "ConvexValidationError";
-    this.markerData = markerData ?? {};
+    this.link = link;
     // Because we're adding an extra character at the start of the first line, the
     // left open paren, ConvexValidationError has to shift any location on the first
     // line back by one.
@@ -126,7 +124,6 @@ export class ConvexSchemaValidationError extends ConvexValidationError {
     validator: ValidatorJSON,
     value?: Value,
     loc?: SourceLocation,
-    markerData?: Partial<editor.IMarkerData>,
   ) {
     const message =
       code === "RequiredPropertyMissing"
@@ -136,7 +133,7 @@ export class ConvexSchemaValidationError extends ConvexValidationError {
           : code === "UnionMismatch"
             ? `Object does not match any of the types in union:\n${displayValidatorPretty(validator)}`
             : `Type '${value !== undefined ? typeForValue(value) : "Value"}' is not assignable to:\n${displayValidatorPretty(validator)}`;
-    super(message, loc, markerData);
+    super(message, loc);
     this.name = "ConvexSchemaValidationError";
     this.code = code;
   }

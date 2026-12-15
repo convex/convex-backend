@@ -25,7 +25,6 @@ export const flagDefaults: {
   deploymentRecovery: boolean;
   selfServiceTaxId: boolean;
   agentsPage: boolean;
-  codemirrorEditors: boolean;
   fastClearTable: boolean;
   usageFunctionBreakdownInMetrics: boolean;
   usageHideFunctionBreakdown: boolean;
@@ -57,7 +56,6 @@ export const flagDefaults: {
   deploymentRecovery: false,
   selfServiceTaxId: false,
   agentsPage: false,
-  codemirrorEditors: false,
   fastClearTable: false,
   usageFunctionBreakdownInMetrics: false,
   usageHideFunctionBreakdown: false,

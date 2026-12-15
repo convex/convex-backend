@@ -166,8 +166,20 @@ export function ReadonlyCodeDiff({
       });
       const parsedHeight: Height = JSON.parse(heightKey);
       const mergeView = new MergeView({
-        a: { doc: originalCode, extensions },
-        b: { doc: modifiedCode, extensions },
+        a: {
+          doc: originalCode,
+          extensions: [
+            extensions,
+            EditorView.contentAttributes.of({ "aria-label": "Original code" }),
+          ],
+        },
+        b: {
+          doc: modifiedCode,
+          extensions: [
+            extensions,
+            EditorView.contentAttributes.of({ "aria-label": "Modified code" }),
+          ],
+        },
         parent,
         highlightChanges: true,
         gutter: true,

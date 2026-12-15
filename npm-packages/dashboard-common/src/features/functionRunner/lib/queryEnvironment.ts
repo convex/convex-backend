@@ -180,7 +180,7 @@ export type SignatureHelp = {
 };
 
 // The signature of the call `pos` is inside, with the argument at `pos`
-// marked active, like Monaco's parameter hints.
+// marked active.
 export function signatureHelpAt(
   env: VirtualTypeScriptEnvironment,
   path: string,

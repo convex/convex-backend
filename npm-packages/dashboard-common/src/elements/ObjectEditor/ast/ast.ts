@@ -317,11 +317,8 @@ export class Walker {
           "The `Id` class is no longer supported. Use an ID string instead.",
           n.loc,
           {
-            code: {
-              // @ts-expect-error -- the monaco editor types are overly strict here
-              target: "https://news.convex.dev/announcing-convex-0-17-0/",
-              value: "Learn more",
-            },
+            url: "https://news.convex.dev/announcing-convex-0-17-0/",
+            label: "Learn more",
           },
         );
         return { value: null, errors: [error] };

@@ -46,15 +46,6 @@ import { z } from "zod";
 import { UIProvider } from "@ui/UIContext";
 import Link from "next/link";
 
-// Monaco only runs in the browser, and pulling it into the server bundle makes
-// it fail to evaluate there.
-if (
-  typeof window !== "undefined" &&
-  process.env.NEXT_PUBLIC_LOAD_MONACO_INTERNALLY === "true"
-) {
-  import("../lib/monacoInternalLoader").then((a) => a).catch(console.error);
-}
-
 // Context for self-hosted dashboard sidebar settings
 const SelfHostedSettingsContext = createContext<{
   visiblePages?: string[];

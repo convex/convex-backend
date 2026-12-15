@@ -61,60 +61,6 @@ body {
   font-variant-ligatures: no-contextual;
 }
 
-/* readOnlyEditor styles */
-.readonlyEditor .monaco-editor .cursors-layer .cursor {
-  display: none !important;
-}
-.readonlyEditor .monacoLineHighlight {
-  background-color: rgb(243, 176, 28, 0.3);
-  padding: 2px 0px;
-}
-
-.monaco-editor .monaco-editor-background,
-.margin {
-  @apply bg-background-secondary!;
-}
-
-.disabled .monaco-editor .monaco-editor-background,
-.disabled .margin {
-  @apply bg-background-tertiary!;
-}
-
-.monaco-editor .hover-row.status-bar {
-  display: none;
-}
-
-.monaco-editor .customRoleDenyHighlight {
-  background-color: var(--color-background-errorSecondary);
-  color: var(--color-content-error) !important;
-  border-radius: 2px;
-  font-weight: 600;
-}
-
-.monaco-editor,
-.margin,
-.monaco-scrollable-element {
-  @apply bg-background-secondary!;
-}
-
-/* Makes spans in hovers not take up too much vertical space */
-.monaco-hover-content span {
-  margin-bottom: 0px !important;
-}
-
-/* Makes icon rendering in monaco work */
-[class^="codicon-"],
-[class*="codicon-"] {
-  font-family: "codicon" !important;
-}
-[class^="codicon-"].hover-decoration,
-[class*="codicon-"].hover-decoration {
-  position: relative;
-  top: 0.125rem;
-  /* This is important to ensure the icon does not push the text out of the line */
-  line-height: 9px;
-}
-
 /* Recharts style */
 .recharts-tooltip-cursor {
   @apply fill-background-tertiary;

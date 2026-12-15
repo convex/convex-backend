@@ -6,9 +6,9 @@ import { cn } from "@ui/cn";
 import { processCode } from "./utils";
 import { ConvexSchemaValidationError } from "./ast/types";
 
-// Parse and validate editor text the same way the Monaco editor does, but
-// return plain error message strings instead of driving Monaco markers, since a
-// textarea has no marker API.
+// Parse and validate editor text the same way the code editor does, but return
+// plain error message strings instead of editor diagnostics, since a textarea
+// has no diagnostics API.
 function parseObjectEditorCode(
   code: string,
   mode: "editField" | "addDocuments" | "editDocument" | "patchDocuments",
@@ -65,8 +65,8 @@ export type PlainObjectEditorProps = {
 };
 
 /**
- * A plain <textarea> alternative to the Monaco-based ObjectEditor, running the
- * same parsing and validation. Monaco is hard to use on touch devices (tapping
+ * A plain <textarea> alternative to the code editor ObjectEditor, running the
+ * same parsing and validation. The code editor is hard to use on touch devices (tapping
  * to focus, selection, and paste are all unreliable), so ObjectEditor renders
  * this instead on narrow screens.
  */
@@ -133,7 +133,7 @@ export function PlainObjectEditor({
   );
 
   // Surface the initial value's parsed result and any errors on mount, matching
-  // the Monaco editor's behavior.
+  // the code editor's behavior.
   useEffect(() => {
     validate(text);
     // Only on mount; remounts (via `key`) re-seed the value.
