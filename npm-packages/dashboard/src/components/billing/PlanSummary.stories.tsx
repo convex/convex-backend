@@ -154,15 +154,17 @@ const aiGatewayCostByDay = dailyUsage.map(({ ds }, i) => ({
   value: i % 3 === 0 ? 4.5 : 1.25,
 }));
 
+function mockDailySpendFlags() {
+  mocked(useLaunchDarkly).mockReturnValue({
+    ...flagDefaults,
+    dashboardShowCashUsage: true,
+    usageDailySpendChart: true,
+    usageCsvExport: true,
+  });
+}
+
 export const WithDailySpend: Story = {
-  beforeEach: () => {
-    mocked(useLaunchDarkly).mockReturnValue({
-      ...flagDefaults,
-      dashboardShowCashUsage: true,
-      usageDailySpendChart: true,
-      usageCsvExport: true,
-    });
-  },
+  beforeEach: mockDailySpendFlags,
   args: {
     isBusinessPlan: true,
     isCurrentBillingPeriod: false,
@@ -257,4 +259,49 @@ export const WithDailySpendFiltered: Story = {
       ],
     },
   },
+};
+
+// Safari used to keep rows at their wide-viewport height when the viewport
+// shrank, so wrapped values overlapped the next row; resizing only the
+// table's container, or loading at a narrow width, didn't show it. The play
+// function narrows the Storybook canvas iframe step by step, as when resizing
+// the window from large to small: open the story in Safari to check it.
+export const ShrinkingViewport: Story = {
+  args: Primary.args,
+  beforeEach: restorePreviewIframeWidth,
+  play: async () => {
+    const frame = storybookPreviewIframe();
+    if (!frame) return;
+    for (let width = 1400; width >= 360; width -= 20) {
+      frame.style.width = `${width}px`;
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+  },
+};
+
+// Storybook's UI reuses the preview iframe for the next story, so put its
+// width back when a story that resizes it is torn down.
+function restorePreviewIframeWidth() {
+  const frame = storybookPreviewIframe();
+  const width = frame?.style.width;
+  return () => {
+    if (frame && width !== undefined) frame.style.width = width;
+  };
+}
+
+// Storybook's UI renders the story in this same-origin iframe, whose size is
+// the story's viewport. Test runners and the standalone iframe.html have none.
+function storybookPreviewIframe() {
+  // `frameElement` comes from the parent page's realm, where `instanceof`
+  // this window's HTMLIFrameElement is false.
+  const frame = window.frameElement as HTMLIFrameElement | null;
+  return frame?.id === "storybook-preview-iframe" ? frame : null;
+}
+
+// The same check with the Spend column and the daily spend chart's series
+// dots before each resource name.
+export const ShrinkingViewportWithDailySpend: Story = {
+  ...ShrinkingViewport,
+  args: WithDailySpend.args,
+  beforeEach: [restorePreviewIframeWidth, mockDailySpendFlags],
 };

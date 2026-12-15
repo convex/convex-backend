@@ -1,6 +1,7 @@
 import { Sheet } from "@ui/Sheet";
 import sortBy from "lodash/sortBy";
 import { Tooltip } from "@ui/Tooltip";
+import { HelpTooltip } from "@ui/HelpTooltip";
 import {
   formatBytes,
   formatNumberCompact,
@@ -17,11 +18,7 @@ import { ReactNode, useEffect, useMemo, useState } from "react";
 import { captureException } from "@sentry/nextjs";
 import { TeamEntitlementsResponse } from "generatedApi";
 
-import {
-  QuestionMarkCircledIcon,
-  CrossCircledIcon,
-  ChevronRightIcon,
-} from "@radix-ui/react-icons";
+import { CrossCircledIcon, ChevronRightIcon } from "@radix-ui/react-icons";
 import { cn } from "@ui/cn";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -557,8 +554,15 @@ export function BusinessPlanSummary({
         </>
       )}
       {/* Rows are subgrids of one shared grid, so a wide value in any row
-          widens its column for every row instead of shifting just its own. */}
-      <div className={cn("grid gap-x-2 gap-y-1 overflow-x-clip", gridColumns)}>
+          widens its column for every row instead of shifting just its own.
+          Safari keeps auto-sized rows at their old height when the viewport
+          shrinks and their subgrid cells wrap; min-content rows resize. */}
+      <div
+        className={cn(
+          "grid auto-rows-min gap-x-2 gap-y-1 overflow-x-clip",
+          gridColumns,
+        )}
+      >
         <div className="col-span-full grid grid-cols-subgrid items-center rounded-t border-b px-4 py-2 text-sm text-content-secondary">
           {showDailySpend ? (
             <div className="flex items-center gap-2">
@@ -570,50 +574,35 @@ export function BusinessPlanSummary({
           )}
           <div>
             {columns.showIncluded ? (
-              <div className="flex items-center gap-1">
-                Included{" "}
-                <Tooltip
-                  tip={
-                    isFiltered
-                      ? "This selection's share of the usage within the included limits of your plan. Included usage is shared across the team, so it is split in proportion to usage in each deployment class and region."
-                      : "The amount of usage used within the included limits of your plan."
-                  }
-                  side="right"
-                  className="hidden sm:block"
-                >
-                  <QuestionMarkCircledIcon />
-                </Tooltip>
-              </div>
+              <LabelWithTip
+                label="Included"
+                tip={
+                  isFiltered
+                    ? "This selection's share of the usage within the included limits of your plan. Included usage is shared across the team, so it is split in proportion to usage in each deployment class and region."
+                    : "The amount of usage used within the included limits of your plan."
+                }
+                hideTipOnMobile
+              />
             ) : (
               "Usage"
             )}
           </div>
           {columns.showIncluded && (
-            <div className="flex items-center gap-1">
-              On-demand{" "}
-              <Tooltip
-                tip="Usage beyond your plan's included limits."
-                side="right"
-                className="hidden sm:block"
-              >
-                <QuestionMarkCircledIcon />
-              </Tooltip>
-            </div>
+            <LabelWithTip
+              label="On-demand"
+              tip="Usage beyond your plan's included limits."
+              hideTipOnMobile
+            />
           )}
           {columns.showSpend && (
-            <div className="flex items-center gap-1">
-              Spend
-              <Tooltip
-                tip={
-                  sharesTeamSpend
-                    ? "Included usage is shared across the team, so filtered usage is credited with a share of it in proportion to its usage in each deployment class and region. Storage metrics show estimated monthly prices based on the most recent usage in the selected period."
-                    : "Usage is rounded up to the nearest whole unit before calculating spend. Storage and deployment metrics show estimated monthly prices based on the most recent usage in the selected period."
-                }
-                side="right"
-              >
-                <QuestionMarkCircledIcon />
-              </Tooltip>
-            </div>
+            <LabelWithTip
+              label="Spend"
+              tip={
+                sharesTeamSpend
+                  ? "Included usage is shared across the team, so filtered usage is credited with a share of it in proportion to its usage in each deployment class and region. Storage metrics show estimated monthly prices based on the most recent usage in the selected period."
+                  : "Usage is rounded up to the nearest whole unit before calculating spend. Storage and deployment metrics show estimated monthly prices based on the most recent usage in the selected period."
+              }
+            />
           )}
           <span className="invisible flex items-center gap-1 text-xs">
             {!showDailySpend && (
@@ -785,13 +774,20 @@ export function BusinessPlanSummary({
                           : undefined
                       }
                     />
-                    <SectionLabel
-                      title={section.title}
-                      detail={section.detail}
+                    <LabelWithTip
+                      label={section.title}
+                      tip={section.detail}
+                      hideTipOnMobile
+                      className="animate-fadeInFromLoading text-sm"
                     />
                   </div>
                 ) : (
-                  <SectionLabel title={section.title} detail={section.detail} />
+                  <LabelWithTip
+                    label={section.title}
+                    tip={section.detail}
+                    hideTipOnMobile
+                    className="animate-fadeInFromLoading text-sm"
+                  />
                 )}
                 <div className="flex animate-fadeInFromLoading items-center gap-2">
                   {showIncludedLimits &&
@@ -1057,26 +1053,39 @@ function PlanSummaryError() {
   );
 }
 
-function SectionLabel({
-  detail,
-  title,
+// The help icon trails the label's last word as inline content, so a label
+// that wraps keeps the icon at the end of its last line.
+function LabelWithTip({
+  label,
+  tip,
+  hideTipOnMobile = false,
+  className,
 }: {
-  detail?: ReactNode;
-  title: string;
+  label: string;
+  tip?: ReactNode;
+  hideTipOnMobile?: boolean;
+  className?: string;
 }) {
+  if (tip === null || tip === undefined) {
+    return <p className={className}>{label}</p>;
+  }
+  const lastWordStart = label.lastIndexOf(" ") + 1;
   return (
-    <p className="flex animate-fadeInFromLoading items-center text-sm">
-      {title}
-      {detail !== null && detail !== undefined ? (
-        <Tooltip
-          aria-label={`${title} details`}
-          tip={detail}
-          side="right"
-          className="relative z-10 hidden rounded-sm focus-visible:ring-2 focus-visible:ring-border-selected sm:block"
+    <p className={className}>
+      {label.slice(0, lastWordStart)}
+      <span className="whitespace-nowrap">
+        {label.slice(lastWordStart)}
+        <HelpTooltip
+          aria-label={`${label} details`}
+          tipSide="right"
+          className={cn(
+            "relative z-10 ml-1 inline-flex align-[-0.125em]",
+            hideTipOnMobile && "hidden sm:inline-flex",
+          )}
         >
-          <QuestionMarkCircledIcon className="ml-1" />
-        </Tooltip>
-      ) : null}
+          {tip}
+        </HelpTooltip>
+      </span>
     </p>
   );
 }
