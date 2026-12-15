@@ -1392,7 +1392,7 @@ pub struct FunctionRunnerKeyBroker {
     pub cursor_encryptor: DeterministicEncryptor,
     pub store_file_encryptor: RandomEncryptor,
     /// `None` only in a function runner whose caller predates the key: old
-    /// callers can run everything but `ctx.auth.signJwt` and
+    /// callers can run everything but `signJwt` and
     /// `getDeploymentJwks`.
     pub deployment_jwt_keys: Option<DeploymentJwtKeys>,
 }

@@ -1,4 +1,4 @@
-//! The `ctx.auth.signJwt` syscall, available in mutations and actions.
+//! The `signJwt` syscall, available in mutations and actions.
 
 use std::{
     collections::BTreeMap,
@@ -70,10 +70,10 @@ pub fn mint(
     let SignArgs {
         claims,
         expires_in_seconds,
-    } = serde_json::from_value(args).map_err(|e| invalid_args("auth.signJwt", e))?;
+    } = serde_json::from_value(args).map_err(|e| invalid_args("signJwt", e))?;
     if !expires_in_seconds.is_finite() || expires_in_seconds < 1.0 {
         anyhow::bail!(invalid_args(
-            "auth.signJwt",
+            "signJwt",
             "expiresInSeconds must be a number of seconds, at least 1"
         ));
     }

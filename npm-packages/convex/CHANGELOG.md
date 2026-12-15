@@ -6,6 +6,10 @@
   another) when a push fails with an error it can't retry, such as declining
   the large index confirmation with `--prod`. Previously, it printed the error
   and exited with code 0, with or without `--once`.
+- `signJwt` is now a standalone function you import from `convex/server`, and
+  it works in actions and HTTP actions in the default Convex runtime as well as
+  mutations. `ctx.auth.signJwt` in mutations is deprecated in favor of it and
+  signs the same tokens.
 
 ## 1.51.2
 

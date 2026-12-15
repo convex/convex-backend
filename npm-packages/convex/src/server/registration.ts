@@ -92,8 +92,6 @@ export interface GenericMutationCtx<DataModel extends GenericDataModel> {
    *
    * Call `await ctx.auth.getUserIdentity()` to get the current user's identity,
    * or `null` if the user is not authenticated.
-   *
-   * `ctx.auth.signJwt` is available for creating deployment issued JWTs.
    */
   auth: MutationAuth;
 

@@ -1191,8 +1191,7 @@ async fn sign_deployment_jwt<RT: Runtime>(
         UdfType::Query | UdfType::Action | UdfType::HttpAction => {
             anyhow::bail!(ErrorMetadata::bad_request(
                 "JwtSignInQuery",
-                "ctx.auth.signJwt() can't be called from a query. Call it from a mutation or \
-                 action.",
+                "signJwt() can't be called from a query. Call it from a mutation or action.",
             ));
         },
     }
@@ -1214,7 +1213,7 @@ async fn sign_deployment_jwt<RT: Runtime>(
     Ok(serde_json::value::to_raw_value(&token)?)
 }
 
-/// The public keys that verify `ctx.auth.signJwt` tokens, the same JWKS that
+/// The public keys that verify `signJwt` tokens, the same JWKS that
 /// `/.well-known/jwks.json` serves. Unlike signing, this is allowed in
 /// queries: the keys are deployment state shared by every caller, not a fresh
 /// value like a token's `iat` and `exp`.

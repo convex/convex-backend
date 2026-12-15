@@ -2363,7 +2363,7 @@ pub static GRPC_KEEPALIVE_INTERVAL: LazyLock<Duration> =
 pub static GRPC_KEEPALIVE_TIMEOUT: LazyLock<Duration> =
     LazyLock::new(|| Duration::from_secs(env_config("GRPC_KEEPALIVE_TIMEOUT_SECONDS", 15)));
 
-/// Longest lifetime `ctx.auth.signJwt` may give a token.
+/// Longest lifetime `signJwt` may give a token.
 pub static DEPLOYMENT_JWT_MAX_LIFETIME: LazyLock<Duration> = LazyLock::new(|| {
     Duration::from_secs(env_config("DEPLOYMENT_JWT_MAX_LIFETIME_SECONDS", 60 * 60))
 });

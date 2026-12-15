@@ -15,7 +15,7 @@ use crate::LocalAppState;
 
 /// Public keys for the deployment's JWT signing key. Verifiers, including this
 /// deployment's own `customJwt` providers, fetch it to check tokens from
-/// `ctx.auth.signJwt`.
+/// `signJwt`.
 pub async fn deployment_jwks(
     MtState(st): MtState<LocalAppState>,
 ) -> Result<impl IntoResponse, HttpResponseError> {

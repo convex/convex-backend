@@ -920,7 +920,7 @@ impl<RT: Runtime> ApplicationFunctionRunner<RT> {
             .await
     }
 
-    /// Signs a `ctx.auth.signJwt` token for `component` at wall-clock time.
+    /// Signs a `signJwt` token for `component` at wall-clock time.
     /// The issuer is the deployment's `CONVEX_CLOUD_URL`, with any canonical
     /// URL applied.
     pub async fn sign_deployment_jwt(

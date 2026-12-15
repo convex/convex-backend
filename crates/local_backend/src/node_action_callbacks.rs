@@ -150,7 +150,7 @@ pub struct SignJwtResponse {
     pub token: String,
 }
 
-/// Takes the `ctx.auth.signJwt` arguments (`claims`, `expiresInSeconds`).
+/// Takes the `signJwt` arguments (`claims`, `expiresInSeconds`).
 pub async fn sign_jwt(
     MtState(st): MtState<LocalAppState>,
     ExtractActionIdentity {

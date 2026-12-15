@@ -81,7 +81,7 @@ const RESERVED_CLAIM_PREFIXES: &[&str] = &["convex", "cvx"];
 /// The generation that signs tokens and that the JWKS publishes.
 const SIGNING_GENERATION: u32 = 0;
 
-/// Largest encoded token, in bytes, that `ctx.auth.signJwt` may produce. Keeps
+/// Largest encoded token, in bytes, that `signJwt` may produce. Keeps
 /// tokens within what clients can send as an auth header.
 const DEPLOYMENT_JWT_MAX_SIZE: usize = 8000;
 

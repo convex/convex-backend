@@ -246,37 +246,14 @@ export interface MutationAuth extends Auth {
   /**
    * Sign an ES256 JWT with this deployment's key.
    *
-   * Pass the `claims` and `expiresInSeconds` values that match your use case.
-   * The `aud` claim is required: set it to the service that verifies the
-   * token. `aud` only prevents misuse if that service checks that its own
-   * identifier is in `aud`. A service that skips this check may accept a token
-   * meant for another audience.
-   *
-   * Convex populates the header and sets the `iss`, `iat` and `exp` claims.
-   * It also sets `jti` to a random string unless you pass your own non-empty
-   * `jti`, e.g. to correlate tokens with your logs.
-   *
-   * The `iss` is `process.env.CONVEX_CLOUD_URL` for the app and
-   * `${process.env.CONVEX_CLOUD_URL}/components/<name>` for a component.
-   *
-   * Anyone can verify these tokens against the public keys at
-   * `${process.env.CONVEX_CLOUD_URL}/.well-known/jwks.json`.
-   *
-   * Claims are signed but not encrypted, so anyone holding the token can read
-   * them.
-   *
-   * Prefer short token lifetimes: a token can't be revoked individually, and a
-   * mutation can always sign a fresh one to reassert the claims. This API
-   * allows a token to have a max expiration of 1 hour from issuance.
-   *
-   * Claims that start with `convex` or `cvx` (case insensitive) and the `nbf`
-   * claim are reserved and may not be set.
+   * @deprecated Use `signJwt` from `convex/server`, which signs the same
+   * tokens and also works in actions and HTTP actions.
    */
   signJwt(options: SignJwtOptions): Promise<string>;
 }
 
 /**
- * Claims that callers may not set on JWTs with {@link MutationAuth.signJwt}.
+ * Claims that callers may not set on JWTs with `signJwt`.
  */
 export type ReservedJwtClaim = "iss" | "iat" | "exp" | "nbf";
 
@@ -289,7 +266,7 @@ type AnyCase<S extends string> = S extends `${infer First}${infer Rest}`
 
 /**
  * Claim names starting with `convex` or `cvx`, in any casing, are reserved
- * for Convex. They may not be set on JWTs with {@link MutationAuth.signJwt}.
+ * for Convex. They may not be set on JWTs with `signJwt`.
  */
 // NOTE: only relatively short prefixes should ever be passed below. The AnyCase
 // type produces 2^length string literals which can get out of hand for anything
@@ -307,8 +284,8 @@ type ReservedPrefixJwtClaims = {
 };
 
 /**
- * The claims a caller passes to {@link MutationAuth.signJwt}: any JSON value,
- * except for the {@link ReservedJwtClaim}s and names starting with a
+ * The claims a caller passes to `signJwt`: any JSON value, except for the
+ * {@link ReservedJwtClaim}s and names starting with a
  * {@link ReservedJwtClaimPrefix}.
  */
 export type SignJwtClaims = Record<string, JSONValue> & {
