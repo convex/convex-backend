@@ -234,7 +234,7 @@ export function useDisablePeriodicBackup(deploymentId?: number) {
     mutatePathParams: {
       deployment_id: deploymentId?.toString() || "",
     },
-    successToast: "Automatic backups are now disabled.",
+    successToast: "Scheduled backups are now disabled.",
   });
   return () =>
     deploymentBackupSchedule && deploymentId !== undefined

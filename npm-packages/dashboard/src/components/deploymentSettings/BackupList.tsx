@@ -305,7 +305,7 @@ function BackupListForDeployment({
     <EmptySection
       Icon={ArchiveIcon}
       header="No backups in this deployment."
-      body="With backups, you can periodically generate snapshots of your deployment data to restore later."
+      body="Set a backup schedule or take a manual backup so you can restore your deployment data later."
       learnMoreButton={{
         href: "https://docs.convex.dev/database/backup-restore",
         children: "Learn more about backups.",

@@ -98,8 +98,8 @@ export function Backups({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h3 className="min-w-fit">Backup & Restore</h3>
         <span className="text-sm">
-          Use this page to automatically or manually backup and restore your
-          deployment data.{" "}
+          Take manual backups, set a backup schedule, or restore your deployment
+          data.{" "}
           <Link href="https://docs.convex.dev/database/backup-restore">
             Learn more about backups
           </Link>
@@ -127,7 +127,7 @@ export function Backups({
               />
             ) : (
               <div className="flex items-center gap-3">
-                <Tooltip tip="Automatic backups are only available on the Pro plan.">
+                <Tooltip tip="Scheduled backups are only available on the Pro plan.">
                   <div className="flex items-center gap-2 text-sm">
                     <span>Backup</span>
                     <span className="w-fit cursor-not-allowed rounded-md border bg-background-secondary px-3 py-1.5 text-content-secondary">
@@ -274,7 +274,7 @@ export function AutomaticBackupSelector({
       });
       toast(
         "success",
-        `Updated automatic backups to include ${newValue ? "file storage" : "tables only"}.`,
+        `Updated scheduled backups to include ${newValue ? "file storage" : "tables only"}.`,
       );
     } catch {
       // The mutation already toasted the failure, and dropping the
@@ -393,7 +393,7 @@ export function BackupScheduleSelector({
           loading={loading}
           tip={
             !canOpen
-              ? "You do not have permission to change the automatic backup settings."
+              ? "You do not have permission to change the backup schedule."
               : undefined
           }
         >

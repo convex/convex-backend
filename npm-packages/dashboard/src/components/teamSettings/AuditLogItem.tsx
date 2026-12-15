@@ -579,7 +579,7 @@ function EntryAction({
             : "created";
       return (
         <span>
-          {verb} a periodic backup schedule for{" "}
+          {verb} a backup schedule for{" "}
           <DeploymentSettingsLink
             team={team}
             deploymentName={

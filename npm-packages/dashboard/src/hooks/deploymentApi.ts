@@ -220,7 +220,7 @@ export function useUpdateDeploymentBackupSchedule() {
       });
     } else {
       await fetchDeploymentBackup(...key, "DELETE");
-      toast("success", "Automatic backups are now disabled.");
+      toast("success", "Scheduled backups are now disabled.");
     }
     await mutate(key);
   };
