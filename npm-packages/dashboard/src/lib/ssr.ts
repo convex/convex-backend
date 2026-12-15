@@ -85,17 +85,6 @@ const getProps: GetServerSideProps<{
     if (!resp.ok) {
       try {
         const error: { message: string; code: string } = await resp.json();
-        if (
-          error.code === "InvalidIdentity" &&
-          !resolvedUrl.startsWith("/link_identity")
-        ) {
-          const hint = error.message.split("(hint:")[1]?.split(")")[0];
-          res.writeHead(307, {
-            Location: `/link_identity?returnTo=${req.url}&hint=${hint}`,
-          });
-          res.end();
-          return { props: {} };
-        }
         if (resp.status === 400) {
           return {
             props: {

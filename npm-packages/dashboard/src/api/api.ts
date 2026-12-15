@@ -232,8 +232,7 @@ function handleQueryError(res: any, path: string) {
       new Error(`Server responded with ${res.error.code} ${res.error.message}`),
       {
         fingerprint:
-          res.error.code === "AccessTokenInvalid" ||
-          res.error.code === "InvalidIdentity"
+          res.error.code === "AccessTokenInvalid"
             ? [res.error.code]
             : [path, res.error.code as string],
       },

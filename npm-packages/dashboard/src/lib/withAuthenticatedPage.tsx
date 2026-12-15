@@ -95,8 +95,6 @@ function withSWRFallback(Page: NextPage) {
         setInitialData(initialData);
       }
     }, [initialData, setInitialData, globalInitialData]);
-    const { pathname } = useRouter();
-
     if (error) {
       const message =
         error?.message || "Failed to connect to the Convex dashboard.";
@@ -158,15 +156,9 @@ function withSWRFallback(Page: NextPage) {
       );
     }
     return globalAccessToken ? (
-      // When we're on the link_identity page, we don't want to render the OptinsRedirect
-      // because it will make a request to big brain with an invalid access token.
-      pathname === "/link_identity" ? (
+      <OptinRedirect>
         <Page />
-      ) : (
-        <OptinRedirect>
-          <Page />
-        </OptinRedirect>
-      )
+      </OptinRedirect>
     ) : null;
   };
 }
