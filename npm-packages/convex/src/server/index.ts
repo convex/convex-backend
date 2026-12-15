@@ -200,6 +200,7 @@ export {
   componentsGeneric,
   createFunctionHandle,
   type AnyChildComponents,
+  type ComponentEnvDefinition,
   type EnvDefinition,
   type EnvFromDefinition,
   type EnvFromAppDefinition,

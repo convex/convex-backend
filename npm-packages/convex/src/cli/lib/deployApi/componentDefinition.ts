@@ -34,6 +34,11 @@ export const componentEnvBinding = z.union([
     // Name of a parent-declared env var.
     name: z.string(),
   }),
+  looseObject({
+    type: z.literal("reference"),
+    // A function reference, relative to the parent.
+    reference: z.string(),
+  }),
 ]);
 
 export const componentInstantiation = looseObject({

@@ -36,7 +36,16 @@ type ComponentInstantiation = {
   name: string;
   // This is a ComponentPath.
   path: string;
-  env: [string, { type: "value"; value: string }][] | null;
+  env:
+    | [
+        string,
+        (
+          | { type: "value"; value: string }
+          | { type: "envVar"; name: string }
+          | { type: "reference"; reference: string }
+        ),
+      ][]
+    | null;
   args: [string, SerializedComponentArg][];
 };
 
