@@ -3,6 +3,7 @@ import path from "path";
 import { Context } from "../../bundler/context.js";
 import { logFailure, logFinishedStep, showSpinner } from "../../bundler/log.js";
 import { createProject } from "./api.js";
+import type { TeamResponse } from "../generatedApi.js";
 import { readProjectConfig } from "./config.js";
 import { projectDashboardUrl } from "./dashboard.js";
 import { doInitConvexFolder } from "./codegen.js";
@@ -47,11 +48,27 @@ export async function selectProject(
     chosenConfiguration !== "ask" && chosenConfiguration !== null
       ? chosenConfiguration
       : await askToConfigure(ctx);
+  const { team, chosen: choseTeamInteractively } = await validateOrSelectTeam(
+    ctx,
+    cmdOptions.team,
+    "Team:",
+  );
   switch (choice) {
     case "new":
-      return selectNewProject(ctx, chosenConfiguration, cmdOptions);
+      return selectNewProject(ctx, chosenConfiguration, {
+        team,
+        choseTeamInteractively,
+        project: cmdOptions.project,
+        devDeployment: cmdOptions.devDeployment,
+        defaultProjectName: cmdOptions.defaultProjectName,
+      });
     case "existing":
-      return selectExistingProject(ctx, chosenConfiguration, cmdOptions);
+      return selectExistingProject(ctx, chosenConfiguration, {
+        team,
+        choseTeamInteractively,
+        project: cmdOptions.project,
+        devDeployment: cmdOptions.devDeployment,
+      });
     default:
       return await ctx.crash({
         exitCode: 1,
@@ -66,14 +83,15 @@ async function selectNewProject(
   ctx: Context,
   chosenConfiguration: ChosenConfiguration,
   config: {
-    team?: string | undefined;
+    team: TeamResponse;
+    choseTeamInteractively: boolean;
     project?: string | undefined;
     devDeployment?: "cloud" | "local" | undefined;
     defaultProjectName?: string | undefined;
   },
 ) {
-  const { team: selectedTeam, chosen: didChooseBetweenTeams } =
-    await validateOrSelectTeam(ctx, config.team, "Team:");
+  const { team: selectedTeam, choseTeamInteractively: didChooseBetweenTeams } =
+    config;
   let projectName: string = config.project || cwd;
   let choseProjectInteractively = false;
   if (!config.project) {
@@ -148,7 +166,8 @@ async function selectExistingProject(
   ctx: Context,
   chosenConfiguration: ChosenConfiguration,
   config: {
-    team?: string | undefined;
+    team: TeamResponse;
+    choseTeamInteractively: boolean;
     project?: string | undefined;
     devDeployment?: "cloud" | "local" | undefined;
   },
@@ -159,8 +178,8 @@ async function selectExistingProject(
 }> {
   const {
     team: { id: teamId, slug: teamSlug },
-    chosen,
-  } = await validateOrSelectTeam(ctx, config.team, "Team:");
+    choseTeamInteractively: chosen,
+  } = config;
 
   const projectSlug = await validateOrSelectProject(
     ctx,
