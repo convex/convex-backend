@@ -23,6 +23,7 @@ import { cn } from "@ui/cn";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { Donut } from "@ui/Donut";
+import { Sparklines, SparklinesCurve } from "react-sparklines";
 import { Loading } from "@ui/Loading";
 import type { UsagePricing } from "./lib/usagePrices";
 import { UsageSkeletonBlock } from "./UsageChartSkeleton";
@@ -386,6 +387,34 @@ export function BusinessPlanSummary({
     dailySpend,
     aiGatewayCostByDay,
   ]);
+  // Each charted row's spend by day.
+  const dailyTrends = useMemo(() => {
+    if (pricedUsage.status !== "ready" || dailySpend === undefined) {
+      return undefined;
+    }
+    // Days without usage or spend still take their place in the trend.
+    const dates = [
+      ...new Set([
+        ...pricedUsage.summaries.flatMap(({ days }) =>
+          (days ?? []).map(({ ds }) => ds),
+        ),
+        ...dailySpend.days.map(({ ds }) => ds),
+      ]),
+    ].sort();
+    const spendByDay = new Map(
+      dailySpend.days.map(({ ds, metrics }) => [ds, metrics]),
+    );
+    return new Map(
+      dailySpendSeries.map(({ metric }) => [
+        metric,
+        dates.map((ds) =>
+          (spendByDay.get(ds) ?? [])
+            .filter(({ tag }) => tag === metric)
+            .reduce((sum, { value }) => sum + value, 0),
+        ),
+      ]),
+    );
+  }, [pricedUsage, dailySpend, dailySpendSeries]);
   const summary = selectedDay ? selectedDay.summary : periodSummary;
   const aiGatewayCost = selectedDay
     ? selectedDay.aiGatewayCost
@@ -459,13 +488,21 @@ export function BusinessPlanSummary({
     showIncluded,
     showSpend,
   };
-  const gridColumns = columns.showIncluded
-    ? columns.showSpend
-      ? "grid-cols-[4fr_3fr_2fr_2fr_auto] sm:grid-cols-[4fr_3fr_3fr_2fr_auto]"
-      : "grid-cols-[4fr_3fr_2fr_auto] sm:grid-cols-[4fr_3fr_3fr_auto]"
-    : columns.showSpend
-      ? "grid-cols-[5fr_4fr_2fr_auto]"
-      : "grid-cols-[5fr_4fr_auto]";
+  const gridColumns = showDailySpend
+    ? columns.showIncluded
+      ? columns.showSpend
+        ? "grid-cols-[4fr_3fr_2fr_5rem_2fr_auto] sm:grid-cols-[4fr_3fr_3fr_5rem_2fr_auto]"
+        : "grid-cols-[4fr_3fr_2fr_5rem_auto] sm:grid-cols-[4fr_3fr_3fr_5rem_auto]"
+      : columns.showSpend
+        ? "grid-cols-[5fr_4fr_5rem_2fr_auto]"
+        : "grid-cols-[5fr_4fr_5rem_auto]"
+    : columns.showIncluded
+      ? columns.showSpend
+        ? "grid-cols-[4fr_3fr_2fr_2fr_auto] sm:grid-cols-[4fr_3fr_3fr_2fr_auto]"
+        : "grid-cols-[4fr_3fr_2fr_auto] sm:grid-cols-[4fr_3fr_3fr_auto]"
+      : columns.showSpend
+        ? "grid-cols-[5fr_4fr_2fr_auto]"
+        : "grid-cols-[5fr_4fr_auto]";
 
   // Deployment counts live on the summary rows but are team-wide (the gauge has
   // no project/component dimension we filter on), so sum across every row.
@@ -594,6 +631,7 @@ export function BusinessPlanSummary({
               hideTipOnMobile
             />
           )}
+          {showDailySpend && <div />}
           {columns.showSpend && (
             <LabelWithTip
               label="Spend"
@@ -632,6 +670,7 @@ export function BusinessPlanSummary({
               {columns.showIncluded && (
                 <UsageSkeletonBlock className="h-4 w-12" />
               )}
+              {showDailySpend && <span />}
               {columns.showSpend && <UsageSkeletonBlock className="h-4 w-12" />}
               <span className="size-4" />
             </div>
@@ -889,6 +928,18 @@ export function BusinessPlanSummary({
                     )}
                   </div>
                 )}
+                {showDailySpend && (
+                  <div className="animate-fadeInFromLoading">
+                    {!unavailableWhenFiltered && (
+                      <Trend
+                        values={dailyTrends?.get(section.metric)}
+                        series={dailySpendSeries.find(
+                          ({ metric }) => metric === section.metric,
+                        )}
+                      />
+                    )}
+                  </div>
+                )}
                 {showSpend && (
                   <div className="animate-fadeInFromLoading tabular-nums">
                     {unavailableWhenFiltered ||
@@ -989,6 +1040,35 @@ function SeriesDot({
       className="size-2.5 shrink-0 rounded-full"
       style={{ background: `var(--color-chart-line-${series.color})` }}
     />
+  );
+}
+
+// Rows without a series in the chart have no trend.
+function Trend({
+  values,
+  series,
+}: {
+  values: number[] | undefined;
+  series: DailySpendSeries | undefined;
+}) {
+  if (values === undefined || series === undefined) return null;
+  return (
+    <div style={{ color: `var(--color-chart-line-${series.color})` }}>
+      <Sparklines
+        data={values}
+        width={64}
+        height={20}
+        svgWidth={64}
+        svgHeight={20}
+        margin={2}
+        min={0}
+      >
+        <SparklinesCurve
+          color="currentColor"
+          style={{ fill: "none", strokeWidth: 1.5 }}
+        />
+      </Sparklines>
+    </div>
   );
 }
 
