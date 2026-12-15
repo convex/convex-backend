@@ -189,6 +189,7 @@ const meta = {
       mocked(useDeploymentByName).mockReturnValue({
         deployment: mockDeployment,
         notFound: false,
+        error: undefined,
       });
       mocked(useInfiniteProjects).mockReturnValue({
         projects: [mockProject],

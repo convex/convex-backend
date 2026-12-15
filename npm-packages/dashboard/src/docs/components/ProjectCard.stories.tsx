@@ -52,6 +52,7 @@ const meta = {
     mocked(useDeploymentByName).mockReturnValue({
       deployment: undefined,
       notFound: false,
+      error: undefined,
     });
     mocked(useHasProjectAdminPermissions).mockReturnValue(true);
     mocked(useMyCustomRoles).mockReturnValue({
@@ -109,6 +110,7 @@ export const WithRecentDeployment: Story = {
     mocked(useDeploymentByName).mockReturnValue({
       deployment: previewDeployment,
       notFound: false,
+      error: undefined,
     });
     const key = `/lastViewedNonDefaultDeploymentForProject/${project.id}`;
     window.localStorage.setItem(

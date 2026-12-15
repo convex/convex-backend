@@ -35,25 +35,61 @@ export function useDeployments(projectId?: number) {
   return { deployments: data, isLoading };
 }
 
+/**
+ * Finds `deploymentName` in the project's deployments list. The list can be the
+ * session's first server-rendered snapshot, which misses deployments created
+ * since, so a name the list doesn't have is looked up before it counts as
+ * missing.
+ */
+export function useProjectDeployment(
+  projectId: number | undefined,
+  deploymentName: string | undefined,
+) {
+  const { deployments, isLoading: isListLoading } = useDeployments(projectId);
+  const listedDeployment =
+    deploymentName === undefined
+      ? undefined
+      : deployments?.find((d) => d.name === deploymentName);
+  const isMissingFromList =
+    deploymentName !== undefined &&
+    deployments !== undefined &&
+    listedDeployment === undefined;
+  const {
+    deployment: lookedUp,
+    notFound,
+    error,
+  } = useDeploymentByName(isMissingFromList ? deploymentName : undefined);
+  const isLookupAnswered =
+    isMissingFromList && lookedUp?.name === deploymentName;
+  const lookedUpDeployment =
+    isLookupAnswered && lookedUp?.projectId === projectId
+      ? lookedUp
+      : undefined;
+  return {
+    deployment: listedDeployment ?? lookedUpDeployment,
+    // A deployment of another project doesn't belong under this route either.
+    isMissing:
+      isMissingFromList &&
+      (notFound || (isLookupAnswered && lookedUpDeployment === undefined)),
+    isLoading:
+      isListLoading ||
+      (isMissingFromList && !isLookupAnswered && error === undefined),
+  };
+}
+
 export function useCurrentDeployment() {
   const project = useCurrentProject();
-  const { deployments, isLoading } = useDeployments(project?.id);
   const { push, query } = useRouter();
   const deploymentName =
     typeof query.deploymentName === "string" ? query.deploymentName : undefined;
-  const deployment = deployments?.find((d) => d.name === deploymentName);
+  const { deployment, isMissing } = useProjectDeployment(
+    project?.id,
+    deploymentName,
+  );
   const projectSlug =
     typeof query.project === "string" ? query.project : undefined;
 
-  // The deployment doesn't exist.
-  if (
-    !isLoading &&
-    project &&
-    deployments &&
-    deployments.length > 0 &&
-    !deployment &&
-    deploymentName
-  ) {
+  if (isMissing) {
     if (projectSlug && typeof window !== "undefined") {
       const key = `/lastViewedDeploymentForProject/${projectSlug}`;
       const lastViewedDeploymentForProject = window.localStorage.getItem(key);
@@ -129,7 +165,7 @@ export function useDeploymentByName(deploymentName?: string) {
 
   const notFound =
     (error as { code?: string } | undefined)?.code === "DeploymentNotFound";
-  return { deployment, notFound };
+  return { deployment, notFound, error };
 }
 
 export function useDeleteDeployment(

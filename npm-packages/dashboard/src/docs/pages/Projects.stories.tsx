@@ -134,6 +134,7 @@ export const Default: Story = {
             ? recentDeployment
             : undefined,
         notFound: false,
+        error: undefined,
       }));
       return storyFn();
     },

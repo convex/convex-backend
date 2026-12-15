@@ -24,7 +24,7 @@ import {
 import { LocalDeploymentDisconnectOverlay } from "@common/features/disconnectOverlay/LocalDeploymentDisconnectOverlay";
 import { CloudDisconnectOverlay } from "@common/features/disconnectOverlay/CloudDisconnectOverlay";
 import { useCurrentTeam, useTeamEntitlements, useTeamMembers } from "api/teams";
-import { useCurrentDeployment, useDeployments } from "api/deployments";
+import { useCurrentDeployment, useProjectDeployment } from "api/deployments";
 import { useHasProjectAdminPermissions } from "api/roles";
 import {
   useIsOperationAllowed,
@@ -175,38 +175,38 @@ export function DeploymentInfoProvider({
 
   const { project: currentProject, isLoading: projectLoading } =
     useCurrentProjectWithStatus();
-  const { deployments: projectDeployments, isLoading: deploymentsLoading } =
-    useDeployments(currentProject?.id);
-  const matchedDeployment =
-    !deploymentOverride && typeof deploymentName === "string"
-      ? projectDeployments?.find((d) => d.name === deploymentName)
-      : undefined;
-  const cloudDeploymentUrl =
-    deploymentUrlOverride ??
-    (matchedDeployment?.kind === "cloud"
-      ? matchedDeployment.deploymentUrl
-      : undefined);
-
-  // A cloud deployment's URL is only known from the project's deployments list,
-  // and both the project and the list stay undefined when their request fails,
-  // not just while it's in flight. So wait only while a lookup is genuinely
-  // outstanding, and report a failed one below: waiting on the data itself would
-  // leave the dashboard on a spinner for as long as the endpoint kept failing.
-  const isDeploymentLookupSettled =
-    deploymentOverride !== undefined ||
-    ((currentProject?.id !== undefined || !projectLoading) &&
-      (projectDeployments !== undefined || !deploymentsLoading));
   // A local deployment is identified by its name alone and Big Brain returns its
   // URL, so it never needs the lookups below.
   const isLocalTarget = (
     deploymentOverride ??
     (typeof deploymentName === "string" ? deploymentName : "")
   ).startsWith("local-");
-  // Whether the route's own deployments list came back, so a name missing from
-  // it really is missing. Overrides render outside that route, so their target
-  // isn't covered by this list.
-  const canProveDeploymentMissing =
-    deploymentOverride === undefined && projectDeployments !== undefined;
+  const {
+    deployment: matchedDeployment,
+    isMissing,
+    isLoading: deploymentLoading,
+  } = useProjectDeployment(
+    currentProject?.id,
+    !deploymentOverride && typeof deploymentName === "string" && !isLocalTarget
+      ? deploymentName
+      : undefined,
+  );
+  const cloudDeploymentUrl =
+    deploymentUrlOverride ??
+    (matchedDeployment?.kind === "cloud"
+      ? matchedDeployment.deploymentUrl
+      : undefined);
+
+  // A cloud deployment's URL comes from the project's deployments list or the
+  // lookup by name, and the project, list, and lookup all stay undefined when
+  // their request fails, not just while it's in flight. So wait only while a
+  // lookup is genuinely outstanding, and report a failed one below: waiting on
+  // the data itself would leave the dashboard on a spinner for as long as the
+  // endpoint kept failing.
+  const isDeploymentLookupSettled =
+    deploymentOverride !== undefined ||
+    ((currentProject?.id !== undefined || !projectLoading) &&
+      !deploymentLoading);
   const authRefreshKey = cloudDeploymentUrl !== undefined ? accessToken : null;
 
   const selectedTeamSlug = router.query.team as string;
@@ -242,7 +242,7 @@ export function DeploymentInfoProvider({
           deploymentUrl: cloudDeploymentUrl,
           adminKey: authRefreshKey ?? token,
         };
-      } else if (canProveDeploymentMissing) {
+      } else if (isMissing) {
         // The list loaded and this cloud deployment isn't in it. Matches the
         // error code Big Brain used to return, which routes to the 404 page.
         info = {
@@ -363,7 +363,7 @@ export function DeploymentInfoProvider({
     openFeedbackForm,
     isDeploymentLookupSettled,
     isLocalTarget,
-    canProveDeploymentMissing,
+    isMissing,
     cloudDeploymentUrl,
     authRefreshKey,
     healthDeployProgress,

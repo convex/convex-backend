@@ -1,6 +1,6 @@
 import { GoogleAnalytics } from "elements/GoogleAnalytics";
 
-import { useCurrentDeployment, useDeployments } from "api/deployments";
+import { useProjectDeployment } from "api/deployments";
 import { useTeamEntitlements } from "api/teams";
 import { useCurrentProject } from "api/projects";
 import { useAccessToken } from "hooks/useServerSideData";
@@ -39,9 +39,10 @@ function CurrentDeploymentDashboardLayoutWhenLoggedIn({
   const projectsURI = `/t/${query.team}/${query.project}`;
 
   const project = useCurrentProject();
-  const { deployments } = useDeployments(project?.id);
-  const currentDeployment = useCurrentDeployment();
-  const isLoading = deployments === undefined;
+  const { isMissing } = useProjectDeployment(
+    project?.id,
+    typeof query.deploymentName === "string" ? query.deploymentName : undefined,
+  );
 
   const entitlements = useTeamEntitlements(project?.teamId);
   const auditLogsEnabled =
@@ -50,11 +51,7 @@ function CurrentDeploymentDashboardLayoutWhenLoggedIn({
   const { capture } = usePostHog();
 
   useEffect(() => {
-    if (
-      !isLoading &&
-      query.deploymentName !== undefined &&
-      currentDeployment === undefined
-    ) {
+    if (isMissing) {
       // The deployment may have been deleted while the dashboard was open.
       void router.push(projectsURI);
     }
