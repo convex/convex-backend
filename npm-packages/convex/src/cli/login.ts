@@ -21,10 +21,8 @@ import {
 } from "./lib/dashboard.js";
 import { promptSearch, promptYesNo } from "./lib/utils/prompts.js";
 import { validateOrSelectTeam } from "./lib/utils/utils.js";
-import {
-  selectProject,
-  updateEnvAndConfigForDeploymentSelection,
-} from "./configure.js";
+import { updateEnvAndConfigForDeploymentSelection } from "./configure.js";
+import { selectProject } from "./lib/projectSelection.js";
 import {
   getDeploymentSelection,
   shouldAllowAnonymousDevelopment,
