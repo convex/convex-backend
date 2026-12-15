@@ -1300,6 +1300,36 @@
         }
       }
     },
+    "/teams/{team_id}/integrations": {
+      "get": {
+        "operationId": "list_team_integrations",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Team ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The team's integration links",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamIntegrationsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/teams/{team_id}/integrations/{integration}/start_authorization": {
       "post": {
         "operationId": "start_integration_authorization",
@@ -5454,6 +5484,35 @@
           }
         }
       },
+      "IntegrationLinkResponse": {
+        "type": "object",
+        "required": [
+          "integration",
+          "status",
+          "connectedTime"
+        ],
+        "properties": {
+          "integration": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IntegrationLinkStatusResponse"
+          },
+          "connectedTime": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "IntegrationLinkStatusResponse": {
+        "type": "string",
+        "enum": [
+          "active",
+          "unlinkPending",
+          "removedByConvex",
+          "removedByPartner"
+        ]
+      },
       "InvitationEligibleEmailsResponse": {
         "type": "object",
         "required": [
@@ -7707,6 +7766,20 @@
         "type": "integer",
         "format": "int64",
         "minimum": 0
+      },
+      "TeamIntegrationsResponse": {
+        "type": "object",
+        "required": [
+          "links"
+        ],
+        "properties": {
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntegrationLinkResponse"
+            }
+          }
+        }
       },
       "TeamLegacyAdminKeyUsageResponse": {
         "type": "object",

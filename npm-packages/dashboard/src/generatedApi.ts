@@ -772,6 +772,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{team_id}/integrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_team_integrations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{team_id}/integrations/{integration}/start_authorization": {
         parameters: {
             query?: never;
@@ -2507,6 +2523,14 @@ export interface components {
         HasFailedPaymentResponse: {
             hasFailedPayment: boolean;
         };
+        IntegrationLinkResponse: {
+            integration: string;
+            status: components["schemas"]["IntegrationLinkStatusResponse"];
+            /** Format: int64 */
+            connectedTime: number;
+        };
+        /** @enum {string} */
+        IntegrationLinkStatusResponse: "active" | "unlinkPending" | "removedByConvex" | "removedByPartner";
         InvitationEligibleEmailsResponse: {
             eligibleEmails: string[];
             /** @description The admin email used to create this team's WorkOS account (always
@@ -3161,6 +3185,9 @@ export interface components {
         };
         /** Format: int64 */
         TeamId: number;
+        TeamIntegrationsResponse: {
+            links: components["schemas"]["IntegrationLinkResponse"][];
+        };
         TeamLegacyAdminKeyUsageResponse: {
             /**
              * Format: int64
@@ -3377,6 +3404,8 @@ export type GetSpendingLimitsResponse = components['schemas']['GetSpendingLimits
 export type GroupRoleMappingResponse = components['schemas']['GroupRoleMappingResponse'];
 export type HasAssociatedWorkOsTeamResponse = components['schemas']['HasAssociatedWorkOSTeamResponse'];
 export type HasFailedPaymentResponse = components['schemas']['HasFailedPaymentResponse'];
+export type IntegrationLinkResponse = components['schemas']['IntegrationLinkResponse'];
+export type IntegrationLinkStatusResponse = components['schemas']['IntegrationLinkStatusResponse'];
 export type InvitationEligibleEmailsResponse = components['schemas']['InvitationEligibleEmailsResponse'];
 export type InviteWorkOsTeamMemberRequest = components['schemas']['InviteWorkOSTeamMemberRequest'];
 export type InviteWorkOsTeamMemberResponse = components['schemas']['InviteWorkOSTeamMemberResponse'];
@@ -3475,6 +3504,7 @@ export type TaxIdType = components['schemas']['TaxIdType'];
 export type TeamCurrentBillingPeriodResponse = components['schemas']['TeamCurrentBillingPeriodResponse'];
 export type TeamEntitlementsResponse = components['schemas']['TeamEntitlementsResponse'];
 export type TeamId = components['schemas']['TeamId'];
+export type TeamIntegrationsResponse = components['schemas']['TeamIntegrationsResponse'];
 export type TeamLegacyAdminKeyUsageResponse = components['schemas']['TeamLegacyAdminKeyUsageResponse'];
 export type TeamMemberCustomRole = components['schemas']['TeamMemberCustomRole'];
 export type TeamName = components['schemas']['TeamName'];
@@ -4588,6 +4618,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    list_team_integrations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Team ID */
+                team_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The team's integration links */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamIntegrationsResponse"];
+                };
             };
         };
     };
