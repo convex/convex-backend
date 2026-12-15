@@ -5993,10 +5993,14 @@
       "MovedProjectResponse": {
         "type": "object",
         "required": [
+          "id",
           "name",
           "slug"
         ],
         "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ProjectId"
+          },
           "name": {
             "$ref": "#/components/schemas/ProjectName"
           },

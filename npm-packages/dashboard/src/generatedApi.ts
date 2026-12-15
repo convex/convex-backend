@@ -2657,6 +2657,7 @@ export interface components {
             enabled: boolean;
         };
         MovedProjectResponse: {
+            id: components["schemas"]["ProjectId"];
             name: components["schemas"]["ProjectName"];
             slug: components["schemas"]["ProjectSlug"];
         };

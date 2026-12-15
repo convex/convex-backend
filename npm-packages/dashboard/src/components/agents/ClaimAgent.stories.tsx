@@ -2,6 +2,7 @@ import { Meta, StoryObj } from "@storybook/nextjs";
 import { fn, mocked, screen, userEvent } from "storybook/test";
 import { useLinkAgentClaim } from "api/agents";
 import { useProfile } from "api/profile";
+import { useProjectById } from "api/projects";
 import { useTeams } from "api/teams";
 import { useWorkOS } from "hooks/useWorkOS";
 import type { TeamResponse } from "generatedApi";
@@ -11,6 +12,12 @@ const teams = [
   { id: 1, name: "Fellowship", slug: "fellowship" },
   { id: 2, name: "Rivendell", slug: "rivendell" },
 ] as TeamResponse[];
+
+const renamedProject = {
+  id: 7,
+  name: "Hobbiton",
+  slug: "hobbiton",
+} as ReturnType<typeof useProjectById>["project"];
 
 const meta = {
   component: ClaimAgent,
@@ -36,9 +43,14 @@ const meta = {
       fn(async () => ({
         registrationId: "agent_reg_01",
         userCode: "MRDR-9KT4",
-        movedProject: { name: "Bag End", slug: "bag-end" },
+        movedProject: { id: 7, name: "Bag End", slug: "bag-end" },
       })) as any,
     );
+    mocked(useProjectById).mockImplementation((projectId) => ({
+      project: projectId === renamedProject?.id ? renamedProject : undefined,
+      isLoading: false,
+      error: undefined,
+    }));
     return () => {
       document.cookie = `${CLAIM_TOKEN_COOKIE}=; Path=/; Max-Age=0`;
     };
@@ -97,6 +109,7 @@ export const UserCode: Story = {
   play: async () => {
     await claim();
     await screen.findByText("MRDR-9KT4");
+    await screen.findByRole("link", { name: "Hobbiton" });
   },
 };
 

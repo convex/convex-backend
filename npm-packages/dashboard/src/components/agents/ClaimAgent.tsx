@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CheckIcon, CopyIcon } from "@radix-ui/react-icons";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import { ConvexLogo } from "@common/elements/ConvexLogo";
@@ -13,6 +14,7 @@ import { Sheet } from "@ui/Sheet";
 import { TextInput } from "@ui/TextInput";
 import { useLinkAgentClaim } from "api/agents";
 import { useProfile } from "api/profile";
+import { useProjectById } from "api/projects";
 import { useTeams } from "api/teams";
 import { useCreateTeamModalOpen } from "hooks/useCreateTeamModal";
 import type { MovedProjectResponse } from "generatedApi";
@@ -57,6 +59,10 @@ export function ClaimAgent() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [userCode, setUserCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const { project: currentProject, error: projectError } = useProjectById(
+    movedProject?.id,
+  );
+  const latestProject = (!projectError && currentProject) || movedProject;
   const linkClaim = useLinkAgentClaim(team?.id);
 
   const trimmedName = name.trim();
@@ -97,37 +103,41 @@ export function ClaimAgent() {
           Only give this code to an agent you started yourself. Convex never
           asks for it by email, chat, or on another website.
         </Callout>
-        <div className="flex justify-center py-2">
-          <Button
-            variant="unstyled"
-            title="Copy code"
-            className={cn(
-              "cursor-pointer rounded-lg border px-4 py-2 transition-colors focus-visible:border-border-selected focus-visible:outline-hidden",
-              copied
-                ? "bg-background-success text-content-success"
-                : "bg-background-tertiary hover:border-border-selected",
-            )}
-            onClick={async () => {
-              await copyTextToClipboard(userCode);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 2000);
-            }}
+        <Button
+          variant="unstyled"
+          tip={copied ? "Copied" : "Copy code"}
+          className={cn(
+            "relative mx-auto my-2 block w-fit cursor-pointer rounded-lg border px-12 py-3 transition-colors focus-visible:border-border-selected focus-visible:outline-hidden",
+            copied
+              ? "bg-background-success text-content-success"
+              : "bg-background-tertiary hover:border-border-selected",
+          )}
+          onClick={async () => {
+            await copyTextToClipboard(userCode);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+          }}
+        >
+          <code
+            // eslint-disable-next-line no-restricted-syntax -- the code is meant to be read aloud or retyped
+            className="font-mono text-3xl font-semibold tracking-widest"
           >
-            <code
-              // eslint-disable-next-line no-restricted-syntax -- the code is meant to be read aloud or retyped
-              className="font-mono text-3xl font-semibold tracking-widest"
-            >
-              {userCode}
-            </code>
-            <span className="sr-only" aria-live="polite">
-              {copied ? "Copied" : ""}
-            </span>
-          </Button>
-        </div>
-        {team && movedProject && (
+            {userCode}
+          </code>
+          <span
+            aria-hidden
+            className="absolute top-2 right-2 text-content-secondary"
+          >
+            {copied ? <CheckIcon /> : <CopyIcon />}
+          </span>
+          <span className="sr-only" aria-live="polite">
+            {copied ? "Copied" : ""}
+          </span>
+        </Button>
+        {team && latestProject && (
           <p className="text-sm">
-            <Link href={`/t/${team.slug}/${movedProject.slug}`}>
-              {movedProject.name}
+            <Link href={`/t/${team.slug}/${latestProject.slug}`}>
+              {latestProject.name}
             </Link>{" "}
             is now in {team.name}.
           </p>
