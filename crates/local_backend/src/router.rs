@@ -33,6 +33,7 @@ use common::{
     },
 };
 use http::{
+    header,
     Method,
     StatusCode,
 };
@@ -572,7 +573,15 @@ where
         )
         .route(
             "/echo",
-            post(|body: axum::body::Body| async move { body })
+            post(|body: axum::body::Body| async move {
+                (
+                    [
+                        (header::CONTENT_TYPE, "application/octet-stream"),
+                        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                    ],
+                    body,
+                )
+            })
         // Limit requests to 128MiB to help mitigate DDoS attacks.
         .layer(DefaultBodyLimit::max(*MAX_ECHO_BYTES)),
         )
