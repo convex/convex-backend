@@ -112,6 +112,33 @@ async function selectNewProject(
     devDeploymentFromFlag: config.devDeployment,
   });
 
+  const { projectSlug } = await createNewProject(ctx, {
+    team: selectedTeam,
+    projectName,
+    devDeployment,
+    mentionTeam: didChooseBetweenTeams,
+  });
+  return { teamSlug: selectedTeam.slug, projectSlug, devDeployment };
+}
+
+/**
+ * Creates the project (with a cloud dev deployment when `devDeployment` is
+ * "cloud") and initializes the local `convex/` folder for it.
+ */
+async function createNewProject(
+  ctx: Context,
+  {
+    team: selectedTeam,
+    projectName,
+    devDeployment,
+    mentionTeam,
+  }: {
+    team: TeamResponse;
+    projectName: string;
+    devDeployment: "cloud" | "local";
+    mentionTeam: boolean;
+  },
+): Promise<{ projectSlug: string }> {
   const region =
     devDeployment === "cloud"
       ? await selectRegionOrUseDefault(ctx, selectedTeam, "dev")
@@ -139,7 +166,7 @@ async function selectNewProject(
     return await logAndHandleFetchError(ctx, err);
   }
   const teamSlug = selectedTeam.slug;
-  const teamMessage = didChooseBetweenTeams
+  const teamMessage = mentionTeam
     ? " in team " + chalkStderr.bold(teamSlug)
     : "";
   logFinishedStep(
@@ -159,7 +186,7 @@ async function selectNewProject(
     convexDir: path.resolve(folder),
     projectDir: path.resolve(path.dirname(configPath)),
   });
-  return { teamSlug, projectSlug, devDeployment };
+  return { projectSlug };
 }
 
 async function selectExistingProject(
