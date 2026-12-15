@@ -153,18 +153,18 @@ const businessSections: Section[] = [
     title: "Data Egress",
   },
   {
-    metric: "auditLogBandwidth",
-    format: formatBytes,
-    detail:
-      "The amount of audit log data egressed to your configured S3 bucket.",
-    title: "Audit Log Bandwidth",
-  },
-  {
     metric: "aiGatewayCost",
     format: (v: number) => formatQuantity(v, "currency"),
     detail: "Spend on Convex-managed AI models through the AI gateway",
     title: "AI Gateway",
     allOnDemand: true,
+  },
+  {
+    metric: "auditLogBandwidth",
+    format: formatBytes,
+    detail:
+      "The amount of audit log data egressed to your configured S3 bucket.",
+    title: "Audit Log Bandwidth",
   },
   {
     metric: "deploymentCount",
@@ -223,13 +223,6 @@ const selfServeSections: Section[] = [
     title: "Data Egress",
   },
   {
-    metric: "auditLogBandwidth",
-    format: formatBytes,
-    detail:
-      "The amount of audit log data egressed to your configured S3 bucket.",
-    title: "Audit Log Bandwidth",
-  },
-  {
     metric: "searchStorage",
     entitlement: "teamMaxVectorStorage",
     format: formatBytes,
@@ -257,6 +250,13 @@ const selfServeSections: Section[] = [
     detail: "Spend on Convex-managed AI models through the AI gateway",
     title: "AI Gateway",
     allOnDemand: true,
+  },
+  {
+    metric: "auditLogBandwidth",
+    format: formatBytes,
+    detail:
+      "The amount of audit log data egressed to your configured S3 bucket.",
+    title: "Audit Log Bandwidth",
   },
 ];
 
