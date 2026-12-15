@@ -382,13 +382,26 @@ async function envSetFromContent(
     });
   }
 
-  // Variables whose value is unchanged are sent too, so that `--type` applies
-  // to them.
-  const changes: EnvVarChange[] = envVarsToSet.map(([name, value]) => ({
-    name,
-    value,
-    ...secretField(secret),
-  }));
+  // With `--type`, unchanged variables are sent too, so that the type applies
+  // to them. Without it, sending them would overwrite any value set since
+  // `list`, which only `--force` allows.
+  const changes: EnvVarChange[] = envVarsToSet
+    .filter(
+      ([name, value]) =>
+        secret !== undefined || existingEnvMap.get(name) !== value,
+    )
+    .map(([name, value]) => ({
+      name,
+      value,
+      ...secretField(secret),
+    }));
+  if (changes.length === 0) {
+    logMessage(
+      `All ${envVarsToSet.length} environment variable${envVarsToSet.length === 1 ? "" : "s"} from ${chalkStderr.bold(source)} already set${backend.notice}`,
+    );
+    warnAboutSkippedPlaceholders(skippedPlaceholders);
+    return;
+  }
   await backend.update(changes);
 
   const parts = [];
