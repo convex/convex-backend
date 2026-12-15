@@ -96,6 +96,18 @@ impl From<UdfTypeJson> for UdfType {
     }
 }
 
+impl UdfRuntime {
+    pub fn metric_label(self) -> StaticMetricLabel {
+        StaticMetricLabel::new(
+            "runtime",
+            match self {
+                UdfRuntime::V8 => "v8",
+                UdfRuntime::Wasm => "wasm",
+            },
+        )
+    }
+}
+
 impl UdfType {
     pub fn metric_label(self) -> StaticMetricLabel {
         StaticMetricLabel::new("udf_type", self.to_lowercase_string())

@@ -21,6 +21,7 @@ use common::{
         ISOLATE_MAX_USER_HEAP_SIZE,
     },
     runtime::Runtime,
+    types::UdfRuntime,
 };
 use deno_core::v8::{
     self,
@@ -342,6 +343,7 @@ impl<RT: Runtime> Isolate<RT> {
             permit,
             &environment,
             self.max_user_timeout,
+            UdfRuntime::V8,
         );
         let state = RequestState::new(self.rt.clone(), environment, context_id);
         Ok((self.handle.clone(), state, timeout))

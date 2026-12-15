@@ -15,7 +15,10 @@ use common::{
         Runtime,
         SpawnHandle,
     },
-    types::UdfType,
+    types::{
+        UdfRuntime,
+        UdfType,
+    },
 };
 use errors::ErrorMetadata;
 use futures::{
@@ -85,6 +88,8 @@ pub struct Timeout<RT: Runtime> {
 
 struct TimeoutInner<RT: Runtime> {
     rt: RT,
+    /// Labels the timeout and execution time metrics.
+    runtime: UdfRuntime,
 
     start: tokio::time::Instant,
     timeout: Option<Duration>,
@@ -133,7 +138,7 @@ impl<RT: Runtime> TimeoutInner<RT> {
                 let now = self.rt.monotonic_now();
                 let elapsed = setup.elapsed(now, self.pause_elapsed);
                 if elapsed >= setup.limit {
-                    metrics::log_module_evaluation_timeout();
+                    metrics::log_module_evaluation_timeout(self.runtime);
                     return Ok(Some(
                         IsolateTerminationReason::ModuleEvaluationTimeout(setup.limit).into(),
                     ));
@@ -146,7 +151,7 @@ impl<RT: Runtime> TimeoutInner<RT> {
                     initial_deadline + self.pause_elapsed + self.setup_elapsed.unwrap_or_default();
                 let now = self.rt.monotonic_now();
                 if now >= deadline {
-                    metrics::log_user_timeout();
+                    metrics::log_user_timeout(self.runtime);
                     return Ok(Some(IsolateTerminationReason::UserTimeout(timeout).into()));
                 }
                 // Wait on our current deadline to pass.
@@ -161,7 +166,7 @@ impl<RT: Runtime> TimeoutInner<RT> {
                     let current_pause_duration = pause_start.elapsed();
                     let total_pause_elapsed = self.pause_elapsed + current_pause_duration;
                     if total_pause_elapsed >= max_time_paused {
-                        metrics::log_system_timeout();
+                        metrics::log_system_timeout(self.runtime);
 
                         let mut reasons: Vec<_> = self.pause_breakdown.iter().collect();
                         reasons.sort_by_key(|(_, (_, duration))| std::cmp::Reverse(*duration));
@@ -224,10 +229,12 @@ impl<RT: Runtime> Timeout<RT> {
         timeout: Option<Duration>,
         max_time_paused: Option<Duration>,
         permit: ConcurrencyPermit,
+        runtime: UdfRuntime,
     ) -> Self {
         let start = rt.monotonic_now();
         let inner = TimeoutInner {
             rt: rt.clone(),
+            runtime,
             start,
             timeout,
             pause_elapsed: Duration::ZERO,
@@ -432,8 +439,9 @@ impl<RT: Runtime> Timeout<RT> {
         let elapsed = setup.elapsed(inner.rt.monotonic_now(), inner.pause_elapsed);
         *inner.setup_elapsed.get_or_insert(Duration::ZERO) += elapsed;
         inner.deadline_changed.notify_one();
+        let runtime = inner.runtime;
         drop(inner);
-        metrics::log_user_function_setup_time(elapsed);
+        metrics::log_user_function_setup_time(runtime, elapsed);
     }
 
     pub fn into_function_execution_time(mut self, udf_type: UdfType) -> FunctionExecutionTime {
@@ -444,7 +452,7 @@ impl<RT: Runtime> Timeout<RT> {
             - inner.pause_elapsed
             - inner.setup_elapsed.unwrap_or_default();
         let limit = inner.timeout.unwrap_or(Duration::ZERO);
-        metrics::log_user_function_execution_time(udf_type, elapsed);
+        metrics::log_user_function_execution_time(udf_type, inner.runtime, elapsed);
         FunctionExecutionTime {
             elapsed,
             limit,
@@ -455,6 +463,7 @@ impl<RT: Runtime> Timeout<RT> {
 
 /// Starts a request on `handle`, arming a `Timeout` against the environment's
 /// user and system timeouts. `max_user_timeout` is an upper bound set by tests.
+/// `runtime` labels the request's timeout and execution time metrics.
 ///
 /// The caller is responsible for popping the returned `ContextId`.
 pub fn start_request_on_handle<RT: Runtime, E: JsEnvironment<RT>>(
@@ -463,6 +472,7 @@ pub fn start_request_on_handle<RT: Runtime, E: JsEnvironment<RT>>(
     permit: ConcurrencyPermit,
     environment: &E,
     max_user_timeout: Option<Duration>,
+    runtime: UdfRuntime,
 ) -> (ContextId, Timeout<RT>) {
     let context_id = handle.push_context(false /* nested */);
     let mut user_timeout = environment.user_timeout();
@@ -475,12 +485,14 @@ pub fn start_request_on_handle<RT: Runtime, E: JsEnvironment<RT>>(
         Some(user_timeout),
         Some(environment.system_timeout()),
         permit,
+        runtime,
     );
     (context_id, timeout)
 }
 
 /// Starts a request on a fresh handle for an engine with no V8 isolate behind
-/// it. The timeout stops the engine through `interrupt`.
+/// it, which is the wasm runtime. The timeout stops the engine through
+/// `interrupt`.
 pub fn start_request_with_interrupt<RT: Runtime, E: JsEnvironment<RT>>(
     rt: RT,
     permit: ConcurrencyPermit,
@@ -489,8 +501,14 @@ pub fn start_request_with_interrupt<RT: Runtime, E: JsEnvironment<RT>>(
     interrupt: impl Interrupt,
 ) -> (ExecutionHandle, ContextId, Timeout<RT>) {
     let handle = ExecutionHandle::with_interrupt(Arc::new(interrupt));
-    let (context_id, timeout) =
-        start_request_on_handle(rt, &handle, permit, environment, max_user_timeout);
+    let (context_id, timeout) = start_request_on_handle(
+        rt,
+        &handle,
+        permit,
+        environment,
+        max_user_timeout,
+        UdfRuntime::Wasm,
+    );
     (handle, context_id, timeout)
 }
 
