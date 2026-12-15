@@ -557,6 +557,8 @@ function useClientState({
       // An internal-only API
       client.setAdminAuth(adminKeyRef.current);
     }
+    // Start the WebSocket connection eagerly instead of waiting for the first query.
+    client.connectionState();
     setState({
       ok: true,
       deployment: { client, deploymentUrl, deploymentName },
