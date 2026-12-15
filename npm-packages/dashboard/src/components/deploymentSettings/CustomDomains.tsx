@@ -317,7 +317,7 @@ export function CanonicalDomainForm({
 
   return (
     <EnvironmentVariableOverridesSheet>
-      <div className="flex flex-col gap-3 p-4">
+      <div className="flex flex-wrap gap-x-8 gap-y-3 p-4">
         <CanonicalUrlCombobox
           label={
             <span className="flex items-center gap-2">
