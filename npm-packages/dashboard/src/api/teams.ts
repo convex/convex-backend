@@ -119,13 +119,16 @@ export function useCreateTeam() {
   });
 }
 
+// Callers must leave the deleted team's pages with a full page load. The
+// `/teams` cache is left as it is on purpose: refetching it while a
+// `/t/<deleted team>` page is still mounted makes `useTeams` push to `/404`,
+// and that client-side navigation wins the race against the page load.
 export function useDeleteTeam(teamId: number) {
   return useBBMutation({
     path: "/teams/{team_id}/delete",
     pathParams: {
       team_id: teamId.toString(),
     },
-    mutateKey: "/teams",
     successToast: "Team deleted.",
   });
 }

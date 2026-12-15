@@ -57,7 +57,8 @@ export function TeamSettings({ team }: { team: TeamResponse }) {
   const deleteTeam = useDeleteTeam(team.id);
   const deleteTeamAndRedirect = useCallback(async () => {
     await deleteTeam();
-    // Completely reload the page to avoid race conditions
+    // A full page load, so nothing renders against a teams list without the
+    // team in the URL; see `useDeleteTeam`.
     window.location.href = "/";
   }, [deleteTeam]);
 
