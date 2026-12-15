@@ -154,9 +154,9 @@ function PortalTooltip({
         position: "fixed",
         left,
         top,
-        // Below the page's sticky headers and toolbars, so a pinned tooltip
-        // scrolls behind them.
-        zIndex: 5,
+        // Above the usage toolbars (z-20) and below the dashboard header
+        // (z-40), so a pinned tooltip scrolls behind the header.
+        zIndex: 30,
         visibility: tooltipWidth > 0 ? "visible" : "hidden",
         ...(side === "right"
           ? { paddingLeft: TOOLTIP_GAP }
