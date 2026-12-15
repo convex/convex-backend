@@ -1,9 +1,11 @@
 import { Shape } from "shapes";
-import jsParser from "prettier-old-sync/parser-babel";
-import standalone from "prettier-old-sync/standalone";
+// @ts-expect-error -- the JS-only entry point has no type definitions
+import { js_beautify } from "js-beautify/js/lib/beautify";
 import { ObjectFieldType, ValidatorJSON, jsonToConvex } from "convex/values";
 import { Index, SearchIndex, VectorIndex } from "convex/server";
 import { format } from "date-fns";
+// @ts-expect-error -- there are no TypeScript definition files
+import isValidIdentifier from "is-valid-identifier";
 
 type TableDefinition = {
   tableName: string;
@@ -21,36 +23,27 @@ export type SchemaJson = {
   schemaValidation: boolean;
 };
 
-export const prettier = (stmt: string, printWidth: number = 60) => {
-  try {
-    const prettierStmt: string = standalone.format(stmt, {
-      plugins: [jsParser],
-      printWidth,
-      tabWidth: 2,
-      semi: true,
-      proseWrap: "always",
-      parser: "babel-ts",
-    });
-    return prettierStmt.trim();
-  } catch (e: any) {
-    if (process.env.NEXT_PUBLIC_ENVIRONMENT === "development") {
-      // It's safe to throw the whole error in development.
-      throw e;
-    }
-    // Re-throw with only the first line of the prettier error, which describes the issue
-    // Subsequent lines may include source code and should not be logged to our error tracking.
-    throw new Error(e.message.split("\n")[0]);
-  }
-};
+export function formatCode(code: string): string {
+  return js_beautify(code, {
+    indent_size: 2,
+    brace_style: "collapse",
+    preserve_newlines: false,
+    break_chained_methods: true,
+  }).trim();
+}
 
-// Pretty-prints a JS expression. It’s wrapped in parentheses so that prettier
-// parses object literals as expressions instead of blocks; prettier keeps the
-// parentheses for some expression types, so they’re stripped afterwards.
-export function formatExpression(expression: string, printWidth?: number) {
-  const formatted = prettier(`(${expression})`, printWidth).replace(/;$/, "");
+// Pretty-prints a JS expression. It’s wrapped in parentheses so that object
+// literals format as expressions instead of blocks, and the parentheses are
+// stripped afterwards.
+export function formatExpression(expression: string) {
+  const formatted = formatCode(`(${expression})`);
   return formatted.startsWith("(") && formatted.endsWith(")")
     ? formatted.slice(1, -1)
     : formatted;
+}
+
+function propertyKey(name: string): string {
+  return isValidIdentifier(name) ? name : JSON.stringify(name);
 }
 
 export function displaySchemaFromShape({
@@ -78,7 +71,7 @@ export function displaySchemaFromShape({
     optional: boolean;
     shape: Shape;
   }): string {
-    return `"${p.fieldName}": ${objectFieldToSchema({
+    return `${propertyKey(p.fieldName)}: ${objectFieldToSchema({
       optional: p.optional,
       shape: p.shape,
     })}`;
@@ -179,7 +172,7 @@ function displayObjectSchema(object: Record<string, ObjectFieldType>): string {
 }
 
 export function displayValidatorPretty(validator: ValidatorJSON): string {
-  return prettier(displayValidator(validator));
+  return formatCode(displayValidator(validator));
 }
 
 function displayValidator(validator: ValidatorJSON): string {
@@ -339,7 +332,7 @@ export function displaySchemaFromShapes(
         filterSystemFields: true,
         wrapObjects: false,
       });
-      tables.push(`"${table}": defineTable(${tableShape})`);
+      tables.push(`${propertyKey(table)}: defineTable(${tableShape})`);
     }
   });
 
@@ -359,18 +352,16 @@ function displayTableSchemas(
   if (!tables.length) {
     return undefined;
   }
-  const imports = `
-    import { defineSchema, defineTable } from "${options.relativePath}convex/server";
-    import { v } from "${options.relativePath}convex/values"`;
+  const imports = `import { defineSchema, defineTable } from "${options.relativePath}convex/server";
+import { v } from "${options.relativePath}convex/values";`;
 
   // schemaValidation is a default true flag, so we only make it false if it is explicitly set to false.
   // undefined => true.
   const schemaOptions =
     options.schemaValidation === false ? ", { schemaValidation: false }" : "";
-  return prettier(`
-    ${imports}
+  return `${imports}
 
-    export default defineSchema({${tables.join(",")}}${schemaOptions});`);
+${formatCode(`export default defineSchema({${tables.join(",")}}${schemaOptions});`)}`;
 }
 
 // Intl.NumberFormat uses B instead of G for billion prefix, so handroll

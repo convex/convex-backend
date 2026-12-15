@@ -1,6 +1,6 @@
 import { ValidatorJSON, ObjectFieldType } from "convex/values";
 import { Shape } from "shapes";
-import { SchemaJson, prettier } from "@common/lib/format";
+import { SchemaJson } from "@common/lib/format";
 
 /**
  * A single top-level field of a table, summarized for display in the schema
@@ -98,9 +98,15 @@ function collectReferencesFromValidator(
   }
 }
 
+// An expanded object type with one member per line; nested multi-line members
+// are indented with their parent.
+function objectLabel(members: string[]): string {
+  return `{\n${members.map((m) => `  ${m.replaceAll("\n", "\n  ")};`).join("\n")}\n}`;
+}
+
 // A TypeScript-style type label for a validator. By default objects collapse to
 // `{ … }` to stay compact inside a graph node; pass `expand` to render the full
-// object body (e.g. `{ name: string; theme: "light" | "dark" }`).
+// object body.
 function validatorToLabel(validator: ValidatorJSON, expand = false): string {
   switch (validator.type) {
     case "null":
@@ -123,7 +129,7 @@ function validatorToLabel(validator: ValidatorJSON, expand = false): string {
       return "any";
     case "literal":
       return typeof validator.value === "string"
-        ? `"${validator.value}"`
+        ? JSON.stringify(validator.value)
         : String(validator.value);
     case "id":
       return `Id<"${validator.tableName}">`;
@@ -142,15 +148,15 @@ function validatorToLabel(validator: ValidatorJSON, expand = false): string {
       if (entries.length === 0) {
         return "{}";
       }
-      return `{ ${entries
-        .map(
+      return objectLabel(
+        entries.map(
           ([name, field]) =>
             `${name}${field.optional ? "?" : ""}: ${validatorToLabel(
               field.fieldType,
               true,
             )}`,
-        )
-        .join("; ")} }`;
+        ),
+      );
     }
     case "union":
       return validator.value
@@ -158,20 +164,6 @@ function validatorToLabel(validator: ValidatorJSON, expand = false): string {
         .join(" | ");
     default:
       return "any";
-  }
-}
-
-// Pretty-print a TypeScript type expression by formatting it as a type alias
-// (so the parser accepts the bare type) and stripping the wrapper. Falls back
-// to the unformatted type if formatting fails.
-function prettifyType(type: string): string {
-  try {
-    return prettier(`type _ = ${type}`, 40)
-      .replace(/^type _ =\s*/, "")
-      .replace(/;\s*$/, "")
-      .trim();
-  } catch {
-    return type;
   }
 }
 
@@ -187,7 +179,7 @@ function fieldsFromObjectValidator(
       type,
       // Only carry the full form when the compact label collapsed something.
       fullType: type.includes("…")
-        ? prettifyType(validatorToLabel(field.fieldType, true))
+        ? validatorToLabel(field.fieldType, true)
         : undefined,
       optional: field.optional,
       references: Array.from(references),
@@ -230,7 +222,7 @@ function mergeVariantFields(variantFields: SchemaField[][]): SchemaField[] {
     return {
       name,
       type,
-      fullType: fullType !== type ? prettifyType(fullType) : undefined,
+      fullType: fullType !== type ? fullType : undefined,
       optional:
         occurrences.length < variantFields.length ||
         occurrences.some((f) => f.optional),
@@ -398,15 +390,15 @@ function shapeToLabel(shape: Shape, expand = false): string {
       if (shape.fields.length === 0) {
         return "{}";
       }
-      return `{ ${shape.fields
-        .map(
+      return objectLabel(
+        shape.fields.map(
           (f) =>
             `${f.fieldName}${f.optional ? "?" : ""}: ${shapeToLabel(
               f.shape,
               true,
             )}`,
-        )
-        .join("; ")} }`;
+        ),
+      );
     }
     case "Union":
       return shape.shapes.map((s) => shapeToLabel(s, expand)).join(" | ");
@@ -442,9 +434,7 @@ function fieldsFromObjectShape(shape: ObjectShape): SchemaField[] {
         name: f.fieldName,
         type,
         // Only carry the full form when the compact label collapsed something.
-        fullType: type.includes("…")
-          ? prettifyType(shapeToLabel(f.shape, true))
-          : undefined,
+        fullType: type.includes("…") ? shapeToLabel(f.shape, true) : undefined,
         optional: f.optional,
         references: Array.from(references),
       };

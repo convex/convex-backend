@@ -2,7 +2,7 @@ import { Value } from "convex/values";
 import * as Base64 from "base64-js";
 // @ts-expect-error -- there are no TypeScript definition files
 import isValidIdentifier from "is-valid-identifier";
-import { prettier } from "@common/lib/format";
+import { formatCode } from "@common/lib/format";
 
 function stringify(value: Value): string {
   // TODO: Remove this branch when we have more type-safety.
@@ -54,7 +54,7 @@ export function stringifyValue(
   if (!multiline) {
     return oneline;
   }
-  // Turn our JS expression into a statement, feed it into prettier, and then get the expression back.
+  // Turn our JS expression into a statement, format it, and then get the expression back.
   const header = `const value = `;
   const footer = ";";
   if (forceMultiline) {
@@ -65,12 +65,12 @@ export function stringifyValue(
     }
   }
   const stmt = `${header}${oneline}${footer}`;
-  let prettierExpr = prettier(stmt);
-  if (prettierExpr.startsWith(header.trimEnd())) {
-    prettierExpr = prettierExpr.slice(header.length);
+  let formatted = formatCode(stmt);
+  if (formatted.startsWith(header.trimEnd())) {
+    formatted = formatted.slice(header.length);
   }
-  if (prettierExpr.endsWith(footer)) {
-    prettierExpr = prettierExpr.slice(0, -footer.length);
+  if (formatted.endsWith(footer)) {
+    formatted = formatted.slice(0, -footer.length);
   }
-  return prettierExpr.trimStart();
+  return formatted.trimStart();
 }

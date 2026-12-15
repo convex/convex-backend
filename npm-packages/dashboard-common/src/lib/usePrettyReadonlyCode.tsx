@@ -29,10 +29,10 @@ export function usePrettyReadonlyCode(
   }, []);
 
   useEffect(() => {
-    // Create a worker to stringify Values asynchronously as prettier-formatting large blocks of code
+    // Create a worker to stringify Values asynchronously as formatting large blocks of code
     // is expensive.
     workerRef.current = new Worker(
-      new URL("../workers/prettierWorker", import.meta.url),
+      new URL("../workers/stringifyValueWorker", import.meta.url),
     );
 
     // Receive messages from the worker.

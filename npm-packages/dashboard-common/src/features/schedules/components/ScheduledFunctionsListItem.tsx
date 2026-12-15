@@ -14,7 +14,7 @@ import { DetailPanel } from "@common/elements/DetailPanel";
 import { ReadonlyCode } from "@common/elements/ReadonlyCode";
 import { Loading } from "@ui/Loading";
 import { stringifyValue } from "@common/lib/stringifyValue";
-import { prettier } from "@common/lib/format";
+import { formatCode } from "@common/lib/format";
 import { FunctionNameOption } from "@common/elements/FunctionNameOption";
 import { functionIdentifierValue } from "@common/lib/functions/generateFileTree";
 import { Menu, MenuItem } from "@ui/Menu";
@@ -210,11 +210,11 @@ function ShowArgsPanelWithArgs({
           <ReadonlyCode
             disableLineNumbers
             path="scheduling"
-            code={`${prettier(`
-                    [${udfArgsParsed
-                      .map((arg) => stringifyValue(jsonToConvex(arg)))
-                      .join(",")}]`).slice(0, -1)}
-                    `}
+            code={formatCode(
+              `[${udfArgsParsed
+                .map((arg) => stringifyValue(jsonToConvex(arg)))
+                .join(",")}]`,
+            )}
           />
         </div>
       }

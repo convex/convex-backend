@@ -1,4 +1,4 @@
-import { displayObjectFieldSchema, prettier } from "@common/lib/format";
+import { displayObjectFieldSchema, formatCode } from "@common/lib/format";
 import { ReadonlyCode } from "@common/elements/ReadonlyCode";
 import { Tooltip } from "@ui/Tooltip";
 import type { ObjectFieldType } from "convex/values";
@@ -16,7 +16,7 @@ export function ValidatorTooltip({
   disableTooltip?: boolean;
 }) {
   const validatorText = fieldSchema
-    ? prettier(displayObjectFieldSchema(fieldSchema), 40).slice(0, -1)
+    ? formatCode(displayObjectFieldSchema(fieldSchema))
     : null;
   const maxLineWidth = validatorText
     ? validatorText
