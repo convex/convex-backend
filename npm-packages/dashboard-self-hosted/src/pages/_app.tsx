@@ -633,6 +633,11 @@ function useEmbeddedDashboardCredentials(
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
+      // Credentials may only come from the page embedding the dashboard in an
+      // iframe, not from a page that opened it with `window.open`.
+      if (window.parent === window || event.source !== window.parent) {
+        return;
+      }
       const credentialsSchema = z.object({
         type: z.literal("dashboard-credentials"),
         adminKey: z.string(),
