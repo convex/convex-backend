@@ -10,7 +10,7 @@ import {
   type DailySpend,
   type PricedUsageState,
 } from "./lib/usageSpend";
-import { DailyChart, useChartDays } from "./DailyChart";
+import { DailyChart, selectableBarProps, useChartDays } from "./DailyChart";
 import { UsageSkeletonBlock } from "./UsageChartSkeleton";
 import { TeamUsageError, UsageDataError } from "./TeamUsageError";
 import { SERIES_COLORS } from "./UsageBySeriesChart";
@@ -68,12 +68,16 @@ export function DailySpendChart({
   error,
   series,
   unavailable,
+  selectedDate,
+  setSelectedDate,
 }: {
   spend: DailySpend | undefined;
   error: boolean;
   series: DailySpendSeries[];
   // Titles of the resources whose spend can't be shown.
   unavailable: string[];
+  selectedDate: number | null;
+  setSelectedDate: (date: number | null) => void;
 }) {
   if (error) {
     return <UsageDataError entity="spend" />;
@@ -89,7 +93,12 @@ export function DailySpendChart({
           description="No on-demand spend for the selected period. This does not include storage and deployment costs."
         />
       ) : (
-        <DailySpendBars rows={spend.days} series={series} />
+        <DailySpendBars
+          rows={spend.days}
+          series={series}
+          selectedDate={selectedDate}
+          setSelectedDate={setSelectedDate}
+        />
       )}
       {unavailable.length > 0 && (
         <p className="text-xs text-content-secondary">
@@ -103,9 +112,13 @@ export function DailySpendChart({
 function DailySpendBars({
   rows,
   series,
+  selectedDate,
+  setSelectedDate,
 }: {
   rows: DailyPerTagMetrics[];
   series: DailySpendSeries[];
+  selectedDate: number | null;
+  setSelectedDate: (date: number | null) => void;
 }) {
   const { days } = useChartDays(rows);
   const data = useMemo(() => {
@@ -128,7 +141,12 @@ function DailySpendBars({
 
   return (
     <div className="h-56">
-      <DailyChart data={data} quantityType="spend" colorMap={colorMap}>
+      <DailyChart
+        data={data}
+        quantityType="spend"
+        colorMap={colorMap}
+        selectedDate={selectedDate}
+      >
         {series.map(({ metric, name, color }) => (
           <Bar
             key={metric}
@@ -137,6 +155,7 @@ function DailySpendBars({
             className={SERIES_COLORS[color - 1]}
             stackId="spend"
             isAnimationActive={false}
+            {...selectableBarProps(selectedDate, setSelectedDate)}
           />
         ))}
       </DailyChart>

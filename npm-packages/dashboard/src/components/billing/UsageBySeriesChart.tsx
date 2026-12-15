@@ -9,22 +9,16 @@ import {
 import groupBy from "lodash/groupBy";
 import sumBy from "lodash/sumBy";
 import { toNumericUTC } from "@common/lib/format";
-import { Bar, Rectangle, ReferenceArea } from "recharts";
+import { Bar } from "recharts";
 import { UsageNoDataError } from "./TeamUsageError";
 import { QuantityType } from "./lib/formatQuantity";
-import { DailyChart, useChartDays } from "./DailyChart";
-import {
-  UsageLegend,
-  UsageLegendRow,
-  usageLegendValueHeader,
-} from "./UsageLegend";
+import { DailyChart, selectableBarProps, useChartDays } from "./DailyChart";
+import { UsageLegend, UsageLegendRow } from "./UsageLegend";
 import { usageCsv, useUsageCsvExport } from "./ExportCsvButton";
 
 // When there is only a data point, we have to set the bar width manually to make it appear (https://github.com/recharts/recharts/issues/3640).
 // This value has been measured manually on a desktop screen size, but it should also look good in other contexts where there is only one bar.
 const SINGLE_BAR_WIDTH = 91;
-
-const MS_IN_DAY = 24 * 60 * 60 * 1000;
 
 // Colors for series - we'll cycle through these
 export const SERIES_COLORS = [
@@ -291,7 +285,7 @@ export function UsageBySeriesChart({
           quantityType={quantityType}
           colorMap={colorMap}
           yAxisWidth={quantityType === "actionCompute" ? 80 : 60}
-          hideTooltip={selectedDate !== null}
+          selectedDate={selectedDate}
           tooltipNames={tooltipNames}
           striped
         >
@@ -307,59 +301,16 @@ export function UsageBySeriesChart({
                 barSize={chartData.length === 1 ? SINGLE_BAR_WIDTH : undefined}
                 isAnimationActive={false}
                 stackId="stack"
-                style={{ cursor: "pointer" }}
-                tabIndex={0}
-                onClick={(data) => {
-                  if (typeof data.payload?.dateNumeric === "number") {
-                    setSelectedDate(
-                      data.payload.dateNumeric === selectedDate
-                        ? null
-                        : data.payload.dateNumeric,
-                    );
-                  }
-                }}
-                onKeyDown={(data, _idx, event) => {
-                  if (event?.key === "Enter") {
-                    if (typeof data.payload?.dateNumeric === "number") {
-                      setSelectedDate(
-                        data.payload.dateNumeric === selectedDate
-                          ? null
-                          : data.payload.dateNumeric,
-                      );
-                    }
-                  }
-                }}
-                shape={(props: any) => {
-                  const { dateNumeric } = props;
-                  const isDimmed =
-                    selectedDate !== null && selectedDate !== dateNumeric;
-
-                  return <Rectangle {...props} opacity={isDimmed ? 0.3 : 1} />;
-                }}
+                {...selectableBarProps(selectedDate, setSelectedDate)}
               />
             );
           })}
-          {selectedDate !== null && (
-            <ReferenceArea
-              x1={selectedDate - MS_IN_DAY / 2}
-              x2={selectedDate + MS_IN_DAY / 2}
-              fill="currentColor"
-              fillOpacity={0.06}
-              ifOverflow="hidden"
-            />
-          )}
         </DailyChart>
       </div>
 
       <UsageLegend
         nameHeader={seriesHeader}
-        valueHeader={usageLegendValueHeader(
-          selectedDate !== null &&
-            chartData.some(({ dateNumeric }) => dateNumeric === selectedDate)
-            ? selectedDate
-            : null,
-          isGauge,
-        )}
+        valueHeader={isGauge ? "Latest" : "Total"}
         showShare
         showAction={seriesAction !== undefined}
         rowCount={legendItems.length}

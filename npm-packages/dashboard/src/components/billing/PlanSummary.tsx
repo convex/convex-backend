@@ -1,8 +1,16 @@
 import { Sheet } from "@ui/Sheet";
 import sortBy from "lodash/sortBy";
 import { Tooltip } from "@ui/Tooltip";
-import { formatBytes, formatNumberCompact } from "@common/lib/format";
-import type { DailyMetricByProject, UsageSummaryRow } from "hooks/usageMetrics";
+import {
+  formatBytes,
+  formatNumberCompact,
+  toNumericUTC,
+} from "@common/lib/format";
+import {
+  summarizeDailyUsageOn,
+  type DailyMetricByProject,
+  type UsageSummaryRow,
+} from "hooks/usageMetrics";
 import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 import { formatQuantity } from "./lib/formatQuantity";
 import { ReactNode, useEffect, useMemo, useState } from "react";
@@ -251,9 +259,9 @@ const selfServeSections: Section[] = [
 ];
 
 export function BusinessPlanSummary({
-  summary,
+  summary: periodSummary,
   error,
-  aiGatewayCost,
+  aiGatewayCost: periodAiGatewayCost,
   aiGatewayCostError,
   isBusinessPlan = true,
   entitlements,
@@ -338,6 +346,47 @@ export function BusinessPlanSummary({
         }),
       );
   }, [dailySpend, visibleSections]);
+  const [selectedDate, setSelectedDate] = useState<number | null>(null);
+  // With a day selected in the chart, the rows show that day's usage and
+  // spend.
+  const selectedDay = useMemo(() => {
+    if (
+      !showDailySpend ||
+      selectedDate === null ||
+      pricedUsage.status !== "ready" ||
+      dailySpend === undefined
+    ) {
+      return undefined;
+    }
+    const isSelected = ({ ds }: { ds: string }) =>
+      toNumericUTC(ds) === selectedDate;
+    if (!dailySpend.days.some(isSelected)) return undefined;
+    return {
+      date: selectedDate,
+      summary: summarizeDailyUsageOn(
+        pricedUsage.summaries.flatMap(({ days }) => days ?? []),
+        new Date(selectedDate).toISOString().slice(0, 10),
+      ),
+      aiGatewayCost: aiGatewayCostByDay
+        ?.filter(isSelected)
+        .reduce((sum, { value }) => sum + value, 0),
+      spend: new Map(
+        dailySpend.days
+          .find(isSelected)
+          ?.metrics.map(({ tag, value }) => [tag, value]) ?? [],
+      ),
+    };
+  }, [
+    showDailySpend,
+    selectedDate,
+    pricedUsage,
+    dailySpend,
+    aiGatewayCostByDay,
+  ]);
+  const summary = selectedDay ? selectedDay.summary : periodSummary;
+  const aiGatewayCost = selectedDay
+    ? selectedDay.aiGatewayCost
+    : periodAiGatewayCost;
   const sharesTeamSpend =
     isFiltered &&
     pricing.status === "ready" &&
@@ -375,8 +424,12 @@ export function BusinessPlanSummary({
   // column only for subscriptions.
   const showLedgerIncluded =
     ledgerHasIncludedUsage && (!isCurrentBillingPeriod || hasSubscription);
-  const showIncluded = (hasSubscription && !isFiltered) || showLedgerIncluded;
-  const showIncludedLimits = showEntitlements && isCurrentBillingPeriod;
+  // The included allowance applies to the whole period, so a single day shows
+  // only its usage.
+  const showIncluded =
+    !selectedDay && ((hasSubscription && !isFiltered) || showLedgerIncluded);
+  const showIncludedLimits =
+    !selectedDay && showEntitlements && isCurrentBillingPeriod;
 
   // Filtered included usage comes from per-period usage, so the Included
   // column waits for it too.
@@ -483,6 +536,8 @@ export function BusinessPlanSummary({
                 pricedUsage.status === "error"
               }
               series={dailySpendSeries}
+              selectedDate={selectedDay?.date ?? null}
+              setSelectedDate={setSelectedDate}
               unavailable={visibleSections
                 .filter(({ metric }) =>
                   dailySpend?.unavailable.includes(metric),
@@ -671,25 +726,31 @@ export function BusinessPlanSummary({
                         includedAmount: 0,
                         missingDimensions: [],
                       }
-                  : isGauge && !isFiltered
-                    ? getUsageSpend(
-                        summary,
-                        section.metric,
-                        pricing.periods.at(-1)?.period,
-                      )
-                    : isGauge
+                  : selectedDay
+                    ? {
+                        amount: selectedDay.spend.get(section.metric) ?? 0,
+                        includedAmount: 0,
+                        missingDimensions: [],
+                      }
+                    : isGauge && !isFiltered
                       ? getUsageSpend(
-                          latestPricedUsage?.summary,
+                          summary,
                           section.metric,
-                          latestPricedUsage?.period,
-                          latestPricedUsage?.teamSummary,
+                          pricing.periods.at(-1)?.period,
                         )
-                      : pricedUsage.status === "ready"
-                        ? getMultiPeriodUsageSpend(
-                            pricedUsage.summaries,
+                      : isGauge
+                        ? getUsageSpend(
+                            latestPricedUsage?.summary,
                             section.metric,
+                            latestPricedUsage?.period,
+                            latestPricedUsage?.teamSummary,
                           )
-                        : undefined
+                        : pricedUsage.status === "ready"
+                          ? getMultiPeriodUsageSpend(
+                              pricedUsage.summaries,
+                              section.metric,
+                            )
+                          : undefined
                 : undefined;
 
             return (
@@ -827,7 +888,10 @@ export function BusinessPlanSummary({
                   <div className="animate-fadeInFromLoading tabular-nums">
                     {unavailableWhenFiltered ||
                     section.noOnDemand ||
-                    unpricedWithoutUsage ? (
+                    unpricedWithoutUsage ||
+                    (selectedDay &&
+                      (isGauge ||
+                        dailySpend?.unavailable.includes(section.metric))) ? (
                       <EmptyValue />
                     ) : aiCostFailed || pricedSummaryFailed ? (
                       <span className="text-content-secondary">

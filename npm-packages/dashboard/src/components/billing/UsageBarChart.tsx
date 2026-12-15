@@ -1,22 +1,19 @@
 import * as Sentry from "@sentry/nextjs";
 import { DailyMetric, DailyPerTagMetrics } from "hooks/usageMetrics";
-import { Bar, Rectangle, ReferenceArea } from "recharts";
+import { Bar } from "recharts";
 import { ReactNode, useMemo } from "react";
 import groupBy from "lodash/groupBy";
 import sumBy from "lodash/sumBy";
 import { toNumericUTC } from "@common/lib/format";
 import { QuantityType } from "./lib/formatQuantity";
 import { UsageNoDataError } from "./TeamUsageError";
-import { DailyChart, useChartDays } from "./DailyChart";
+import { DailyChart, selectableBarProps, useChartDays } from "./DailyChart";
 import { InlineDetailList, InlineDetailItem } from "./InlineDetailList";
-import { usageLegendValueHeader } from "./UsageLegend";
 import { usageCsv, useUsageCsvExport } from "./ExportCsvButton";
 
 // When there is only a data point, we have to set the bar width manually to make it appear (https://github.com/recharts/recharts/issues/3640).
 // This value has been measured manually on a desktop screen size, but it should also look good in other contexts where there is only one bar.
 const SINGLE_BAR_WIDTH = 91;
-
-const MS_IN_DAY = 24 * 60 * 60 * 1000;
 
 const BAR_COLOR_MAP = new Map([["value", "fill-chart-line-1"]]);
 
@@ -206,7 +203,7 @@ export function UsageStackedBarChart({
           quantityType={quantityType}
           colorMap={colorMap}
           yAxisWidth={quantityType === "actionCompute" ? 80 : 60}
-          hideTooltip={selectedDate !== null}
+          selectedDate={selectedDate}
           striped={striped}
         >
           {Object.entries(categories).map(([tag, { name, color }]) => (
@@ -218,43 +215,9 @@ export function UsageStackedBarChart({
               barSize={chartData.length === 1 ? SINGLE_BAR_WIDTH : undefined}
               isAnimationActive={false}
               stackId="stack"
-              style={{ cursor: "pointer" }}
-              onClick={(data: any) => {
-                if (data?.dateNumeric) {
-                  setSelectedDate(
-                    data.dateNumeric === selectedDate ? null : data.dateNumeric,
-                  );
-                }
-              }}
-              shape={(props: any) => {
-                const { dateNumeric, name: categoryName } = props;
-                if (
-                  typeof dateNumeric !== "number" ||
-                  typeof categoryName !== "string"
-                ) {
-                  Sentry.captureMessage(
-                    "Invalid props in stacked bar",
-                    "error",
-                  );
-                  return <Rectangle {...props} />;
-                }
-
-                const isDimmed =
-                  selectedDate !== null && selectedDate !== dateNumeric;
-
-                return <Rectangle {...props} opacity={isDimmed ? 0.3 : 1} />;
-              }}
+              {...selectableBarProps(selectedDate, setSelectedDate)}
             />
           ))}
-          {selectedDate !== null && (
-            <ReferenceArea
-              x1={selectedDate - MS_IN_DAY / 2}
-              x2={selectedDate + MS_IN_DAY / 2}
-              fill="currentColor"
-              fillOpacity={0.06}
-              ifOverflow="hidden"
-            />
-          )}
         </DailyChart>
       </div>
 
@@ -266,7 +229,7 @@ export function UsageStackedBarChart({
         showZeroValues={showEmptyCategories}
         nameHeader={legendHeader}
         striped={striped}
-        valueHeader={usageLegendValueHeader(selectedDate, isGauge)}
+        valueHeader={isGauge ? "Latest" : "Total"}
       />
     </div>
   );

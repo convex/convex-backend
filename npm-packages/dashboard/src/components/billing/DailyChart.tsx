@@ -13,7 +13,10 @@ import { useScrollFadeMask } from "@common/lib/useScrollFadeMask";
 import { USAGE_LEGEND_STRIPE_CLASS_NAME } from "./UsageLegend";
 import {
   BarChart,
+  type BarProps,
   CartesianGrid,
+  Rectangle,
+  ReferenceArea,
   ResponsiveContainer,
   Tooltip,
   type TooltipContentProps,
@@ -21,7 +24,7 @@ import {
   YAxis,
   usePlotArea,
 } from "recharts";
-import { useMeasure } from "react-use";
+import { useEvent, useMeasure, useUpdate } from "react-use";
 import { toNumericUTC } from "@common/lib/format";
 import type { DateRange } from "api/usage";
 import {
@@ -81,7 +84,7 @@ type UsageChartTooltipItem = {
 /**
  * Renders the tooltip into a portal so it can overflow the chart card. It is
  * anchored to the hovered day's column (beside it, aligned with the top of the
- * chart) so it only moves when the hovered day changes.
+ * chart) so it only moves when the hovered day changes or the chart scrolls.
  */
 function PortalTooltip({
   active,
@@ -99,6 +102,15 @@ function PortalTooltip({
   const [tooltipRef, { width: tooltipWidth, height: tooltipHeight }] =
     useMeasure<HTMLDivElement>();
   const plotArea = usePlotArea();
+  // A pinned tooltip stays open while the page scrolls. It's placed when its
+  // day or size changes and then follows the chart on scroll in any container.
+  const update = useUpdate();
+  useEvent("scroll", update, window, { capture: true, passive: true });
+  const placement = useRef<{
+    key: string;
+    offset: number;
+    maxHeight: number;
+  } | null>(null);
 
   const rect = chartRef.current?.getBoundingClientRect();
   if (!active || !coordinate || !rect || !plotArea) return null;
@@ -117,14 +129,23 @@ function PortalTooltip({
       columnCenter - halfDayWidth - TOOLTIP_GAP - tooltipWidth,
     );
   }
-  const bottomLimit = Math.min(
-    rect.top + plotArea.y + plotArea.height - TOOLTIP_CLEAR_LANE,
-    window.innerHeight - VIEWPORT_PADDING,
-  );
-  const top = Math.max(
-    VIEWPORT_PADDING,
-    Math.min(rect.top, bottomLimit - tooltipHeight),
-  );
+  const key = `${coordinate.x}-${tooltipHeight}`;
+  if (placement.current?.key !== key) {
+    const bottomLimit = Math.min(
+      rect.top + plotArea.y + plotArea.height - TOOLTIP_CLEAR_LANE,
+      window.innerHeight - VIEWPORT_PADDING,
+    );
+    placement.current = {
+      key,
+      offset:
+        Math.max(
+          VIEWPORT_PADDING,
+          Math.min(rect.top, bottomLimit - tooltipHeight),
+        ) - rect.top,
+      maxHeight: bottomLimit - VIEWPORT_PADDING,
+    };
+  }
+  const top = rect.top + placement.current.offset;
 
   return createPortal(
     <div
@@ -133,14 +154,16 @@ function PortalTooltip({
         position: "fixed",
         left,
         top,
-        zIndex: 9999,
+        // Below the page's sticky headers and toolbars, so a pinned tooltip
+        // scrolls behind them.
+        zIndex: 5,
         visibility: tooltipWidth > 0 ? "visible" : "hidden",
         ...(side === "right"
           ? { paddingLeft: TOOLTIP_GAP }
           : { paddingRight: TOOLTIP_GAP }),
       }}
     >
-      <div ref={tooltipRef}>{children(bottomLimit - VIEWPORT_PADDING)}</div>
+      <div ref={tooltipRef}>{children(placement.current.maxHeight)}</div>
     </div>,
     document.body,
   );
@@ -231,7 +254,6 @@ function DailyChartTooltipContent({
   payload,
   label,
   coordinate,
-  hideTooltip,
   tooltipNames,
   colorMap,
   quantityType,
@@ -240,7 +262,6 @@ function DailyChartTooltipContent({
   listRef,
   striped,
 }: Partial<TooltipContentProps<number, string>> & {
-  hideTooltip: boolean;
   tooltipNames?: Map<string, React.ReactNode>;
   colorMap?: Map<string, string>;
   quantityType: QuantityType;
@@ -263,7 +284,6 @@ function DailyChartTooltipContent({
     // Top of the stack first, matching the bars.
     .reverse();
   if (
-    hideTooltip ||
     !coordinate ||
     items.length === 0 ||
     label === undefined ||
@@ -292,6 +312,35 @@ function DailyChartTooltipContent({
   );
 }
 
+// Props for a `DailyChart` bar that selects its day on click or Enter and dims
+// the other days' bars while a day is selected.
+export function selectableBarProps(
+  selectedDate: number | null,
+  setSelectedDate: (date: number | null) => void,
+): Pick<BarProps, "style" | "tabIndex" | "onClick" | "onKeyDown" | "shape"> {
+  const toggleDate = (date: unknown) => {
+    if (typeof date === "number") {
+      setSelectedDate(date === selectedDate ? null : date);
+    }
+  };
+  return {
+    style: { cursor: "pointer" },
+    tabIndex: 0,
+    onClick: ({ payload }) => toggleDate(payload?.dateNumeric),
+    onKeyDown: ({ payload }, _index, event) => {
+      if (event?.key === "Enter") toggleDate(payload?.dateNumeric);
+    },
+    shape: (props: any) => (
+      <Rectangle
+        {...props}
+        opacity={
+          selectedDate !== null && selectedDate !== props.dateNumeric ? 0.3 : 1
+        }
+      />
+    ),
+  };
+}
+
 export function DailyChart({
   data,
   children,
@@ -299,7 +348,7 @@ export function DailyChart({
   colorMap,
   yAxisWidth = 60,
   tooltipNames,
-  hideTooltip = false,
+  selectedDate = null,
   striped = false,
 }: React.PropsWithChildren<{
   data: { dateNumeric: number }[];
@@ -308,7 +357,8 @@ export function DailyChart({
   yAxisWidth?: number;
   /** Tooltip names by series `dataKey`. Defaults to each series' `name`. */
   tooltipNames?: Map<string, React.ReactNode>;
-  hideTooltip?: boolean;
+  /** The day to highlight, which also keeps its tooltip open. */
+  selectedDate?: number | null;
   /** Stripes the tooltip rows, matching a striped legend. */
   striped?: boolean;
 }>) {
@@ -339,6 +389,9 @@ export function DailyChart({
     ),
   );
   const valueTicks = yAxisTicks(maxDayTotal, quantityType);
+  const selectedIndex = data.findIndex(
+    ({ dateNumeric }) => dateNumeric === selectedDate,
+  );
 
   const [containerRef, { width: containerWidth }] =
     useMeasure<HTMLDivElement>();
@@ -451,12 +504,16 @@ export function DailyChart({
             />
             <Tooltip
               isAnimationActive={false}
+              // A selected day keeps its tooltip open until another day is
+              // clicked.
+              trigger={selectedDate === null ? "hover" : "click"}
+              active={selectedDate === null ? undefined : true}
+              defaultIndex={selectedIndex === -1 ? undefined : selectedIndex}
               cursor={{
                 fill: undefined, // Set in globals.css
               }}
               content={
                 <DailyChartTooltipContent
-                  hideTooltip={hideTooltip}
                   tooltipNames={tooltipNames}
                   colorMap={colorMap}
                   quantityType={quantityType}
@@ -468,6 +525,15 @@ export function DailyChart({
               }
             />
             {children}
+            {selectedDate !== null && (
+              <ReferenceArea
+                x1={selectedDate - MS_IN_DAY / 2}
+                x2={selectedDate + MS_IN_DAY / 2}
+                fill="currentColor"
+                fillOpacity={0.06}
+                ifOverflow="hidden"
+              />
+            )}
           </BarChart>
         </ResponsiveContainer>
       </div>

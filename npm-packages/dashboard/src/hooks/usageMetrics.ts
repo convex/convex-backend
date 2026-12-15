@@ -369,6 +369,31 @@ export function summarizeDailyUsage(
     );
 }
 
+// Totals one day's usage like `summarizeDailyUsage`. Snapshots carry over from
+// earlier days, so a day without its own snapshot shows the latest one before
+// it.
+export function summarizeDailyUsageOn(
+  documents: DailyUsageSummaryRow[],
+  ds: string,
+): UsageSummaryRow[] {
+  return summarizeDailyUsage(
+    documents
+      .filter((document) => document.ds <= ds)
+      .map((document) =>
+        document.ds === ds
+          ? document
+          : {
+              ...document,
+              ...Object.fromEntries(
+                (Object.keys(SUMMARY_FIELD_TOTALS) as UsageSummaryField[])
+                  .filter((field) => SUMMARY_FIELD_TOTALS[field] === "sum")
+                  .map((field) => [field, 0]),
+              ),
+            },
+      ),
+  );
+}
+
 function parseUsageSummaryRow(row: string[]): UsageSummaryRow {
   const [
     _teamId,

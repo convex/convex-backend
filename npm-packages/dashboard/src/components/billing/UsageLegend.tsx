@@ -116,18 +116,3 @@ export function UsageLegendRow({
     </div>
   );
 }
-
-/** The legend's value column header: the selected day, or the whole period. */
-export function usageLegendValueHeader(
-  selectedDate: number | null,
-  isGauge: boolean,
-) {
-  if (selectedDate !== null) {
-    return new Date(selectedDate).toLocaleDateString("en-us", {
-      month: "short",
-      day: "numeric",
-      timeZone: "UTC",
-    });
-  }
-  return isGauge ? "Latest" : "Total";
-}
