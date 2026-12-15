@@ -910,24 +910,29 @@ impl TryFrom<ClientDrivenUpload> for ClientDrivenUploadToken {
     }
 }
 
-impl TryFrom<ClientDrivenUploadToken> for ClientDrivenUpload {
-    type Error = anyhow::Error;
-
-    fn try_from(value: ClientDrivenUploadToken) -> Result<Self, Self::Error> {
-        let v: JsonValue = serde_json::from_str(&value.0)?;
-        let object_key = v
+impl<RT: Runtime> LocalDirStorage<RT> {
+    fn validate_upload_token(
+        &self,
+        token: ClientDrivenUploadToken,
+    ) -> anyhow::Result<ClientDrivenUpload> {
+        let v: JsonValue = serde_json::from_str(&token.0)?;
+        let key = v
             .get("objectKey")
             .context("missing objectKey")?
             .as_str()
-            .context("objectKey should be str")?
-            .try_into()?;
-        let filepath = v
+            .context("objectKey should be str")?;
+        // Local uploads are single files directly under the storage root.
+        anyhow::ensure!(!key.contains(['/', '\\']) && key != "..");
+        let object_key = ObjectKey::try_from(key)?;
+        let token_path = v
             .get("filepath")
             .context("missing filepath")?
             .as_str()
-            .context("filepath should be str")?
-            .parse()?;
-        Ok(Self {
+            .context("filepath should be str")?;
+        let filepath = self.dir.join(self.filename_for_key(object_key.clone()));
+        anyhow::ensure!(filepath.as_os_str() == token_path);
+        anyhow::ensure!(filepath.symlink_metadata()?.is_file());
+        Ok(ClientDrivenUpload {
             object_key,
             filepath,
         })
@@ -1011,7 +1016,7 @@ impl<RT: Runtime> Storage for LocalDirStorage<RT> {
         let ClientDrivenUpload {
             object_key,
             filepath,
-        } = token.try_into()?;
+        } = self.validate_upload_token(token)?;
         let file = OpenOptions::new().append(true).open(filepath)?;
         let mut upload = LocalDirUpload {
             object_key,
@@ -1027,11 +1032,7 @@ impl<RT: Runtime> Storage for LocalDirStorage<RT> {
         token: ClientDrivenUploadToken,
         _part_tokens: Vec<ClientDrivenUploadPartToken>,
     ) -> anyhow::Result<ObjectKey> {
-        let ClientDrivenUpload {
-            object_key,
-            filepath: _,
-        } = token.try_into()?;
-        Ok(object_key)
+        Ok(self.validate_upload_token(token)?.object_key)
     }
 
     async fn signed_url(&self, key: ObjectKey, _expires_in: Duration) -> anyhow::Result<String> {
