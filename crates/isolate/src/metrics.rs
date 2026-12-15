@@ -6,7 +6,10 @@ use std::{
 
 use common::{
     components::ResolvedComponentFunctionPath,
-    types::UdfType,
+    types::{
+        UdfRuntime,
+        UdfType,
+    },
 };
 use deno_core::v8;
 use errors::ErrorMetadata;
@@ -135,11 +138,18 @@ pub fn execute_full_error() -> ErrorMetadata {
 register_convex_histogram!(
     UDF_SERVICE_REQUEST_SECONDS,
     "Time to service an UDF request",
-    &["status", "udf_type"]
+    &["status", "udf_type", "runtime"]
 );
-pub fn service_request_timer(udf_type: &UdfType) -> StatusTimer {
+pub fn service_request_timer(udf_type: &UdfType, runtime: UdfRuntime) -> StatusTimer {
     let mut t = StatusTimer::new(&UDF_SERVICE_REQUEST_SECONDS);
     t.add_label(udf_type.metric_label());
+    t.add_label(StaticMetricLabel::new(
+        "runtime",
+        match runtime {
+            UdfRuntime::V8 => "v8",
+            UdfRuntime::Wasm => "wasm",
+        },
+    ));
     t
 }
 

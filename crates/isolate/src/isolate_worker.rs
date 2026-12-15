@@ -1,7 +1,10 @@
 use async_trait::async_trait;
 use common::{
     runtime::Runtime,
-    types::UdfType,
+    types::{
+        UdfRuntime,
+        UdfType,
+    },
 };
 use futures::FutureExt;
 use sync_types::CanonicalizedUdfPath;
@@ -76,7 +79,7 @@ impl<RT: Runtime> IsolateWorker<RT> for FunctionRunnerIsolateWorker<RT> {
             } => {
                 drop(queue_timer);
                 // TODO: Add metrics with funrun tagging
-                let timer = service_request_timer(&request.udf_type);
+                let timer = service_request_timer(&request.udf_type, UdfRuntime::V8);
                 record_component_function_path(request.path_and_args.path());
                 let udf_path = request.path_and_args.path().udf_path.to_owned();
                 let (environment, args) = DatabaseUdfEnvironment::new(
@@ -122,7 +125,7 @@ impl<RT: Runtime> IsolateWorker<RT> for FunctionRunnerIsolateWorker<RT> {
                 function_started_sender,
             } => {
                 drop(queue_timer);
-                let timer = service_request_timer(&UdfType::Action);
+                let timer = service_request_timer(&UdfType::Action, UdfRuntime::V8);
                 let path = request.params.path_and_args.path();
                 record_component_function_path(path);
                 let udf_path = path.udf_path.to_owned();
@@ -201,7 +204,7 @@ impl<RT: Runtime> IsolateWorker<RT> for FunctionRunnerIsolateWorker<RT> {
                 function_started_sender,
             } => {
                 drop(queue_timer);
-                let timer = service_request_timer(&UdfType::HttpAction);
+                let timer = service_request_timer(&UdfType::HttpAction, UdfRuntime::V8);
                 let http_path = request.http_module_path.path();
                 let udf_path: CanonicalizedUdfPath = http_path.udf_path.clone();
                 let component_path = http_path.component_path.clone();
