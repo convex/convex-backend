@@ -126,7 +126,7 @@ export function CellEditor({
             className="border-none"
             allowTopLevelUndefined={allowTopLevelUndefined}
             mode="editField"
-            fixedOverflowWidgets={false}
+            tooltipsInBody={false}
           />
         )}
       </div>

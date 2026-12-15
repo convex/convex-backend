@@ -28,10 +28,10 @@ import {
   editorTheme,
 } from "@common/elements/CodeMirror/theme";
 import { useCodeMirror } from "@common/elements/CodeMirror/useCodeMirror";
-import type { ObjectEditorProps } from "../ObjectEditor";
-import { ConvexValidationError, LiteralNode } from "../ast/types";
+import type { ObjectEditorProps } from "./ObjectEditor";
+import { ConvexValidationError, LiteralNode } from "./ast/types";
 import { idDecorations, setDocumentRefs } from "./idDecorations";
-import { useDocumentRefs } from "../useIdDecorations";
+import { useDocumentRefs } from "./documentRefs";
 import {
   handleCodeChange,
   initialCursorPosition,
@@ -40,9 +40,9 @@ import {
   moveFocus,
   numLinesFromCode,
   surfacedErrorMessages,
-} from "../utils";
+} from "./utils";
 
-export function ObjectEditor(props: ObjectEditorProps) {
+export function CodeObjectEditor(props: ObjectEditorProps) {
   const {
     className,
     editorClassname,
@@ -59,7 +59,7 @@ export function ObjectEditor(props: ObjectEditorProps) {
     disableFolding = false,
     size = "md",
     disabled = false,
-    fixedOverflowWidgets = true,
+    tooltipsInBody = true,
     placeholder,
   } = props;
 
@@ -134,7 +134,7 @@ export function ObjectEditor(props: ObjectEditorProps) {
         ...(disabled ? { tabindex: "-1" } : {}),
       }),
       // Error popups escape the dialogs and panels the editor sits in.
-      fixedOverflowWidgets ? tooltips({ parent: document.body }) : [],
+      tooltipsInBody ? tooltips({ parent: document.body }) : [],
       EditorView.updateListener.of((update) => {
         if (!update.docChanged) {
           return;
@@ -161,7 +161,7 @@ export function ObjectEditor(props: ObjectEditorProps) {
     disableFind,
     disableFolding,
     showLineNumbers,
-    fixedOverflowWidgets,
+    tooltipsInBody,
     setIds,
   ]);
 

@@ -44,8 +44,8 @@ import {
   CUSTOM_ROLE_TEMPLATES,
   CUSTOM_ROLE_TEMPLATES_BY_ID,
 } from "./customRoleTemplates";
-const CodeMirrorStatementsEditor = lazy(() =>
-  import("./CodeMirror/StatementsEditor").then((module) => ({
+const StatementsEditor = lazy(() =>
+  import("./StatementsEditor").then((module) => ({
     default: module.StatementsEditor,
   })),
 );
@@ -533,7 +533,7 @@ function CustomRoleForm({
           </div>
           <div className="min-h-48 flex-1 overflow-hidden rounded-sm border">
             <Suspense fallback={null}>
-              <CodeMirrorStatementsEditor
+              <StatementsEditor
                 value={statementsText}
                 onChange={(v) => {
                   setStatementsText(v);

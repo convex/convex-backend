@@ -20,7 +20,7 @@ import { Button } from "@ui/Button";
 import { codeHighlightStyle } from "@common/elements/CodeMirror/theme";
 import { stringifyValue } from "@common/lib/stringifyValue";
 import { getReferencedTableName, getVisibleTableName } from "@common/lib/utils";
-import { copyDocument, DocumentRef, openDocument } from "../useIdDecorations";
+import { copyDocument, DocumentRef, openDocument } from "./documentRefs";
 
 export type IdDecorationOptions = {
   prefersDark: boolean;

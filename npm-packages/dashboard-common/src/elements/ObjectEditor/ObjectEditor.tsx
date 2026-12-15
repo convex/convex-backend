@@ -5,9 +5,9 @@ import { cn } from "@ui/cn";
 import { useIsMobileDevice } from "@ui/useIsMobileDevice";
 import { WalkAstOptions } from "./ast/walkAst";
 import { PlainObjectEditor } from "./PlainObjectEditor";
-const CodeMirrorObjectEditor = lazy(() =>
-  import("./CodeMirror/ObjectEditor").then((module) => ({
-    default: module.ObjectEditor,
+const CodeObjectEditor = lazy(() =>
+  import("./CodeObjectEditor").then((module) => ({
+    default: module.CodeObjectEditor,
   })),
 );
 
@@ -48,7 +48,9 @@ export type ObjectEditorProps = {
   showTableNames?: boolean;
   size?: "sm" | "md";
   disabled?: boolean;
-  fixedOverflowWidgets?: boolean;
+  // Renders tooltips in `document.body` so they escape the dialogs and panels
+  // the editor sits in. Defaults to true.
+  tooltipsInBody?: boolean;
   placeholder?: string;
   "aria-label"?: string;
 } & WalkAstOptions;
@@ -94,7 +96,7 @@ export function ObjectEditor(props: ObjectEditorProps) {
 
   return (
     <Suspense fallback={null}>
-      <CodeMirrorObjectEditor
+      <CodeObjectEditor
         // The editor is seeded once, so a new `path` starts a new editor.
         key={props.path}
         {...props}

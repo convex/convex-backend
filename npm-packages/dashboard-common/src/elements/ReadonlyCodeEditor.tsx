@@ -16,9 +16,9 @@ import type {
   ReadonlyCodeProps,
 } from "@common/elements/ReadonlyCode";
 import { useCurrentTheme } from "@common/lib/useCurrentTheme";
-import { editorTheme } from "./theme";
-import { CodeLanguage, languageExtension } from "./language";
-import { replaceDoc, useCodeMirror } from "./useCodeMirror";
+import { editorTheme } from "./CodeMirror/theme";
+import { CodeLanguage, languageExtension } from "./CodeMirror/language";
+import { replaceDoc, useCodeMirror } from "./CodeMirror/useCodeMirror";
 
 type Height = NonNullable<ReadonlyCodeProps["height"]>;
 
@@ -84,7 +84,7 @@ function readonlyExtensions({
   ];
 }
 
-export function ReadonlyCode({
+export function ReadonlyCodeEditor({
   code,
   language = "json",
   highlightLines,
@@ -144,7 +144,7 @@ export function ReadonlyCode({
   );
 }
 
-export function ReadonlyCodeDiff({
+export function ReadonlyCodeDiffEditor({
   originalCode,
   modifiedCode,
   language = "json",

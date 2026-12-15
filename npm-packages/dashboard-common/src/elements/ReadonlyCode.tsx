@@ -3,14 +3,14 @@ import type { CodeLanguage } from "./CodeMirror/language";
 
 // The CodeMirror editors are loaded on first render so that CodeMirror, about
 // 180 kB gzipped, stays out of the `_app` chunk every page loads.
-const CodeMirrorReadonlyCode = lazy(() =>
-  import("./CodeMirror/ReadonlyCode").then((module) => ({
-    default: module.ReadonlyCode,
+const ReadonlyCodeEditor = lazy(() =>
+  import("./ReadonlyCodeEditor").then((module) => ({
+    default: module.ReadonlyCodeEditor,
   })),
 );
-const CodeMirrorReadonlyCodeDiff = lazy(() =>
-  import("./CodeMirror/ReadonlyCode").then((module) => ({
-    default: module.ReadonlyCodeDiff,
+const ReadonlyCodeDiffEditor = lazy(() =>
+  import("./ReadonlyCodeEditor").then((module) => ({
+    default: module.ReadonlyCodeDiffEditor,
   })),
 );
 
@@ -48,7 +48,7 @@ export type ReadonlyCodeProps = {
 export function ReadonlyCode(props: ReadonlyCodeProps) {
   return (
     <Suspense fallback={null}>
-      <CodeMirrorReadonlyCode {...props} />
+      <ReadonlyCodeEditor {...props} />
     </Suspense>
   );
 }
@@ -64,7 +64,7 @@ export type ReadonlyCodeDiffProps = {
 export function ReadonlyCodeDiff(props: ReadonlyCodeDiffProps) {
   return (
     <Suspense fallback={null}>
-      <CodeMirrorReadonlyCodeDiff {...props} />
+      <ReadonlyCodeDiffEditor {...props} />
     </Suspense>
   );
 }

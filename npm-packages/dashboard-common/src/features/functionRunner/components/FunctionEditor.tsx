@@ -32,8 +32,8 @@ import {
   generatedDataModelWithoutSchema,
   preamble,
 } from "@common/features/functionRunner/lib/queryEditorFiles";
-const CodeMirrorQueryEditor = lazy(() =>
-  import("@common/features/functionRunner/components/CodeMirror/QueryEditor").then(
+const QueryEditor = lazy(() =>
+  import("@common/features/functionRunner/components/QueryEditor").then(
     (module) => ({
       default: module.QueryEditor,
     }),
@@ -125,7 +125,7 @@ export function useFunctionEditor(
     setIsInFlight(true);
     try {
       const { compileQuery } =
-        await import("@common/features/functionRunner/components/CodeMirror/QueryEditor");
+        await import("@common/features/functionRunner/components/QueryEditor");
       const compiled = await compileQuery(code ?? "");
       functionResult = await runTestFunction(
         preamble + compiled,
@@ -189,7 +189,7 @@ export function useFunctionEditor(
           key={`${initialTableName}:${runHistoryItem ? stringifyValue(runHistoryItem) : ""}`}
         >
           <Suspense fallback={<Loading />}>
-            <CodeMirrorQueryEditor
+            <QueryEditor
               code={code}
               onChange={(value) => {
                 if (value) {
