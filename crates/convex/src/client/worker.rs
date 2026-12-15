@@ -160,107 +160,118 @@ async fn _worker_once<T: SyncProtocol>(
             handle_protocol_response(base_client, watch_sender, protocol_response)?;
         }
         Some(client_request) = client_request_receiver.recv() => {
-            match client_request {
-                ClientRequest::Subscribe(query, tx, request_sender) => {
-                    let watch = watch_sender.subscribe();
-                    let SubscribeRequest {
-                        udf_path,
-                        args,
-                    } =  query;
-                    let subscriber_id = base_client.subscribe(udf_path, args);
-                    communicate(
-                        base_client,
-                        protocol_response_receiver,
-                        watch_sender,
-                        protocol_manager,
-                    )
-                    .await?;
-
-                    let watch = BroadcastStream::new(watch);
-                    let subscription = QuerySubscription {
-                        subscriber_id,
-                        request_sender,
-                        watch,
-                        current: base_client.latest_results().get(&subscriber_id).cloned(),
-                        yield_initial: true,
-                    };
-                    let _ = tx.send(subscription);
-                },
-                ClientRequest::Mutation(mutation, tx) => {
-                    let MutationRequest {
-                        udf_path,
-                        args,
-                        optimistic_update,
-                    } = mutation;
-                    let StartedMutation {
-                        result_receiver,
-                        optimistic_results,
-                    } = match base_client
-                        .start_mutation(udf_path, args, optimistic_update)
-                    {
-                        Ok(started) => started,
-                        Err(e) => {
-                            let _ = tx.send(Err(e));
-                            return Ok(());
-                        },
-                    };
-                    if let Some(optimistic_results) = optimistic_results {
-                        // Notify watchers of the optimistic query results
-                        let _ = watch_sender.send(optimistic_results);
-                    }
-                        communicate(
-                            base_client,
-                            protocol_response_receiver,
-                            watch_sender,
-                            protocol_manager,
-                        )
-                        .await?;
-                    let _ = tx.send(Ok(result_receiver));
-                },
-                ClientRequest::Action(action, tx) => {
-                    let ActionRequest {
-                        udf_path,
-                        args,
-                    } = action;
-                    let result_receiver = base_client
-                        .action(udf_path, args);
-                        communicate(
-                            base_client,
-                            protocol_response_receiver,
-                            watch_sender,
-                            protocol_manager,
-                        )
-                        .await?;
-                    let _ = tx.send(result_receiver);
-                },
-                ClientRequest::Unsubscribe(unsubscribe) => {
-                    let UnsubscribeRequest {subscriber_id} = unsubscribe;
-                    if let Some(results) = base_client.unsubscribe(subscriber_id) {
-                        let _ = watch_sender.send(results);
-                    }
-                    communicate(
-                        base_client,
-                        protocol_response_receiver,
-                        watch_sender,
-                        protocol_manager,
-                    )
-                    .await?;
-                },
-                ClientRequest::Authenticate(fetcher) => {
-                    base_client.set_auth_fetcher(fetcher).await;
-                    communicate(
-                        base_client,
-                        protocol_response_receiver,
-                        watch_sender,
-                        protocol_manager,
-                    )
-                    .await?;
-                },
-            }
+            handle_client_request(
+                base_client,
+                protocol_response_receiver,
+                watch_sender,
+                protocol_manager,
+                client_request,
+            )
+            .await?;
         },
         // TODO: this else branch will lead to an infinite loop if both channels
         // are closed
         else => (),
+    }
+    Ok(())
+}
+
+/// Applies a request to `base_client`, sends the messages it queued, and then
+/// replies to the caller.
+async fn handle_client_request<T: SyncProtocol>(
+    base_client: &mut BaseConvexClient,
+    protocol_response_receiver: &mut mpsc::UnboundedReceiver<ProtocolResponse>,
+    watch_sender: &mut broadcast::Sender<QueryResults>,
+    protocol_manager: &mut T,
+    client_request: ClientRequest,
+) -> Result<(), ReconnectProtocolReason> {
+    match client_request {
+        ClientRequest::Subscribe(query, tx, request_sender) => {
+            let watch = watch_sender.subscribe();
+            let SubscribeRequest { udf_path, args } = query;
+            let subscriber_id = base_client.subscribe(udf_path, args);
+            communicate(
+                base_client,
+                protocol_response_receiver,
+                watch_sender,
+                protocol_manager,
+            )
+            .await?;
+
+            let watch = BroadcastStream::new(watch);
+            let subscription = QuerySubscription {
+                subscriber_id,
+                request_sender,
+                watch,
+                current: base_client.latest_results().get(&subscriber_id).cloned(),
+                yield_initial: true,
+            };
+            let _ = tx.send(subscription);
+        },
+        ClientRequest::Mutation(mutation, tx) => {
+            let MutationRequest {
+                udf_path,
+                args,
+                optimistic_update,
+            } = mutation;
+            let StartedMutation {
+                result_receiver,
+                optimistic_results,
+            } = match base_client.start_mutation(udf_path, args, optimistic_update) {
+                Ok(started) => started,
+                Err(e) => {
+                    let _ = tx.send(Err(e));
+                    return Ok(());
+                },
+            };
+            if let Some(optimistic_results) = optimistic_results {
+                // Notify watchers of the optimistic query results
+                let _ = watch_sender.send(optimistic_results);
+            }
+            communicate(
+                base_client,
+                protocol_response_receiver,
+                watch_sender,
+                protocol_manager,
+            )
+            .await?;
+            let _ = tx.send(Ok(result_receiver));
+        },
+        ClientRequest::Action(action, tx) => {
+            let ActionRequest { udf_path, args } = action;
+            let result_receiver = base_client.action(udf_path, args);
+            communicate(
+                base_client,
+                protocol_response_receiver,
+                watch_sender,
+                protocol_manager,
+            )
+            .await?;
+            let _ = tx.send(result_receiver);
+        },
+        ClientRequest::Unsubscribe(unsubscribe) => {
+            let UnsubscribeRequest { subscriber_id } = unsubscribe;
+            if let Some(results) = base_client.unsubscribe(subscriber_id) {
+                let _ = watch_sender.send(results);
+            }
+            communicate(
+                base_client,
+                protocol_response_receiver,
+                watch_sender,
+                protocol_manager,
+            )
+            .await?;
+        },
+        ClientRequest::Authenticate(fetcher) => {
+            base_client.set_auth_fetcher(fetcher).await;
+            communicate(
+                base_client,
+                protocol_response_receiver,
+                watch_sender,
+                protocol_manager,
+            )
+            .await?;
+        },
     }
     Ok(())
 }
