@@ -14,7 +14,6 @@ import { Link } from "@ui/Link";
 import { useCallback, useContext, useState } from "react";
 import { useDebounce } from "react-use";
 import { ZodError, z } from "zod";
-import { generateErrorMessage } from "zod-error";
 import { UNDEFINED_PLACEHOLDER } from "system-udfs/convex/_system/frontend/lib/values";
 import {
   itemIdentifier,
@@ -541,12 +540,12 @@ export function useFunctionTester({
       } catch (e: any) {
         if (e instanceof ZodError) {
           setImpersonatedUserError(
-            generateErrorMessage(e.issues, {
-              delimiter: {
-                error: " ",
-                component: ", ",
-              },
-            }),
+            e.issues
+              .map(
+                (issue) =>
+                  `Code: ${issue.code}, Path: ${issue.path.join(".")}, Message: ${issue.message}`,
+              )
+              .join(" "),
           );
         }
       }
