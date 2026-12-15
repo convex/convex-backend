@@ -348,7 +348,7 @@ export function DataContent({
           popupEl ? "min-w-[16rem]" : "min-w-[20rem]",
         )}
         ref={ref}
-        defaultSize={80}
+        defaultSize={55}
         minSize={10}
       >
         <DataToolbar

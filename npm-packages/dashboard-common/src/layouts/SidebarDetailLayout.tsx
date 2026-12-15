@@ -92,7 +92,7 @@ export function SidebarDetailLayout({
           ref={panelRef}
           collapsible
           minSize={10}
-          defaultSize={20}
+          defaultSize={30}
           maxSize={75}
           className={classNames(
             "h-full flex",
@@ -113,7 +113,7 @@ export function SidebarDetailLayout({
         />
         <Panel
           className="relative h-full grow overflow-x-auto"
-          defaultSize={80}
+          defaultSize={70}
         >
           {content}
         </Panel>
