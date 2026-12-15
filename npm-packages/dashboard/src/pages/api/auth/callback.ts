@@ -2,7 +2,7 @@ import { NextApiRequest, NextApiResponse } from "next";
 import { WorkOS } from "@workos-inc/node";
 import { captureException } from "@sentry/nextjs";
 import { createSessionCookie, withWorkOSTimeout } from "server/workos";
-import { safeReturnTo } from "lib/returnTo";
+import { isLoginUrl, safeReturnTo } from "lib/returnTo";
 
 export default async function handler(
   req: NextApiRequest,
@@ -57,11 +57,7 @@ export default async function handler(
     // url is a query parameter that is only set by the Vercel auth flow
     // if it is set, and looks like a redirect to the device-auth flow,
     // we redirect to the device-auth flow.
-    if (
-      typeof url === "string" &&
-      process.env.WORKOS_LOGIN_URL &&
-      url.startsWith(process.env.WORKOS_LOGIN_URL)
-    ) {
+    if (isLoginUrl(url, process.env.WORKOS_LOGIN_URL)) {
       returnTo = url;
     } else if (typeof path === "string" || typeof resource_id === "string") {
       const key = typeof path === "string" ? "vercelPath" : "projectId";
@@ -83,12 +79,15 @@ export default async function handler(
       error.status === 403 &&
       error.rawData?.code === "email_verification_required"
     ) {
+      const params = new URLSearchParams({
+        email: error.rawData.email,
+        pending_authentication_token:
+          error.rawData.pending_authentication_token,
+        state: state ?? "",
+        redirect_uri: state || "/",
+      });
       res.redirect(
-        `${process.env.WORKOS_LOGIN_URL}/email-verification?` +
-          `email=${error.rawData.email}&` +
-          `pending_authentication_token=${error.rawData?.pending_authentication_token}&` +
-          `state=${state}&` +
-          `redirect_uri=${state || "/"}`,
+        `${process.env.WORKOS_LOGIN_URL}/email-verification?${params}`,
       );
       return;
     }

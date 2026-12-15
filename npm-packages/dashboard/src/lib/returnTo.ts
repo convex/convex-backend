@@ -23,3 +23,23 @@ export function safeReturnTo(value: unknown, fallback: string): string {
   }
   return value;
 }
+
+// Only honor a URL on the same origin as `loginUrl`.
+export function isLoginUrl(
+  value: unknown,
+  loginUrl: string | undefined,
+): value is string {
+  if (typeof value !== "string" || !loginUrl) {
+    return false;
+  }
+  try {
+    const url = new URL(value);
+    return (
+      url.origin === new URL(loginUrl).origin &&
+      url.username === "" &&
+      url.password === ""
+    );
+  } catch {
+    return false;
+  }
+}
