@@ -33,7 +33,7 @@ import {
   SettingsSheet,
   TABLE_CELL as CELL,
   TABLE_HEADER_CELL as HEADER_CELL,
-} from "./SettingsSheet";
+} from "elements/SettingsSheet";
 import { DomainStatusBadge } from "./StatusBadge";
 
 // A domain serves both products, but directory sync is still behind a flag, so

@@ -15,7 +15,11 @@ import {
 } from "hooks/useCursorPagination";
 import { RoleDisplay } from "../RoleDisplay";
 import { EditGroupRolePopover } from "./EditGroupRolePopover";
-import { EmptyStateRow, TABLE_CELL, TABLE_HEADER_CELL } from "./SettingsSheet";
+import {
+  EmptyStateRow,
+  TABLE_CELL,
+  TABLE_HEADER_CELL,
+} from "elements/SettingsSheet";
 
 const RESERVED_ADMIN_GROUP_NAME = "convex-team-admins";
 

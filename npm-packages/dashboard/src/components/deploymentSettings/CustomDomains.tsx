@@ -1,16 +1,12 @@
-import { CheckCircledIcon, PlusIcon, TrashIcon } from "@radix-ui/react-icons";
-import classNames from "classnames";
+import { DotsVerticalIcon, PlusIcon } from "@radix-ui/react-icons";
 import { Button } from "@ui/Button";
-import { Tooltip } from "@ui/Tooltip";
 import { Combobox, Option } from "@ui/Combobox";
 import { LocalDevCallout } from "@common/elements/LocalDevCallout";
 import { Callout } from "@ui/Callout";
 import { captureMessage } from "@sentry/nextjs";
-import {
-  ENVIRONMENT_VARIABLES_ROW_CLASSES,
-  ENVIRONMENT_VARIABLE_NAME_COLUMN,
-} from "@common/features/settings/components/EnvironmentVariables";
-import { Sheet } from "@ui/Sheet";
+import { Menu, MenuItem } from "@ui/Menu";
+import { Modal } from "@ui/Modal";
+import { cn } from "@ui/cn";
 import { ConfirmationDialog } from "@ui/ConfirmationDialog";
 import { TextInput } from "@ui/TextInput";
 import { useFormik } from "formik";
@@ -23,9 +19,16 @@ import { useCurrentProject } from "api/projects";
 import { deploymentResource } from "lib/permissions";
 import { useIsOperationAllowed } from "hooks/useDeploymentPermissions";
 import { NoPermissionMessage } from "elements/NoPermissionMessage";
+import {
+  EmptyStateRow,
+  SettingsSheet,
+  TABLE_CELL,
+  TABLE_HEADER_CELL,
+} from "elements/SettingsSheet";
+import { StatusDot } from "elements/StatusBadge";
 import { permissionDeniedTip } from "elements/permissionDeniedTip";
 import { Link } from "@ui/Link";
-import { Fragment, useState, useMemo, ReactNode } from "react";
+import { useState, useMemo, ReactNode } from "react";
 import {
   PlatformDeploymentResponse,
   PlatformCustomDomainResponse,
@@ -64,7 +67,10 @@ export function defaultSiteUrl(deploymentUrl: string): string | null {
 const VERIFICATION_DELAY_NOTE =
   "It may take up to 30 minutes to verify your domain and start serving traffic.";
 
-function dnsRecords(vanityDomain: PlatformCustomDomainResponse) {
+type DomainDnsTarget = Partial<PlatformCustomDomainResponse> &
+  Pick<PlatformCustomDomainResponse, "domain" | "deploymentName">;
+
+function dnsRecords(vanityDomain: DomainDnsTarget) {
   return [
     { type: "CNAME", name: vanityDomain.domain, value: "convex.domains" },
     {
@@ -77,9 +83,7 @@ function dnsRecords(vanityDomain: PlatformCustomDomainResponse) {
 
 // Plain text so the instructions can be pasted into a chat, a ticket, or an
 // agent prompt by someone who doesn't have access to the dashboard.
-export function dnsInstructionsText(
-  vanityDomain: PlatformCustomDomainResponse,
-): string {
+export function dnsInstructionsText(vanityDomain: DomainDnsTarget): string {
   return [
     `To verify the custom domain ${vanityDomain.domain}, set the following records on your DNS provider:`,
     ...dnsRecords(vanityDomain).map(
@@ -111,7 +115,7 @@ export function CustomDomains({
   const canViewData = useIsOperationAllowed("ViewData");
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-8">
       <CustomDomainsForm
         team={team}
         deployment={deployment}
@@ -120,12 +124,14 @@ export function CustomDomains({
       />
 
       {canViewData === false ? (
-        <Sheet>
-          <NoPermissionMessage
-            message="You do not have permission to view canonical URL overrides."
-            missingPermission="deployment:data:view"
-          />
-        </Sheet>
+        <EnvironmentVariableOverridesSheet>
+          <div className="px-6 py-10">
+            <NoPermissionMessage
+              message="You do not have permission to view environment variable overrides."
+              missingPermission="deployment:data:view"
+            />
+          </div>
+        </EnvironmentVariableOverridesSheet>
       ) : (
         <CanonicalDomainForm vanityDomains={vanityDomains} />
       )}
@@ -186,113 +192,116 @@ export function CustomDomainsForm({
   );
   const isNonProd = deployment.deploymentType !== "prod";
 
-  return (
-    <Sheet>
-      <div className="flex flex-col gap-4">
-        <div>
-          <h3 className="mb-2">Custom Domains</h3>
-          <p className="max-w-prose text-pretty">
-            Configure custom domains to this deployment. Domains for the Convex
-            API (your queries, mutations, and actions) and your HTTP actions are
-            configured separately.
-          </p>
-        </div>
+  const [showAddDomain, setShowAddDomain] = useState(false);
+  const addDomainDisabledTip = !hasEntitlement
+    ? "Custom domains are only available on the Pro plan."
+    : permissionDeniedTip(
+        "You do not have permission to add custom domains.",
+        "deployment:customDomain:create",
+      );
+  const addDomainButton = (
+    <Button
+      size="sm"
+      className="w-fit shrink-0"
+      icon={<PlusIcon />}
+      disabled={!hasEditAccess}
+      tip={hasEditAccess ? undefined : addDomainDisabledTip}
+      onClick={() => setShowAddDomain(true)}
+    >
+      Add Domain
+    </Button>
+  );
 
-        {isNonProd && (
-          <Callout variant="hint">
+  return (
+    <SettingsSheet
+      title="Custom Domains"
+      description="Serve your Convex API and HTTP actions from your own domains."
+      action={
+        vanityDomains && vanityDomains.length > 0 ? addDomainButton : undefined
+      }
+    >
+      {!hasEntitlement && (
+        <div className="flex flex-col gap-2 border-b p-4">
+          <Callout className="my-0">
             <div>
-              You can add custom domains to this deployment, but you may be
-              looking to configure them on your production deployment instead.{" "}
-              {defaultProdDeployment && project ? (
-                <Link
-                  href={`/t/${team.slug}/${project.slug}/${defaultProdDeployment.name}/settings/custom-domains`}
-                >
-                  Go to production custom domains.
-                </Link>
-              ) : null}
+              Custom domains are{" "}
+              <span className="font-semibold">
+                only available on the Pro plan
+              </span>
+              .{" "}
+              <Link href={`/t/${team.slug}/settings/billing`}>
+                Upgrade to get access.
+              </Link>
             </div>
           </Callout>
-        )}
-
-        <div>
-          {!hasEntitlement && (
-            <>
-              <Callout>
+          <LocalDevCallout
+            className="flex-col"
+            tipText="Tip: Run this to enable custom domains locally:"
+            command={`just big-brain-tool-dev entitlement grant add --team-entitlement custom_domains_enabled --team-id ${team.id} --reason "local" true --for-real && just big-brain-tool-dev entitlement grant add --team-entitlement max_custom_domains --team-id ${team.id} --reason "local" 100 --for-real`}
+          />
+        </div>
+      )}
+      {hasEntitlement && vanityDomains === undefined ? (
+        <Loading fullHeight={false} className="m-3 h-10" />
+      ) : vanityDomains && vanityDomains.length > 0 ? (
+        <table className="w-full border-collapse">
+          <thead>
+            <tr className="border-b">
+              <th className={cn(TABLE_HEADER_CELL, "w-full")}>Domain</th>
+              <th className={TABLE_HEADER_CELL}>Destination</th>
+              <th className={TABLE_HEADER_CELL}>Status</th>
+              <th className={cn(TABLE_HEADER_CELL, "w-0")}>
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...vanityDomains]
+              .sort((a, b) => b.creationTime - a.creationTime)
+              .map((domain) => (
+                <VanityDomainRow
+                  key={`${domain.requestDestination}-${domain.domain}`}
+                  vanityDomain={domain}
+                  canDelete={hasEntitlement && canDelete}
+                  canValidate={hasEditAccess}
+                />
+              ))}
+          </tbody>
+        </table>
+      ) : (
+        <EmptyStateRow
+          message="No custom domains have been added to this deployment."
+          action={addDomainButton}
+        />
+      )}
+      {showAddDomain && (
+        <AddDomainModal
+          deploymentName={deployment.name}
+          deploymentUrl={
+            deployment.kind === "cloud" ? deployment.deploymentUrl : null
+          }
+          onClose={() => setShowAddDomain(false)}
+          nonProdCallout={
+            isNonProd ? (
+              <Callout variant="hint" className="my-0">
                 <div>
-                  Custom domains are{" "}
-                  <span className="font-semibold">
-                    only available on the Pro plan
-                  </span>
-                  .{" "}
-                  <Link href={`/t/${team.slug}/settings/billing`}>
-                    Upgrade to get access.
-                  </Link>
+                  You can add custom domains to this deployment, but you may be
+                  looking to configure them on your production deployment
+                  instead.{" "}
+                  {defaultProdDeployment && project ? (
+                    <Link
+                      href={`/t/${team.slug}/${project.slug}/${defaultProdDeployment.name}/settings/custom-domains`}
+                    >
+                      Go to production custom domains.
+                    </Link>
+                  ) : null}
                 </div>
               </Callout>
-              <LocalDevCallout
-                className="flex-col"
-                tipText="Tip: Run this to enable custom domains locally:"
-                command={`just big-brain-tool-dev entitlement grant add --team-entitlement custom_domains_enabled --team-id ${team.id} --reason "local" true --for-real && just big-brain-tool-dev entitlement grant add --team-entitlement max_custom_domains --team-id ${team.id} --reason "local" 100 --for-real`}
-              />
-            </>
-          )}
-
-          <VanityDomainForm
-            disabled={!hasEditAccess}
-            disabledTip={
-              !hasEntitlement
-                ? undefined
-                : permissionDeniedTip(
-                    "You do not have permission to add custom domains.",
-                    "deployment:customDomain:create",
-                  )
-            }
-            deploymentName={deployment.name}
-            deploymentUrl={
-              deployment.kind === "cloud" ? deployment.deploymentUrl : null
-            }
-          />
-          {vanityDomains && vanityDomains.length > 0 && (
-            <>
-              <div
-                className={classNames(
-                  "hidden md:grid",
-                  ENVIRONMENT_VARIABLES_ROW_CLASSES,
-                )}
-              >
-                <div
-                  className={`flex flex-col gap-1 ${ENVIRONMENT_VARIABLE_NAME_COLUMN}`}
-                >
-                  <span className="text-xs text-content-secondary">Domain</span>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span className="text-xs text-content-secondary">
-                    Request Destination{" "}
-                  </span>
-                </div>
-              </div>
-              <div className="divide-y divide-border-transparent border-t">
-                {vanityDomains
-                  .sort((a, b) => a.creationTime - b.creationTime)
-                  .reverse()
-                  .map((domain, index) => (
-                    <DisplayVanityDomain
-                      key={index}
-                      vanityDomain={domain}
-                      enabled={hasEntitlement && canDelete}
-                      canValidate={hasEditAccess}
-                      deleteDisabledTip={permissionDeniedTip(
-                        "You do not have permission to delete custom domains.",
-                        "deployment:customDomain:delete",
-                      )}
-                    />
-                  ))}
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-    </Sheet>
+            ) : null
+          }
+        />
+      )}
+    </SettingsSheet>
   );
 }
 
@@ -307,15 +316,8 @@ export function CanonicalDomainForm({
   const canonicalSiteUrl = useQuery(udfs.convexSiteUrl.default);
 
   return (
-    <Sheet>
-      <div className="flex flex-col gap-3">
-        <h3>Override Environment Variables</h3>
-        <p className="max-w-prose">
-          Replace your system environment variables everywhere in your app. All
-          internal references to your <code>CONVEX_SITE_URL</code> and{" "}
-          <code>CONVEX_CLOUD_URL</code> will change to the url you set. This can
-          affect WebSocket and HTTP clients, storage urls, and Convex Auth.
-        </p>
+    <EnvironmentVariableOverridesSheet>
+      <div className="flex flex-col gap-3 p-4">
         <CanonicalUrlCombobox
           label={
             <span className="flex items-center gap-2">
@@ -351,7 +353,29 @@ export function CanonicalDomainForm({
           requestDestination="convexSite"
         />
       </div>
-    </Sheet>
+    </EnvironmentVariableOverridesSheet>
+  );
+}
+
+export function EnvironmentVariableOverridesSheet({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  return (
+    <SettingsSheet
+      title="Environment Variable Overrides"
+      description="Point your system environment variables at a custom domain."
+      descriptionTip={
+        <>
+          All internal references to <code>CONVEX_CLOUD_URL</code> and{" "}
+          <code>CONVEX_SITE_URL</code> change to the URL you set. This can
+          affect WebSocket and HTTP clients, storage URLs, and Convex Auth.
+        </>
+      }
+    >
+      {children}
+    </SettingsSheet>
   );
 }
 
@@ -520,18 +544,19 @@ export function CanonicalUrlCombobox({
   );
 }
 
-function VanityDomainForm({
+function AddDomainModal({
   deploymentName,
   deploymentUrl,
-  disabled,
-  disabledTip,
+  onClose,
+  nonProdCallout,
 }: {
   deploymentName: string;
   deploymentUrl: string | null;
-  disabled?: boolean;
-  disabledTip?: ReactNode;
+  onClose: () => void;
+  nonProdCallout: ReactNode;
 }) {
   const createVanityDomain = useCreateVanityDomain(deploymentName);
+  const [addedDomain, setAddedDomain] = useState<string | null>(null);
   const siteUrl = deploymentUrl === null ? null : defaultSiteUrl(deploymentUrl);
   const formState = useFormik<PlatformDeleteCustomDomainArgs>({
     validateOnChange: true,
@@ -555,214 +580,258 @@ function VanityDomainForm({
         domain: values.domain,
         requestDestination: values.requestDestination,
       });
-      formState.resetForm();
+      setAddedDomain(values.domain);
     },
   });
 
+  if (addedDomain !== null) {
+    return (
+      <DnsInstructionsModal
+        vanityDomain={{ domain: addedDomain, deploymentName }}
+        canValidate
+        onClose={onClose}
+      />
+    );
+  }
+
   return (
-    <form
-      className="mb-4 flex flex-col gap-2 overflow-x-clip pt-2 md:flex-row md:items-start"
-      onSubmit={(e) => {
-        e.preventDefault();
-        formState.handleSubmit();
-      }}
-    >
-      <div className="flex w-full flex-col gap-2 md:flex-row">
-        <Tooltip
-          tip={
-            disabled
-              ? (disabledTip ??
-                "You do not have permission to add custom domains.")
-              : undefined
-          }
-          className="flex grow flex-col gap-1"
-        >
-          <TextInput
-            placeholder="Custom domain URL"
-            error={formState.errors.domain}
-            onChange={formState.handleChange}
-            value={formState.values.domain}
-            id="domain"
-            labelHidden
-            disabled={disabled}
-          />
-        </Tooltip>
-        <Tooltip
-          tip={
-            disabled
-              ? (disabledTip ??
-                "You do not have permission to add custom domains.")
-              : undefined
-          }
-        >
-          <Combobox
-            buttonClasses="w-fit"
-            optionsWidth="full"
-            label="Request Destination"
-            options={[
-              {
-                label: withHost("HTTP Actions", siteUrl),
-                value: "convexSite",
-              },
-              {
-                label: withHost("Convex API", deploymentUrl),
-                value: "convexCloud",
-              },
-            ]}
-            selectedOption={formState.values.requestDestination}
-            setSelectedOption={async (
-              value: "convexSite" | "convexCloud" | null,
-            ) => {
-              if (value === null) {
-                return;
-              }
-              await formState.setFieldValue("requestDestination", value);
-            }}
-            disableSearch
-            disabled={disabled}
-          />
-        </Tooltip>
-      </div>
-      <Button
-        className="flex w-fit"
-        type="submit"
-        disabled={
-          disabled ||
-          formState.isSubmitting ||
-          !formState.isValid ||
-          formState.values.domain === ""
-        }
-        tip={
-          disabled
-            ? (disabledTip ??
-              "You do not have permission to add custom domains.")
-            : undefined
-        }
-        icon={<PlusIcon />}
-        variant="primary"
+    <Modal title="Add Custom Domain" onClose={onClose}>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          formState.handleSubmit();
+        }}
       >
-        Add Domain
-      </Button>
-    </form>
+        {nonProdCallout}
+        <TextInput
+          id="domain"
+          label="Domain"
+          placeholder="api.example.com"
+          error={formState.errors.domain}
+          onChange={formState.handleChange}
+          value={formState.values.domain}
+          autoFocus
+        />
+        <Combobox
+          buttonClasses="w-full"
+          optionsWidth="full"
+          label="Request Destination"
+          labelHidden={false}
+          options={[
+            {
+              label: withHost("HTTP Actions", siteUrl),
+              value: "convexSite",
+            },
+            {
+              label: withHost("Convex API", deploymentUrl),
+              value: "convexCloud",
+            },
+          ]}
+          selectedOption={formState.values.requestDestination}
+          setSelectedOption={async (
+            value: "convexSite" | "convexCloud" | null,
+          ) => {
+            if (value === null) {
+              return;
+            }
+            await formState.setFieldValue("requestDestination", value);
+          }}
+          disableSearch
+        />
+        <div className="flex justify-end gap-2">
+          <Button variant="neutral" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            loading={formState.isSubmitting}
+            disabled={!formState.isValid || formState.values.domain === ""}
+          >
+            Add Domain
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
-export function DisplayVanityDomain({
+function VanityDomainRow({
   vanityDomain,
-  enabled,
+  canDelete,
   canValidate,
-  deleteDisabledTip,
 }: {
   vanityDomain: PlatformCustomDomainResponse;
-  enabled: boolean;
+  canDelete: boolean;
   canValidate: boolean;
-  deleteDisabledTip?: ReactNode;
 }) {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showDnsInstructions, setShowDnsInstructions] = useState(false);
+  const isVerified = !!vanityDomain.verificationTime;
+  const { validateCustomDomains } = useLaunchDarkly();
+  const { isValidating, validate } = useValidateDomains(
+    vanityDomain.deploymentName,
+  );
+  return (
+    <tr className="border-b last:border-b-0">
+      <td className={cn(TABLE_CELL, "truncate")}>{vanityDomain.domain}</td>
+      <td className={cn(TABLE_CELL, "whitespace-nowrap")}>
+        {vanityDomain.requestDestination === "convexCloud"
+          ? "Convex API"
+          : "HTTP Actions"}
+      </td>
+      <td className={TABLE_CELL}>
+        {isVerified ? (
+          <StatusDot
+            label="Verified"
+            tone="success"
+            tip="This domain is verified and can receive traffic."
+          />
+        ) : (
+          <StatusDot
+            label="Pending"
+            tone="warning"
+            tip="Set the DNS records for this domain to verify it."
+          />
+        )}
+      </td>
+      <td className={cn(TABLE_CELL, "text-right")}>
+        <Menu
+          placement="bottom-end"
+          buttonProps={{
+            variant: "neutral",
+            size: "xs",
+            icon: <DotsVerticalIcon />,
+            "aria-label": `${vanityDomain.domain} options`,
+          }}
+        >
+          <MenuItem action={() => setShowDnsInstructions(true)}>
+            View DNS instructions
+          </MenuItem>
+          {validateCustomDomains && !isVerified ? (
+            <MenuItem
+              disabled={!canValidate || isValidating}
+              tip={canValidate ? undefined : validateDeniedTip()}
+              action={validate}
+            >
+              Check now
+            </MenuItem>
+          ) : null}
+          <MenuItem
+            variant="danger"
+            disabled={!canDelete}
+            tip={
+              canDelete
+                ? undefined
+                : permissionDeniedTip(
+                    "You do not have permission to delete custom domains.",
+                    "deployment:customDomain:delete",
+                  )
+            }
+            action={() => setShowDeleteModal(true)}
+          >
+            Delete domain
+          </MenuItem>
+        </Menu>
+        {showDeleteModal && (
+          <DeleteDomainModal
+            onClose={() => setShowDeleteModal(false)}
+            domain={vanityDomain}
+          />
+        )}
+        {showDnsInstructions && (
+          <DnsInstructionsModal
+            vanityDomain={vanityDomain}
+            isVerified={isVerified}
+            canValidate={canValidate}
+            onClose={() => setShowDnsInstructions(false)}
+          />
+        )}
+      </td>
+    </tr>
+  );
+}
+
+function DnsInstructionsModal({
+  vanityDomain,
+  isVerified = false,
+  canValidate,
+  onClose,
+}: {
+  vanityDomain: DomainDnsTarget;
+  isVerified?: boolean;
+  canValidate: boolean;
+  onClose: () => void;
+}) {
   const { validateCustomDomains } = useLaunchDarkly();
   return (
-    <div className="flex flex-col">
-      <div className={ENVIRONMENT_VARIABLES_ROW_CLASSES}>
-        <div
-          className={`flex flex-col gap-1 ${ENVIRONMENT_VARIABLE_NAME_COLUMN}`}
-        >
-          <div className="flex h-9.5 items-center truncate text-content-primary md:col-span-1">
-            {vanityDomain.domain}
-            {vanityDomain.verificationTime && (
-              <Tooltip
-                tip="This domain is verified and can receive traffic."
-                side="right"
-              >
-                <CheckCircledIcon className="m-3 text-green-700 dark:text-green-200" />
-              </Tooltip>
-            )}
-          </div>
-        </div>
-
-        <div className="flex h-9.5 items-center gap-1">
-          <span className="truncate text-content-primary">
-            {vanityDomain.requestDestination === "convexCloud"
-              ? "Convex API"
-              : "HTTP Actions"}
-          </span>
-        </div>
-        <div className="flex h-full items-center justify-end gap-2">
-          <Button
-            tip={
-              !enabled
-                ? (deleteDisabledTip ??
-                  "You do not have permission to delete custom domains.")
-                : "Delete"
-            }
-            type="button"
-            onClick={() => setShowDeleteModal(true)}
-            variant="danger"
-            size="sm"
-            inline
-            icon={<TrashIcon />}
-            disabled={!enabled}
-          />
-          {showDeleteModal && (
-            <DeleteDomainModal
-              onClose={() => setShowDeleteModal(false)}
-              domain={vanityDomain}
-            />
-          )}
-        </div>
-      </div>
-      {!vanityDomain.verificationTime && (
+    <Modal
+      title="DNS Instructions"
+      description={
         <>
-          <Callout className="mt-0 mb-4 w-72">
-            <span className="font-semibold">
-              This domain is not verified yet.
-            </span>
-          </Callout>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold">
-              Set the following records on your DNS provider:
-            </span>
-            <CopyButton
-              text={dnsInstructionsText(vanityDomain)}
-              label="Copy instructions"
-            />
-          </div>
-          <div className="rounded-sm border p-2">
-            <div className="grid grid-cols-1 p-2 md:grid md:grid-cols-[2fr_6fr_3fr] md:gap-2">
-              {["Type", "Name", "Value"].map((header) => (
-                <div
-                  key={header}
-                  className="hidden font-semibold text-content-secondary md:block"
-                >
-                  {header}
-                </div>
-              ))}
-
-              {dnsRecords(vanityDomain).map((record) => (
-                <Fragment key={record.type}>
-                  <code className="truncate font-bold wrap-break-word md:font-normal">
-                    {record.type}
-                  </code>
-                  <code className="truncate wrap-break-word">
-                    {record.name}
-                  </code>
-                  <code className="truncate wrap-break-word">
-                    {record.value}
-                  </code>
-                </Fragment>
-              ))}
-            </div>
-          </div>
-          <div className="my-4 flex flex-wrap items-center justify-between gap-2">
-            <span className="font-light">{VERIFICATION_DELAY_NOTE}</span>
-            {validateCustomDomains && (
+          Set these records for{" "}
+          <span className="font-semibold">{vanityDomain.domain}</span> with your
+          DNS provider. {VERIFICATION_DELAY_NOTE}
+        </>
+      }
+      onClose={onClose}
+      size="md"
+    >
+      <div className="flex flex-col gap-4 pt-3">
+        <DnsRecordsTable vanityDomain={vanityDomain} />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CopyButton
+            text={dnsInstructionsText(vanityDomain)}
+            label="Copy instructions"
+          />
+          <div className="flex items-center gap-2">
+            {validateCustomDomains && !isVerified && (
               <ValidateDomainsButton
                 deploymentName={vanityDomain.deploymentName}
                 disabled={!canValidate}
               />
             )}
+            <Button onClick={onClose}>Done</Button>
           </div>
-        </>
-      )}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function DnsRecordsTable({ vanityDomain }: { vanityDomain: DomainDnsTarget }) {
+  return (
+    <div className="overflow-x-auto rounded-lg border">
+      <table className="w-full text-left">
+        <thead className="border-b bg-background-tertiary text-xs text-content-primary">
+          <tr>
+            <th scope="col" className="px-3 py-2">
+              Type
+            </th>
+            <th scope="col" className="px-3 py-2">
+              Name
+            </th>
+            <th scope="col" className="px-3 py-2">
+              Value
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y">
+          {dnsRecords(vanityDomain).map((record) => (
+            <tr key={record.type}>
+              <td className="px-3 py-2">
+                <code className="text-sm">{record.type}</code>
+              </td>
+              <td className="px-3 py-2">
+                <code className="text-sm break-all">{record.name}</code>
+              </td>
+              <td className="px-3 py-2">
+                <code className="text-sm break-all">{record.value}</code>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -774,42 +843,48 @@ function ValidateDomainsButton({
   deploymentName: string;
   disabled: boolean;
 }) {
-  const validateVanityDomains = useValidateVanityDomains(deploymentName);
-  const [isValidating, setIsValidating] = useState(false);
+  const { isValidating, validate } = useValidateDomains(deploymentName);
   return (
     <Button
       type="button"
       variant="neutral"
       size="sm"
       disabled={disabled}
-      tip={
-        disabled
-          ? permissionDeniedTip(
-              "You do not have permission to validate custom domains.",
-              "deployment:customDomain:create",
-            )
-          : undefined
-      }
+      tip={disabled ? validateDeniedTip() : undefined}
       loading={isValidating}
-      onClick={async () => {
-        setIsValidating(true);
-        try {
-          await validateVanityDomains();
-        } catch (e) {
-          const error = e as { code?: string; message?: string };
-          toast(
-            "error",
-            error.code === "TooManyRequests"
-              ? "Too many validation attempts. Try again in a few minutes."
-              : (error.message ?? "Failed to validate custom domains."),
-          );
-        } finally {
-          setIsValidating(false);
-        }
-      }}
+      onClick={validate}
     >
       Check now
     </Button>
+  );
+}
+
+function useValidateDomains(deploymentName: string) {
+  const validateVanityDomains = useValidateVanityDomains(deploymentName);
+  const [isValidating, setIsValidating] = useState(false);
+  const validate = async () => {
+    setIsValidating(true);
+    try {
+      await validateVanityDomains();
+    } catch (e) {
+      const error = e as { code?: string; message?: string };
+      toast(
+        "error",
+        error.code === "TooManyRequests"
+          ? "Too many validation attempts. Try again in a few minutes."
+          : (error.message ?? "Failed to validate custom domains."),
+      );
+    } finally {
+      setIsValidating(false);
+    }
+  };
+  return { isValidating, validate };
+}
+
+function validateDeniedTip() {
+  return permissionDeniedTip(
+    "You do not have permission to validate custom domains.",
+    "deployment:customDomain:create",
   );
 }
 

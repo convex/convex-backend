@@ -28,8 +28,8 @@ import {
   LoadErrorState,
   TABLE_CELL,
   TABLE_HEADER_CELL,
-} from "./SettingsSheet";
-import { StatusDot } from "./StatusBadge";
+} from "elements/SettingsSheet";
+import { StatusDot } from "elements/StatusBadge";
 
 export const SYNC_DELAY_NOTE =
   "Directory changes can take up to an hour to sync, so this list may lag behind your identity provider.";

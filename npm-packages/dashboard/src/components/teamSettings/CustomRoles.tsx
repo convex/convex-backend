@@ -52,7 +52,7 @@ const StatementsEditor = lazy(() =>
 import {
   TABLE_CELL as CELL,
   TABLE_HEADER_CELL as HEADER_CELL,
-} from "./teamAuthentication/SettingsSheet";
+} from "elements/SettingsSheet";
 
 const BLANK_STATEMENT: RoleStatement = {
   effect: "allow",

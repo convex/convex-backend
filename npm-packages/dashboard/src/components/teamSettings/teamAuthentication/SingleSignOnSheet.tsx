@@ -32,7 +32,7 @@ import {
   LoadErrorState,
   SHEET_ROW,
   SettingsSheet,
-} from "./SettingsSheet";
+} from "elements/SettingsSheet";
 import { ConnectionStatusBadge } from "./StatusBadge";
 import { connectionProvider, useReportUnmappedProviders } from "./providers";
 

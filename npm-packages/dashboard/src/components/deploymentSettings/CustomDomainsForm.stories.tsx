@@ -17,8 +17,8 @@ const meta = {
   args: {
     team: {
       id: 1,
-      name: "Rap Genie",
-      slug: "rapgenie",
+      name: "Fellowship",
+      slug: "fellowship",
       suspended: false,
       referralCode: "RAPGENIE01",
     },
@@ -39,7 +39,7 @@ const meta = {
     hasEntitlement: true,
     vanityDomains: [
       {
-        domain: "api.rapgenie.net",
+        domain: "api.rivendell.example",
         requestDestination: "convexCloud" as const,
         deploymentName,
         creationTime: 0,
@@ -84,8 +84,10 @@ export const WithValidationError: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Add Domain" }));
+    const modal = within(canvasElement.ownerDocument.body);
     await userEvent.type(
-      canvas.getByPlaceholderText("Custom domain URL"),
+      await modal.findByPlaceholderText("api.example.com"),
       "asdf",
     );
   },
@@ -95,7 +97,7 @@ export const UnverifiedDomain: Story = {
   args: {
     vanityDomains: [
       {
-        domain: "rapgenie.net",
+        domain: "rivendell.example",
         requestDestination: "convexSite" as const,
         deploymentName,
         creationTime: 0,
@@ -115,5 +117,29 @@ export const UnverifiedDomain: Story = {
       isLoading: false,
     });
     mocked(useHasProjectAdminPermissions).mockReturnValue(true);
+  },
+};
+
+export const DevDeployment: Story = {
+  args: {
+    deployment: {
+      ...meta.args.deployment,
+      deploymentType: "dev" as const,
+      isDefault: false,
+      reference: "dev/frodo",
+    },
+  },
+  beforeEach() {
+    mocked(useCreateVanityDomain).mockReturnValue(fn());
+    mocked(useDeleteVanityDomain).mockReturnValue(fn());
+    mocked(useDeployments).mockReturnValue({
+      deployments: [],
+      isLoading: false,
+    });
+    mocked(useHasProjectAdminPermissions).mockReturnValue(true);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Add Domain" }));
   },
 };

@@ -35,7 +35,7 @@ import {
   LoadErrorState,
   SettingsSheet,
   SHEET_ROW,
-} from "./SettingsSheet";
+} from "elements/SettingsSheet";
 import { DirectoryStatusBadge } from "./StatusBadge";
 import { directoryProvider, useReportUnmappedProviders } from "./providers";
 

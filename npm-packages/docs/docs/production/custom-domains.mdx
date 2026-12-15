@@ -12,11 +12,11 @@ are accessed through the Deployment Settings page on any of your deployments.
 After you enter a domain, you will be shown which records to set on your DNS
 provider. Some popular DNS providers that you can use to buy a domain are
 Cloudflare and GoDaddy. We will verify your domain in the background, and once
-these records are set, you will see a green checkmark:
+these records are set, its status will change to Verified:
 
 <Screenshot story="docs/components/CustomDomains" alt="Add Custom Domain" />
 
-When you see that checkmark, your backend will now also serve traffic from that
+Once the domain is verified, your backend will now also serve traffic from that
 domain. The first request may take up to a minute because Convex will have to
 mint a new SSL certificate.
 
@@ -32,7 +32,7 @@ Reach out to support@convex.dev if you have any questions about getting set up!
 
 ## Changing your default domain
 
-On the same settings page, under _Override Environment Variables_, you can
+On the same settings page, under _Environment Variable Overrides_, you can
 change the default domains used for your deployment.
 
 To use a custom domain to serve your Convex functions, there's an additional
