@@ -83,6 +83,10 @@ pub static COMPONENT_GET_USER_IDENTITY_LOG_SAMPLE_RATIO: LazyLock<f64> =
 pub static MAX_UDF_EXECUTION: LazyLock<usize> =
     LazyLock::new(|| env_config("MAX_UDF_EXECUTION", 1000));
 
+/// How many failed UDF executions with distinct stack traces to keep in memory.
+pub static MAX_RECENT_ERRORS: LazyLock<usize> =
+    LazyLock::new(|| env_config("MAX_RECENT_ERRORS", 100));
+
 /// What is the metrics aggregation window for UDF metrics?
 pub static UDF_METRICS_BUCKET_WIDTH: LazyLock<Duration> =
     LazyLock::new(|| Duration::from_secs(env_config("UDF_METRICS_BUCKET_WIDTH_SECS", 60)));

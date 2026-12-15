@@ -174,6 +174,23 @@ pub async fn stream_function_logs(
     }
 }
 
+pub async fn recent_errors(
+    MtState(st): MtState<LocalAppState>,
+    ExtractIdentity(identity): ExtractIdentity,
+) -> Result<impl IntoResponse, HttpResponseError> {
+    let entries = st
+        .application
+        .function_log(&identity)?
+        .recent_errors()
+        .into_iter()
+        .map(|e| execution_to_json(e, true))
+        .collect::<anyhow::Result<_>>()?;
+    Ok(Json(StreamUdfExecutionResponse {
+        entries,
+        new_cursor: 0.0,
+    }))
+}
+
 fn usage_stats_to_json(
     stats: &usage_tracking::AggregatedFunctionUsageStats,
     memory_used_mb: u64,

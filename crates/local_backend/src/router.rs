@@ -91,6 +91,7 @@ use crate::{
     },
     http_actions::http_action_handler,
     logs::{
+        recent_errors,
         stream_function_logs,
         stream_udf_execution,
     },
@@ -361,6 +362,7 @@ pub fn router(st: LocalAppState) -> Router {
         .route("/schema_state/{schema_id}", get(schema_state))
         .route("/stream_udf_execution", get(stream_udf_execution))
         .route("/stream_function_logs", get(stream_function_logs))
+        .route("/recent_errors", get(recent_errors))
         .merge(import_routes())
         .layer(cli_cors());
 

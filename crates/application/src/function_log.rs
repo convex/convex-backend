@@ -104,6 +104,10 @@ use value::{
     sha256::Sha256Digest,
 };
 
+/// In bytes. Limits the message and the stack trace separately, so a long
+/// message can't crowd out the stack trace.
+const MAX_RECENT_ERROR_PART_LENGTH: usize = 8 << 10;
+
 pub enum OutstandingFunctionState {
     Running,
     Queued,
@@ -548,6 +552,7 @@ impl<RT: Runtime> FunctionExecutionLog<RT> {
             log: WithHeapSize::default(),
             log_waiters: vec![].into(),
             log_manager,
+            recent_errors: VecDeque::new(),
             metrics: MetricStore::new(
                 base_ts,
                 MetricStoreConfig {
@@ -2073,6 +2078,8 @@ struct Inner<RT: Runtime> {
     num_execution_completions: usize,
     log_waiters: WithHeapSize<Vec<oneshot::Sender<()>>>,
     log_manager: Arc<dyn LogSender>,
+    /// The latest failed execution for each stack trace, oldest first.
+    recent_errors: VecDeque<(String, FunctionExecution)>,
     metrics: MetricStore,
 }
 
@@ -2107,6 +2114,8 @@ impl<RT: Runtime> Inner<RT> {
 
         self.log_manager.send_logs(log_events);
 
+        self.record_recent_error(&execution);
+
         self.log
             .push_back((next_time, FunctionExecutionPart::Completion(execution)));
         self.num_execution_completions += 1;
@@ -2120,6 +2129,28 @@ impl<RT: Runtime> Inner<RT> {
             let _ = waiter.send(());
         }
         Ok(())
+    }
+
+    fn record_recent_error(&mut self, execution: &FunctionExecution) {
+        // A failed attempt that will be retried may still succeed.
+        if execution.will_retry == Some(true) {
+            return;
+        }
+        let Some(error) = execution.params.err() else {
+            return;
+        };
+        let (key, error) = truncate_recent_error(error);
+        self.recent_errors.retain(|(other, _)| *other != key);
+        let mut execution = execution.clone();
+        execution.log_lines = vec![].into();
+        match &mut execution.params {
+            UdfParams::Function { error: e, .. } => *e = Some(error),
+            UdfParams::Http { result, .. } => *result = Err(error),
+        }
+        self.recent_errors.push_back((key, execution));
+        if self.recent_errors.len() > *knobs::MAX_RECENT_ERRORS {
+            self.recent_errors.pop_front();
+        }
     }
 
     fn log_metrics_error(error: UdfMetricsError) {
@@ -2513,6 +2544,30 @@ impl<'a, RT: Runtime> FunctionEntriesLog<'a, RT> {
     pub fn latest_cursor(&self) -> CursorMs {
         self.log.latest_cursor()
     }
+
+    pub fn recent_errors(&self) -> Vec<FunctionExecution> {
+        let inner = self.log.inner.lock();
+        inner.recent_errors.iter().map(|(_, e)| e.clone()).collect()
+    }
+}
+
+fn truncate_recent_error(error: &JsError) -> (String, JsError) {
+    let truncate = |mut text: String| {
+        text.truncate(text.floor_char_boundary(MAX_RECENT_ERROR_PART_LENGTH));
+        text
+    };
+    let message = truncate(error.message.clone());
+    let stack = truncate(
+        error
+            .frames
+            .as_ref()
+            .map_or_else(String::new, |frames| frames.to_string()),
+    );
+    if stack.is_empty() {
+        return (message.clone(), JsError::from_message(message));
+    }
+    let text = format!("{message}\n{}", stack.trim_end());
+    (stack, JsError::from_message(text))
 }
 
 fn udf_metric_name(identifier: &UdfIdentifier) -> String {
