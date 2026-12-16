@@ -42,8 +42,11 @@ pub use fold::{
     FoldProgress,
     FoldStats,
 };
-pub(crate) use names::current_view_name;
 pub use names::current_view_of;
+pub(crate) use names::{
+    current_view_name,
+    folded_name,
+};
 pub use writer::{
     CurrentTable,
     FoldSchedule,

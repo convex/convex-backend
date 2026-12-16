@@ -4,13 +4,17 @@
 //! state for query engines; a mirror interrupted by a crash is finished by
 //! the next page.
 
-use std::collections::{
-    BTreeMap,
-    HashMap,
+use std::{
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
+    iter,
 };
 
 use anyhow::{
     bail,
+    ensure,
     Context,
     Result,
 };
@@ -19,6 +23,7 @@ use aws_sdk_glue::types::{
     Column,
     DatabaseInput,
     StorageDescriptor,
+    Table,
     TableInput,
 };
 use aws_sdk_s3::{
@@ -62,6 +67,7 @@ use crate::iceberg::{
         TS_COLUMN,
     },
     current_view_name,
+    folded_name,
     CurrentTable,
     S3Destination,
     TableState,
@@ -118,22 +124,114 @@ impl ExportState {
         })
     }
 
-    /// Whether `publish` should drop a Glue table with `parameters` that the
-    /// state does not list: one a Convex export wrote, and not this export at
-    /// this page or later.
-    fn is_stale(&self, export_id: &str, parameters: Option<&HashMap<String, String>>) -> bool {
-        parameters
-            .is_some_and(|p| p.contains_key(EXPORT_ID_PARAMETER) && !self.published(export_id, p))
+    /// The Glue writes that make `listed`, the tables Glue holds now, match
+    /// this state.
+    ///
+    /// A table that already points at its metadata file, or that a later
+    /// page of this export published, is left alone. A slow mirror then
+    /// cannot move Glue backward. Tables a Convex export wrote that the state
+    /// does not list are dropped, unless this page of this export or a later
+    /// one published them.
+    fn glue_plan(&self, export_id: &str, mut listed: BTreeMap<String, Table>) -> Result<GluePlan> {
+        let mut writes = BTreeMap::new();
+        for (name, table) in &self.tables {
+            let log = (
+                name.clone(),
+                GlueWrite {
+                    metadata_location: table.metadata.clone(),
+                    view: Some(current_view_name(name)),
+                    kind: GlueWriteKind::Create,
+                },
+            );
+            let folded = table.current.as_ref().map(|current| {
+                (
+                    folded_name(name),
+                    GlueWrite {
+                        metadata_location: current.metadata.clone(),
+                        view: None,
+                        kind: GlueWriteKind::Create,
+                    },
+                )
+            });
+            for (name, mut write) in iter::once(log).chain(folded) {
+                if let Some(glue) = listed.remove(&name) {
+                    let parameters = glue.parameters.unwrap_or_default();
+                    // A table no Convex export wrote is the customer's, even when
+                    // its name matches ours.
+                    ensure!(
+                        parameters.contains_key(EXPORT_ID_PARAMETER),
+                        ErrorMetadata::bad_request(
+                            "S3ExportForeignTable",
+                            format!(
+                                "Glue table {name} wasn't created by Convex, but the export needs \
+                                 its name. Delete it and the export will pick back up on its own."
+                            ),
+                        )
+                    );
+                    let previous_metadata_location = parameters.get("metadata_location").cloned();
+                    if previous_metadata_location.as_ref() == Some(&write.metadata_location)
+                        || !self.glue_may_be_behind(published_page(export_id, &parameters))
+                    {
+                        continue;
+                    }
+                    write.kind = GlueWriteKind::Update {
+                        previous_metadata_location,
+                        version_id: glue.version_id,
+                    };
+                }
+                writes.insert(name, write);
+            }
+        }
+        let drops = listed
+            .into_iter()
+            .filter(|(_, glue)| {
+                glue.parameters().is_some_and(|parameters| {
+                    parameters.contains_key(EXPORT_ID_PARAMETER)
+                        && self.glue_is_stale(published_page(export_id, parameters))
+                })
+            })
+            .map(|(name, _)| name)
+            .collect();
+        Ok(GluePlan { writes, drops })
     }
 
-    /// Whether `export_id` published this Glue table at `page` or later.
-    fn published(&self, export_id: &str, parameters: &HashMap<String, String>) -> bool {
-        parameters.get(EXPORT_ID_PARAMETER).map(String::as_str) == Some(export_id)
-            && parameters
-                .get(PAGE_PARAMETER)
-                .and_then(|page| page.parse::<u64>().ok())
-                .is_some_and(|page| page >= self.page)
+    fn glue_may_be_behind(&self, published_page: Option<u64>) -> bool {
+        published_page.is_none_or(|page| page <= self.page)
     }
+
+    fn glue_is_stale(&self, published_page: Option<u64>) -> bool {
+        published_page.is_none_or(|page| page < self.page)
+    }
+}
+
+fn published_page(export_id: &str, parameters: &HashMap<String, String>) -> Option<u64> {
+    if parameters.get(EXPORT_ID_PARAMETER).map(String::as_str) != Some(export_id) {
+        return None;
+    }
+    parameters.get(PAGE_PARAMETER)?.parse().ok()
+}
+
+#[derive(Debug, PartialEq)]
+struct GluePlan {
+    writes: BTreeMap<String, GlueWrite>,
+    drops: Vec<String>,
+}
+
+#[derive(Debug, PartialEq)]
+struct GlueWrite {
+    metadata_location: String,
+    // experimental prototype: athena materialized view
+    view: Option<String>,
+    kind: GlueWriteKind,
+}
+
+#[derive(Debug, PartialEq)]
+enum GlueWriteKind {
+    Create,
+    Update {
+        previous_metadata_location: Option<String>,
+        version_id: Option<String>,
+    },
 }
 
 impl TryFrom<ExportState> for pb_state::ExportState {
@@ -339,11 +437,8 @@ impl ExportStore {
         }
     }
 
-    /// Makes Glue match `state`. Tables a Convex export wrote that the state
-    /// does not list are dropped; anything else the customer keeps in this
-    /// database is left alone. Requires one writer per
-    /// database: a table already at this export's page or later is left
-    /// alone, so a slow mirror cannot move Glue backward.
+    /// Makes Glue match `state`, as [`ExportState::glue_plan`] describes.
+    /// Requires one writer per database.
     ///
     /// `schemas` holds the schemas of the tables this page's writer changed,
     /// by metadata file. It is empty for the mirror that finishes a crashed
@@ -356,77 +451,13 @@ impl ExportStore {
         schemas: &HashMap<String, SchemaRef>,
     ) -> Result<()> {
         self.ensure_database().await?;
-        let mut published = BTreeMap::new();
-        let mut pages = self
-            .glue
-            .get_tables()
-            .database_name(&self.database)
-            .into_paginator()
-            .send();
-        while let Some(page) = pages.next().await {
-            let page = page.map_err(|e| aws_error(e, "list the Glue tables"))?;
-            for table in page.table_list.unwrap_or_default() {
-                published.insert(table.name().to_owned(), table);
-            }
-            anyhow::ensure!(
-                published.len() <= MAX_LISTED_TABLES,
-                ErrorMetadata::bad_request(
-                    "S3ExportGlueDatabaseTooLarge",
-                    format!(
-                        "The export's Glue database {} holds too many tables (over \
-                         {MAX_LISTED_TABLES})",
-                        self.database
-                    ),
-                )
-            );
-        }
-        // Every table is checked before any write, so a foreign table stops
-        // the mirror with Glue untouched.
-        let mut writes = Vec::new();
-        for (name, table) in &state.tables {
-            let location = &table.metadata;
-            let Some(current) = published.remove(name) else {
-                writes.push((name.clone(), location.clone(), None));
-                continue;
-            };
-            let parameters = current.parameters.unwrap_or_default();
-            // A table no Convex export wrote is the customer's, even when its
-            // name matches ours.
-            anyhow::ensure!(
-                parameters.contains_key(EXPORT_ID_PARAMETER),
-                ErrorMetadata::bad_request(
-                    "S3ExportForeignTable",
-                    format!(
-                        "Glue table {name} wasn't created by Convex, but the export needs its \
-                         name. Delete it and the export will pick back up on its own."
-                    ),
-                )
-            );
-            let previous = parameters.get("metadata_location").cloned();
-            // Most pages change few tables.
-            if previous.as_deref() == Some(location.as_str())
-                || state.published(&self.export_id, &parameters)
-            {
-                continue;
-            }
-            writes.push((
-                name.clone(),
-                location.clone(),
-                Some((previous, current.version_id)),
-            ));
-        }
-        // Each write touches one Glue table, so the writes are independent.
-        stream::iter(writes)
-            .map(|(name, location, current)| {
-                self.write_table(state, schemas, name, location, current)
-            })
+        let plan = state.glue_plan(&self.export_id, self.list_tables().await?)?;
+        stream::iter(plan.writes)
+            .map(|(name, write)| self.write_table(state, schemas, name, write))
             .buffer_unordered(*S3_EXPORT_GLUE_CONCURRENCY)
             .try_collect::<()>()
             .await?;
-        for (name, table) in published {
-            if !state.is_stale(&self.export_id, table.parameters()) {
-                continue;
-            }
+        for name in plan.drops {
             self.glue
                 .delete_table()
                 .database_name(&self.database)
@@ -438,62 +469,89 @@ impl ExportStore {
         Ok(())
     }
 
-    /// Creates `name` in Glue at `location`, or updates it when `current`
-    /// holds its previous metadata location and Glue version.
+    async fn list_tables(&self) -> Result<BTreeMap<String, Table>> {
+        let mut listed = BTreeMap::new();
+        let mut pages = self
+            .glue
+            .get_tables()
+            .database_name(&self.database)
+            .into_paginator()
+            .send();
+        while let Some(page) = pages.next().await {
+            let page = page.map_err(|e| aws_error(e, "list the Glue tables"))?;
+            for table in page.table_list.unwrap_or_default() {
+                listed.insert(table.name().to_owned(), table);
+            }
+            ensure!(
+                listed.len() <= MAX_LISTED_TABLES,
+                ErrorMetadata::bad_request(
+                    "S3ExportGlueDatabaseTooLarge",
+                    format!(
+                        "The export's Glue database {} holds too many tables (over \
+                         {MAX_LISTED_TABLES})",
+                        self.database
+                    ),
+                )
+            );
+        }
+        Ok(listed)
+    }
+
     #[fastrace::trace]
     async fn write_table(
         &self,
         state: &ExportState,
         schemas: &HashMap<String, SchemaRef>,
         name: String,
-        location: String,
-        current: Option<(Option<String>, Option<String>)>,
+        write: GlueWrite,
     ) -> Result<()> {
-        let columns = match schemas.get(&location) {
+        let columns = match schemas.get(&write.metadata_location) {
             Some(schema) => glue_columns(schema)?,
-            None => self.read_glue_columns(&location).await?,
+            None => self.read_glue_columns(&write.metadata_location).await?,
         };
         // experimental prototype: athena materialized view
-        let view = view_input(&self.database, &name, &columns);
-        let Some((previous, version_id)) = current else {
-            self.glue
-                .create_table()
-                .database_name(&self.database)
-                .table_input(table_input(
-                    &name,
-                    &location,
-                    None,
-                    columns,
-                    &self.export_id,
-                    state,
-                )?)
-                .send()
-                .await
-                .map_err(|e| aws_error(e, "create a Glue table"))?;
-            self.write_view(view).await;
-            return Ok(());
-        };
-        let mut update = self
-            .glue
-            .update_table()
-            .database_name(&self.database)
-            .table_input(table_input(
+        let view = write
+            .view
+            .as_deref()
+            .map(|view| view_input(&self.database, &name, view, &columns));
+        let input = |previous_metadata_location| {
+            table_input(
                 &name,
-                &location,
-                previous.as_deref(),
+                &write.metadata_location,
+                previous_metadata_location,
                 columns,
                 &self.export_id,
                 state,
-            )?)
-            .skip_archive(true);
-        if let Some(version_id) = version_id {
-            update = update.version_id(version_id);
+            )
+        };
+        match write.kind {
+            GlueWriteKind::Create => {
+                self.glue
+                    .create_table()
+                    .database_name(&self.database)
+                    .table_input(input(None)?)
+                    .send()
+                    .await
+                    .map_err(|e| aws_error(e, "create a Glue table"))?;
+            },
+            GlueWriteKind::Update {
+                previous_metadata_location,
+                version_id,
+            } => {
+                self.glue
+                    .update_table()
+                    .database_name(&self.database)
+                    .table_input(input(previous_metadata_location.as_deref())?)
+                    .skip_archive(true)
+                    .set_version_id(version_id)
+                    .send()
+                    .await
+                    .map_err(|e| aws_error(e, "update a Glue table"))?;
+            },
         }
-        update
-            .send()
-            .await
-            .map_err(|e| aws_error(e, "update a Glue table"))?;
-        self.write_view(view).await;
+        if let Some(view) = view {
+            self.write_view(view).await;
+        }
         Ok(())
     }
 
@@ -677,7 +735,7 @@ fn glue_columns(schema: &Schema) -> Result<Vec<Column>> {
 }
 
 // experimental prototype: athena materialized view
-fn view_input(database: &str, table: &str, columns: &[Column]) -> Result<TableInput> {
+fn view_input(database: &str, table: &str, view: &str, columns: &[Column]) -> Result<TableInput> {
     let quote = |name: &str| format!("\"{}\"", name.replace('"', "\"\""));
     let mut names = Vec::new();
     let mut view_columns = Vec::new();
@@ -713,7 +771,7 @@ fn view_input(database: &str, table: &str, columns: &[Column]) -> Result<TableIn
         "columns": view_columns,
     });
     Ok(TableInput::builder()
-        .name(current_view_name(table))
+        .name(view)
         .table_type("VIRTUAL_VIEW")
         .view_original_text(format!(
             "/* Presto View: {} */",
