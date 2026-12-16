@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Components can now declare `v.function()` environment variables.
 - When a coding agent runs `npx convex dev` without a Convex login, the CLI now
   points it to https://convex.dev/auth.md, which explains how to get a cloud
   deployment without an account. With `--once`, it prints again on exit; in
