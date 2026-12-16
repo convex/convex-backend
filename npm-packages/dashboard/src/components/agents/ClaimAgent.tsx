@@ -187,8 +187,9 @@ export function ClaimAgent() {
           <h3>Claim your agent's Convex project</h3>
           <p className="text-sm text-content-secondary">
             Your agent created a Convex project before it had an account.
-            Claiming it moves that project into the team you choose, and your
-            agent will be able to do anything you can do in it.
+            Claiming it moves that project into the team you choose. Your agent
+            can keep building in that project, but it can't manage your team,
+            billing, or other projects.
           </p>
         </div>
         <TextInput
