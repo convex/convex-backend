@@ -3866,6 +3866,8 @@
           "deleteTeamDomain",
           "createCustomDomain",
           "deleteCustomDomain",
+          "createWildcardDomain",
+          "deleteWildcardDomain",
           "startManualCloudBackup",
           "restoreFromCloudBackup",
           "configurePeriodicBackup",
@@ -7154,6 +7156,9 @@
           "team:domain:create",
           "team:domain:delete",
           "team:domain:view",
+          "team:wildcardDomain:create",
+          "team:wildcardDomain:delete",
+          "team:wildcardDomain:view",
           "team:projectTags:view",
           "team:token:create",
           "team:token:update",
@@ -7638,6 +7643,8 @@
           "teamMaxVectorBandwidth",
           "customDomainsEnabled",
           "maxCustomDomains",
+          "wildcardDomainsEnabled",
+          "maxWildcardDomains",
           "periodicBackupsEnabled",
           "maxCloudBackups",
           "maxChefTokens",
@@ -7708,6 +7715,13 @@
             "type": "boolean"
           },
           "maxCustomDomains": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "wildcardDomainsEnabled": {
+            "type": "boolean"
+          },
+          "maxWildcardDomains": {
             "type": "integer",
             "format": "int64"
           },

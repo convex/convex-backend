@@ -279,6 +279,24 @@ function EntryAction({
           )}
         </span>
       );
+    case "team:wildcardDomain:create":
+      return (
+        <span>
+          added {metadata.current?.domain ? "the" : "a"} wildcard domain{" "}
+          {metadata.current?.domain && (
+            <span className="font-semibold">*.{metadata.current.domain}</span>
+          )}
+        </span>
+      );
+    case "team:wildcardDomain:delete":
+      return (
+        <span>
+          removed {metadata.previous?.domain ? "the" : "a"} wildcard domain{" "}
+          {metadata.previous?.domain && (
+            <span className="font-semibold">*.{metadata.previous.domain}</span>
+          )}
+        </span>
+      );
     case "deployment:create": {
       const deploymentType =
         metadata.current?.deploymentType ?? metadata.current?.type;

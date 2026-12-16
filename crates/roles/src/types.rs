@@ -275,6 +275,10 @@ pub enum RolePolicyAction {
     CreateTeamDomain,
     DeleteTeamDomain,
     ViewTeamDomains,
+    // Wildcard Domains
+    CreateWildcardDomain,
+    DeleteWildcardDomain,
+    ViewWildcardDomains,
     /// Reads the tags on the team's projects, and lists every tag on them,
     /// including tags carried only by projects the member can't view.
     ViewProjectTags,
@@ -447,8 +451,11 @@ impl RolePolicyAction {
             | P::ApplyReferralCode
             | P::ViewTeamAuditLog
             | P::CreateTeamDomain
+            | P::CreateWildcardDomain
             | P::DeleteTeamDomain
+            | P::DeleteWildcardDomain
             | P::ViewTeamDomains
+            | P::ViewWildcardDomains
             | P::ViewProjectTags
             | P::ViewUsage => Path::Singleton(ResourceKind::Team),
             // Billing singletons.
@@ -680,8 +687,11 @@ impl RolePolicyAction {
             P::ViewInvoices => S::ViewInvoices,
             P::ViewTeamAuditLog => S::ViewTeamAuditLog,
             P::CreateTeamDomain => S::CreateTeamDomain,
+            P::CreateWildcardDomain => S::CreateWildcardDomain,
             P::DeleteTeamDomain => S::DeleteTeamDomain,
+            P::DeleteWildcardDomain => S::DeleteWildcardDomain,
             P::ViewTeamDomains => S::ViewTeamDomains,
+            P::ViewWildcardDomains => S::ViewWildcardDomains,
             P::ViewProjectTags => S::ViewProjectTags,
             P::CreateTeamAccessToken { .. } => S::CreateTeamAccessToken,
             P::UpdateTeamAccessToken { .. } => S::UpdateTeamAccessToken,
@@ -893,6 +903,16 @@ pub enum RoleStatementAction {
     #[serde(rename = "team:domain:view")]
     #[strum(serialize = "team:domain:view")]
     ViewTeamDomains,
+    // Wildcard Domains
+    #[serde(rename = "team:wildcardDomain:create")]
+    #[strum(serialize = "team:wildcardDomain:create")]
+    CreateWildcardDomain,
+    #[serde(rename = "team:wildcardDomain:delete")]
+    #[strum(serialize = "team:wildcardDomain:delete")]
+    DeleteWildcardDomain,
+    #[serde(rename = "team:wildcardDomain:view")]
+    #[strum(serialize = "team:wildcardDomain:view")]
+    ViewWildcardDomains,
     // Project Tags
     #[serde(rename = "team:projectTags:view")]
     #[strum(serialize = "team:projectTags:view")]
@@ -1104,8 +1124,11 @@ impl RoleStatementAction {
             | A::DeleteTeam
             | A::ViewTeamAuditLog
             | A::CreateTeamDomain
+            | A::CreateWildcardDomain
             | A::DeleteTeamDomain
+            | A::DeleteWildcardDomain
             | A::ViewTeamDomains
+            | A::ViewWildcardDomains
             | A::ViewProjectTags
             | A::ViewUsage => ResourceKind::Team,
             // Billing

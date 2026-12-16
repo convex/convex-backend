@@ -76,6 +76,8 @@ export const Primary: Story = {
       logStreamingEnabled: true,
       customDomainsEnabled: true,
       maxCustomDomains: 100,
+      wildcardDomainsEnabled: false,
+      maxWildcardDomains: 2,
       customRolesEnabled: true,
       customAuditLogsInLogStreamsConfigEnabled: true,
       streamingExportEnabled: true,

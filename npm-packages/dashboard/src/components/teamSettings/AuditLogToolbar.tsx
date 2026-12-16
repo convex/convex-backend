@@ -17,6 +17,8 @@ const AUDIT_LOG_ACTIONS = [
   "team:token:view",
   "team:domain:create",
   "team:domain:delete",
+  "team:wildcardDomain:create",
+  "team:wildcardDomain:delete",
   "team:disableExceedingSpendingLimits",
   "team:applyReferralCode",
   "project:create",
