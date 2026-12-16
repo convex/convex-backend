@@ -22,7 +22,7 @@ export default async function handler(
   const callbackUrl = new URL(
     `${
       process.env.WORKOS_REDIRECT_URI ||
-      `https://${process.env.WORKOS_REDIRECT_URI_OVERRIDE}`
+      `https://${process.env.VERCEL_BRANCH_URL}`
     }/api/auth/callback`,
   );
   // The nonce cookie is per host, so start login on the callback's host.
