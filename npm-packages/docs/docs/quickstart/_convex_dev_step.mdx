@@ -7,7 +7,9 @@ to create a deployment in the cloud.
 
 Coding agents get a local deployment automatically
 ([Agent Mode](/cli/agent-mode)). You can link it to an account later with{" "}
-<code>{props.cli ?? "npx"} convex login</code>.
+<code>{props.cli ?? "npx"} convex login</code>. To put the app online for a user
+with no Convex account, agents should follow
+[auth.md](https://convex.dev/auth.md).
 
 <code>{props.cli ?? "npx"} convex dev</code> creates a{" "}
 <code>{props.functionsDir ?? "convex/"}</code> folder for your backend functions

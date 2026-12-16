@@ -20,21 +20,24 @@ Agents run Convex CLI commands, they can't log in. And if you do log in for
 them, the agent will use your default dev deployment to develop, conflicting
 with your own changes!
 
-You have two options for giving an agent its own isolated Convex environment:
+## Which deployment an agent should use \{#which-deployment}
 
-1. **Local backend** — the agent runs Convex locally, storing its data in a
-   `.convex/` folder. Best for ephemeral agents that don't require webhooks or
-   default environment variables.
-2. **Cloud dev deployment per agent** — the agent gets its own real Convex cloud
-   deployment. Best when the agent needs default environment variables, inbound
-   public http traffic, such as webhooks, or integrations that don't run
-   locally.
+| Situation                                                                                                       | Use                                                                                                 |
+| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| You're logged in and working with the agent on your own machine.                                                | Your own dev deployment. Run `npx convex dev` as usual.                                             |
+| The agent only needs to write and test code on the machine it runs on.                                          | A [local backend](#local-backend). It needs no login, and nobody else can reach it.                 |
+| The app has to be online, and the agent has no Convex login or deploy key.                                      | [auth.md](#auth-md). The agent gets a temporary cloud project, which you keep by claiming it.       |
+| The project is already on Convex, and the agent needs webhooks, default environment variables or the dashboard. | A [cloud dev deployment per agent](#cloud-dev-deployment-per-agent), with a deploy key you give it. |
+
+An agent can start on a local backend and follow auth.md later, when the app has
+to go online.
 
 ## Local backend
 
 The CLI will spin up a separate Convex backend on the VM where the agent is
 working ([anonymous development](/cli/local-deployments-for-dev.mdx)), with no
-need for a Convex login or deploy key.
+need for a Convex login or deploy key. This backend only runs on the VM. It
+stores its data in a `.convex/` folder and can't receive webhooks.
 
 A typical setup script:
 
@@ -57,6 +60,23 @@ In non-interactive shells (the typical case for an agent's setup script),
 `npx convex` will never prompt the agent to log in — when no deployment is
 already configured and `CONVEX_DEPLOY_KEY` isn't set, the CLI defaults to
 provisioning a local deployment automatically.
+
+## Cloud project without a Convex account \{#auth-md}
+
+[auth.md](https://convex.dev/auth.md) is a set of instructions for the agent.
+The agent registers itself, gets a cloud project with one dev deployment, and
+creates its own deploy key. Nobody has to log in first.
+
+The project expires after 5 days unless you claim it. To claim it, open the link
+the agent gives you, sign in or sign up for Convex, and paste the code the page
+shows you back to the agent. The project moves to your team and no longer
+expires.
+
+Ask for it in your prompt if the agent doesn't find it by itself:
+
+```text
+Build a todo app on Convex and put it online. I don't have a Convex account, so follow https://convex.dev/auth.md.
+```
 
 ## Cloud dev deployment per agent
 
