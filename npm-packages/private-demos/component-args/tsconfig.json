@@ -1,5 +1,5 @@
 {
   "extends": "./convex/tsconfig.json",
-  "include": ["convex", "jobs"],
-  "exclude": ["convex/_generated", "jobs/_generated"]
+  "include": ["convex", "jobs", "notify"],
+  "exclude": ["convex/_generated", "jobs/_generated", "notify/_generated"]
 }

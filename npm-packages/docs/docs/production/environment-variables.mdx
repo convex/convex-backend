@@ -5,6 +5,8 @@ sidebar_position: 2
 description: "Declare, store, and access environment variables in Convex"
 ---
 
+import appConfig from "!!raw-loader!@site/../private-demos/component-args/convex/convex.config.ts";
+
 Environment variables are key-value pairs that are useful for storing values you
 wouldn't want to put in code or in a table, such as an API key. You can set
 environment variables in Convex through the dashboard and access them in
@@ -167,6 +169,12 @@ You can also populate component environment variables via literal values:
 // Pass a literal value
 app.use(myComponent, { env: { LOG_SEVERITY: "debug" } });
 ```
+
+If the component declares an environment variable with `v.function()`, pass a
+reference to one of your functions or to a function that another component
+exports:
+
+<Snippet source={appConfig} snippet="useJobs" title="convex/convex.config.ts" />
 
 See
 [Authoring Components: Environment Variables](/components/authoring.mdx#environment-variables)

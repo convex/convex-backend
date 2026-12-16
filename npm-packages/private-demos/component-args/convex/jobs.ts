@@ -33,3 +33,12 @@ export const saveCount = internalMutation({
   },
 });
 // @snippet end start
+
+export const onEvent = internalMutation({
+  args: { jobId: v.string() },
+  returns: v.null(),
+  handler: async () => {
+    // ...
+    return null;
+  },
+});

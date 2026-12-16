@@ -8,6 +8,8 @@ description: "Creating new components"
 import jobsSchema from "!!raw-loader!@site/../private-demos/component-args/jobs/schema.ts";
 import jobsLib from "!!raw-loader!@site/../private-demos/component-args/jobs/lib.ts";
 import appJobs from "!!raw-loader!@site/../private-demos/component-args/convex/jobs.ts";
+import jobsConfig from "!!raw-loader!@site/../private-demos/component-args/jobs/convex.config.ts";
+import appConfig from "!!raw-loader!@site/../private-demos/component-args/convex/convex.config.ts";
 
 Building a Convex Component lets you package up Convex functions, schemas, and
 persistent state into a reusable module that you or other developers can drop
@@ -329,6 +331,24 @@ component instance and only exist at runtime. Read them inside function handlers
 rather than at module scope: module-scope code also runs during deployment
 analysis, where these values are not yet defined.
 
+#### Function environment variables
+
+A component can declare an environment variable with
+[`v.function()`](/functions/validation.mdx#function-handles) to receive a
+function handle:
+
+<Snippet source={jobsConfig} snippet="env" title="jobs/convex.config.ts" />
+
+The parent of the component passes a function reference into a `v.function()`
+environment variable:
+
+<Snippet source={appConfig} snippet="useJobs" title="convex/convex.config.ts" />
+
+Inside the component, the environment variable is a type-safe
+[function handle](#function-handles):
+
+<Snippet source={jobsLib} snippet="complete" title="jobs/lib.ts" />
+
 ### HTTP Actions
 
 Components can define their own `http.ts` file with HTTP routes, just like the
@@ -507,8 +527,8 @@ Find out more information about function validation
 
 ### Static configuration
 
-If your configuration can be expressed as strings or unions of string literals,
-consider using the environment variables support covered above.
+If your configuration can be expressed as strings, unions of string literals, or
+functions, consider using the environment variables support covered above.
 
 For other types of configuration values, a common pattern is to have a "globals"
 table with a single document that contains the configuration. You can then

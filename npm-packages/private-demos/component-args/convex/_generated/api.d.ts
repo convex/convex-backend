@@ -49,5 +49,7 @@ export declare const internal: FilterApi<
 >;
 
 export declare const components: {
+  notify: import("../../notify/_generated/component.js").ComponentApi<"notify">;
   jobs: import("../../jobs/_generated/component.js").ComponentApi<"jobs">;
+  notifiedJobs: import("../../jobs/_generated/component.js").ComponentApi<"notifiedJobs">;
 };

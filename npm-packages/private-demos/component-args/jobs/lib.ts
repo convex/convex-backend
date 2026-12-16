@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import { env, mutation, query } from "./_generated/server";
 
 // @snippet start enqueue
 export const enqueue = mutation({
@@ -16,6 +16,15 @@ export const enqueue = mutation({
   },
 });
 // @snippet end enqueue
+
+// @snippet start complete
+export const complete = mutation({
+  args: { jobId: v.string() },
+  handler: async (ctx, { jobId }) => {
+    await ctx.runMutation(env.ON_EVENT, { jobId });
+  },
+});
+// @snippet end complete
 
 // @snippet start hookFunctions
 export const addHook = mutation({

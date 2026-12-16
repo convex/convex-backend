@@ -33,6 +33,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         any,
         Name
       >;
+      complete: FunctionReference<
+        "mutation",
+        "internal",
+        { jobId: string },
+        any,
+        Name
+      >;
       enqueue: FunctionReference<
         "mutation",
         "internal",

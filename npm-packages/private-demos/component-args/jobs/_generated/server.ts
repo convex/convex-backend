@@ -39,6 +39,11 @@ import type { DataModel } from "./dataModel.js";
 type Env = {
   readonly CONVEX_CLOUD_URL: string;
   readonly CONVEX_SITE_URL: string;
+  readonly ON_EVENT: import("convex/server").FunctionHandle_future<
+    "mutation",
+    { jobId: string },
+    null
+  >;
 };
 
 /**
