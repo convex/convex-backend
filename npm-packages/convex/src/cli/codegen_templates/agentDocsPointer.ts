@@ -13,6 +13,8 @@ export const AGENT_DOCS_FIRST_PAGE = "what-to-use-when.md";
 /** Lists every page in the bundle by title, written by `build-docs.mjs`. */
 export const AGENT_DOCS_INDEX_PAGE = "index.md";
 
+export const AGENT_DOCS_AUTH_PAGE = "auth.md";
+
 function agentDocsBlockBody(docsDir: string): string {
   return `## This is NOT the Convex you know
 
@@ -20,19 +22,24 @@ function agentDocsBlockBody(docsDir: string): string {
 This version of Convex may differ from your training data: APIs, conventions and
 recommended components may all have changed. Before writing any Convex code,
 read \`${docsDir}${AGENT_DOCS_FIRST_PAGE}\` first, then the relevant
-guide in \`${docsDir}\`. They match the installed version.`;
+guide in \`${docsDir}\`. They match the installed version.
+
+<!-- prettier-ignore -->
+If your user has no Convex account, \`npx convex dev\` runs a backend on this
+machine only. To put the app online without an account, follow
+\`${docsDir}${AGENT_DOCS_AUTH_PAGE}\`.`;
 }
 
 /**
  * The block `npx convex dev` keeps in AGENTS.md when a coding agent runs
- * it (`deploy` only prints a hint). It only points at the docs shipped in the convex
+ * it (`deploy` only prints a hint). It points at the docs shipped in the convex
  * npm package, so it stays the same across releases while the docs it points
  * at track the installed version.
  *
  * The first paragraph is the wording that matched or beat the AI files
  * guidelines on every task in our agent evals; change it only with a new eval.
  * The opt-out is an HTML comment so it stays out of that paragraph and out of
- * the rendered file. Prettier leaves the first paragraph alone so hoisted
+ * the rendered file. Prettier leaves the paragraphs with paths alone so hoisted
  * package paths of different lengths keep the same wrapping.
  *
  * `docsDir` is the path to the package's `docs/` folder relative to the

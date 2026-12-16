@@ -32,6 +32,7 @@ import {
 } from "./docs-slim.mjs";
 // From the build `prepack` runs first, so the CLI and this script agree on it.
 import {
+  AGENT_DOCS_AUTH_PAGE,
   AGENT_DOCS_FIRST_PAGE,
   AGENT_DOCS_INDEX_PAGE,
 } from "../dist/esm/cli/codegen_templates/agentDocsPointer.js";
@@ -42,6 +43,7 @@ const siteDir = path.join(convexDir, "..", "docs");
 const sourceDir = path.join(siteDir, "docs");
 const outDir = path.join(convexDir, "docs");
 const SITE = "https://docs.convex.dev";
+const AUTH_MD_URL = "https://convex.dev/auth.md";
 
 // The page AGENTS.md tells agents to read first. It lives at
 // `recipes/what-to-use-when.mdx` in the docs source and goes at the top of the
@@ -124,6 +126,15 @@ const outByRoute = new Map(
 // The docs page each bundle page comes from, for links relative to it.
 const sourceOf = new Map(pages.map((page) => [page.out, page]));
 
+// Kept out of `pages`, where its name would claim the site's `/auth` route.
+const authMd = {
+  relative: AGENT_DOCS_AUTH_PAGE,
+  source: withLiveCopyNote(
+    readText(path.join(siteDir, "static", AGENT_DOCS_AUTH_PAGE)),
+  ),
+  out: AGENT_DOCS_AUTH_PAGE,
+};
+
 let firstPageContent = "";
 for (const page of pages) {
   if (page.out === AGENT_DOCS_FIRST_PAGE) {
@@ -145,6 +156,7 @@ if (pages.some((page) => page.out === AGENT_DOCS_INDEX_PAGE)) {
     `build-docs: a docs page would overwrite ${AGENT_DOCS_INDEX_PAGE}.`,
   );
 }
+write(AGENT_DOCS_AUTH_PAGE, authMd.source);
 const indexContent = pageIndex();
 assertDocsBudgets({ firstPageContent, indexContent });
 write(AGENT_DOCS_INDEX_PAGE, indexContent);
@@ -166,7 +178,7 @@ function pageIndex() {
     page.out.startsWith("convex-auth-api/"),
   );
   return buildGroupedIndex({
-    pages,
+    pages: [...pages, authMd],
     firstPage: AGENT_DOCS_FIRST_PAGE,
     indexPage: AGENT_DOCS_INDEX_PAGE,
     titleOf,
@@ -258,6 +270,7 @@ function rewriteLinks(body, from) {
  * pages (images and the like).
  */
 function rewriteLink(target, from, source) {
+  if (target === AUTH_MD_URL) return localLink(AGENT_DOCS_AUTH_PAGE, from, "");
   if (target.startsWith(SITE) || target.startsWith("/"))
     return rewriteSiteLink(target, from);
   if (/^[a-z][a-z0-9+.-]*:|^#|^\/\//i.test(target)) return null;
@@ -352,6 +365,11 @@ function write(relative, content) {
   fs.writeFileSync(target, content);
 }
 
+function withLiveCopyNote(source) {
+  const note = `This copy came with the installed version of Convex. If a step fails, read the current one at ${SITE}/${AGENT_DOCS_AUTH_PAGE}.`;
+  return source.replace(/^# .+\n/, (heading) => `${heading}\n${note}\n`);
+}
+
 function stripFrontmatter(source) {
   const match = /^---\n[\s\S]*?\n---\n+/.exec(source);
   return match ? source.slice(match[0].length) : source;
@@ -365,9 +383,11 @@ function prepareFirstPage(source) {
   );
   const pointer =
     "Core syntax and conventions for this version are at the bottom — **only open another guide in this folder when you need a specific feature or API not covered here.**";
+  const online = `To deploy or host the app online when your user has no Convex account, follow [${AGENT_DOCS_AUTH_PAGE}](./${AGENT_DOCS_AUTH_PAGE}). You can do it without an account, and they can claim the project later.`;
+  const notes = `${pointer}\n\n${online}`;
   body = /\n+## /.test(body)
-    ? body.replace(/\n+(?=## )/, `\n\n${pointer}\n\n`)
-    : `${body.trimEnd()}\n\n${pointer}\n`;
+    ? body.replace(/\n+(?=## )/, `\n\n${notes}\n\n`)
+    : `${body.trimEnd()}\n\n${notes}\n`;
   return `${body.trimEnd()}\n${CORE_API_RULES}\n${buildKeyDocsSection(outByFile, AGENT_DOCS_INDEX_PAGE)}`;
 }
 

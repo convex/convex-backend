@@ -10,6 +10,10 @@
   it works in actions and HTTP actions in the default Convex runtime as well as
   mutations. `ctx.auth.signJwt` in mutations is deprecated in favor of it and
   signs the same tokens.
+- The docs in the `convex` package now include a copy of
+  https://convex.dev/auth.md, which tells coding agents how to put an app online
+  for a user with no Convex account. The section `npx convex dev` adds to
+  `AGENTS.md`, and the `AGENTS.md` in the package, point to the copy.
 
 ## 1.51.2
 
