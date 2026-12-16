@@ -14,7 +14,7 @@
     },
     {
       "name": "convex-auth",
-      "description": "Add Convex Auth sign-in (passkeys by default, other methods on request) to a new or existing Convex app, including auth.config.ts."
+      "description": "Add Convex Auth sign-in (username + password by default, other methods on request) to a new or existing Convex app, including auth.config.ts."
     },
     {
       "name": "convex-authz",
