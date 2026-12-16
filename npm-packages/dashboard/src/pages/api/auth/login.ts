@@ -1,9 +1,11 @@
+import { randomBytes } from "crypto";
 import { NextApiRequest, NextApiResponse } from "next";
 import { WorkOS } from "@workos-inc/node";
 import { captureException } from "@sentry/nextjs";
 import { safeReturnTo } from "lib/returnTo";
 import { safeConnectionId, safeOrganizationId } from "lib/ssoLogin";
-import { withWorkOSTimeout } from "server/workos";
+import { encodeOAuthState } from "lib/oauthState";
+import { createOAuthNonceCookie, withWorkOSTimeout } from "server/workos";
 
 export default async function handler(
   req: NextApiRequest,
@@ -17,6 +19,17 @@ export default async function handler(
     clientId: process.env.WORKOS_CLIENT_ID,
   });
 
+  const callbackUrl = new URL(
+    `${
+      process.env.WORKOS_REDIRECT_URI ||
+      `https://${process.env.WORKOS_REDIRECT_URI_OVERRIDE}`
+    }/api/auth/callback`,
+  );
+  // The nonce cookie is per host, so start login on the callback's host.
+  if (req.headers.host !== callbackUrl.host) {
+    return res.redirect(`${callbackUrl.origin}${req.url}`);
+  }
+
   try {
     // Get the returnTo parameter from the query string
     const returnTo = safeReturnTo(req.query.returnTo, "/");
@@ -24,6 +37,7 @@ export default async function handler(
     const organizationId = connectionId
       ? await connectionOrganizationId(workos, connectionId)
       : safeOrganizationId(req.query.organizationId);
+    const nonce = randomBytes(32).toString("base64url");
 
     const authorizationUrl = workos.userManagement.getAuthorizationUrl({
       // Specify that we'd like AuthKit to handle the authentication flow
@@ -33,16 +47,12 @@ export default async function handler(
       // with its connection when the organization requires SSO.
       organizationId,
       // The callback endpoint that WorkOS will redirect to after a user authenticates
-      redirectUri: `${
-        process.env.WORKOS_REDIRECT_URI ||
-        `https://${process.env.WORKOS_REDIRECT_URI_OVERRIDE}` ||
-        ""
-      }/api/auth/callback`,
+      redirectUri: callbackUrl.href,
       clientId: process.env.WORKOS_CLIENT_ID || "",
-      // Pass the returnTo URL as state so it can be used in the callback
-      state: returnTo,
+      state: encodeOAuthState({ nonce, returnTo }),
     });
 
+    res.setHeader("Set-Cookie", createOAuthNonceCookie(nonce));
     // Redirect the user to the AuthKit sign-in page
     res.redirect(authorizationUrl);
   } catch (error) {

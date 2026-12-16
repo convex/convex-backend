@@ -102,6 +102,29 @@ export function deleteSessionCookie(): string {
   return `wos-session=deleted; Max-Age=-1; Path=/; HttpOnly;${secure} SameSite=Lax`;
 }
 
+// Long enough to cover email verification, which returns to the callback with
+// the same `state`.
+const OAUTH_NONCE_MAX_AGE_SECONDS = 60 * 60;
+
+// The `__Host-` prefix stops other subdomains from setting this cookie.
+// Browsers only accept it with `Secure` and `Path=/`, so local HTTP
+// development uses the unprefixed name.
+export function oauthNonceCookieName(): string {
+  return process.env.NODE_ENV === "production"
+    ? "__Host-wos-oauth-nonce"
+    : "wos-oauth-nonce";
+}
+
+export function createOAuthNonceCookie(nonce: string): string {
+  const secure = process.env.NODE_ENV === "production" ? " Secure;" : "";
+  return `${oauthNonceCookieName()}=${nonce}; Path=/; HttpOnly;${secure} SameSite=Lax; Max-Age=${OAUTH_NONCE_MAX_AGE_SECONDS}`;
+}
+
+export function deleteOAuthNonceCookie(): string {
+  const secure = process.env.NODE_ENV === "production" ? " Secure;" : "";
+  return `${oauthNonceCookieName()}=deleted; Max-Age=-1; Path=/; HttpOnly;${secure} SameSite=Lax`;
+}
+
 async function refreshCookieSession(
   session: ReturnType<
     ReturnType<typeof getWorkOS>["userManagement"]["loadSealedSession"]

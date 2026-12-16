@@ -1,8 +1,14 @@
 import { NextApiRequest, NextApiResponse } from "next";
 import { WorkOS } from "@workos-inc/node";
-import { captureException } from "@sentry/nextjs";
-import { createSessionCookie, withWorkOSTimeout } from "server/workos";
-import { isLoginUrl, safeReturnTo } from "lib/returnTo";
+import { captureException, captureMessage } from "@sentry/nextjs";
+import {
+  createSessionCookie,
+  deleteOAuthNonceCookie,
+  oauthNonceCookieName,
+  withWorkOSTimeout,
+} from "server/workos";
+import { isLoginUrl } from "lib/returnTo";
+import { parseOAuthState } from "lib/oauthState";
 
 export default async function handler(
   req: NextApiRequest,
@@ -17,7 +23,12 @@ export default async function handler(
 
   // The authorization code returned by AuthKit
   const code = req.query.code as string;
-  const state = req.query.state as string; // This contains our returnTo URL
+  const state = req.query.state as string;
+  const oauthState = parseOAuthState(state);
+  const stateReturnTo = oauthState?.returnTo ?? "/";
+  const nonceCookie = req.cookies[oauthNonceCookieName()];
+  const stateMatchesBrowser =
+    oauthState !== null && nonceCookie === oauthState.nonce;
 
   const { resource_id, path, url } = req.query;
 
@@ -46,13 +57,29 @@ export default async function handler(
         .json({ error: "No sealed session returned from WorkOS" });
     }
 
-    res.setHeader("Set-Cookie", createSessionCookie(sealedSession));
+    // Vercel Marketplace starts sign-in from Vercel instead of login.ts, so it
+    // arrives without our state or nonce cookie.
+    if (
+      !stateMatchesBrowser &&
+      // @ts-expect-error VercelMarketplaceOAuth is a real authentication method
+      authenticationMethod !== "VercelMarketplaceOAuth"
+    ) {
+      captureMessage(
+        "Auth callback state does not match the browser's nonce cookie",
+        "warning",
+      );
+      return res.redirect(
+        `/login-error?returnTo=${encodeURIComponent(stateReturnTo)}`,
+      );
+    }
 
-    // `state` carries the `returnTo` we set in login.ts. Only honor it if it's
-    // a safe same-origin path, and not an `/api` route (which would loop back
-    // through auth).
-    const sanitizedState = safeReturnTo(state, "/");
-    let returnTo = sanitizedState.startsWith("/api") ? "/" : sanitizedState;
+    res.setHeader("Set-Cookie", [
+      createSessionCookie(sealedSession),
+      deleteOAuthNonceCookie(),
+    ]);
+
+    // Skip `/api` routes, which would loop back through auth.
+    let returnTo = stateReturnTo.startsWith("/api") ? "/" : stateReturnTo;
 
     // url is a query parameter that is only set by the Vercel auth flow
     // if it is set, and looks like a redirect to the device-auth flow,
@@ -76,6 +103,7 @@ export default async function handler(
     res.redirect(returnTo);
   } catch (error: any) {
     if (
+      stateMatchesBrowser &&
       error.status === 403 &&
       error.rawData?.code === "email_verification_required"
     ) {
@@ -84,7 +112,7 @@ export default async function handler(
         pending_authentication_token:
           error.rawData.pending_authentication_token,
         state: state ?? "",
-        redirect_uri: state || "/",
+        redirect_uri: stateReturnTo,
       });
       res.redirect(
         `${process.env.WORKOS_LOGIN_URL}/email-verification?${params}`,
@@ -94,7 +122,7 @@ export default async function handler(
     captureException(error);
     // Show the friendly retry page. Without this the handler would fall through
     // without sending a response, hanging the function until Vercel times out.
-    res.redirect(`/login-error?returnTo=${encodeURIComponent(state || "/")}`);
+    res.redirect(`/login-error?returnTo=${encodeURIComponent(stateReturnTo)}`);
   }
 }
 
