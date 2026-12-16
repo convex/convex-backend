@@ -361,6 +361,7 @@ const config: Config = {
       {
         siteTitle: "Convex Documentation",
         siteDescription:
+          "If you're starting a new project without a Convex account, follow [https://convex.dev/auth.md](https://convex.dev/auth.md).\n> " +
           "For general information about Convex, read [https://www.convex.dev/llms.txt](https://www.convex.dev/llms.txt).",
         content: {
           enableLlmsFullTxt: true,
