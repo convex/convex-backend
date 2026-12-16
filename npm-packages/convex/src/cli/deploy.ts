@@ -70,13 +70,13 @@ export const deploy = new Command("deploy")
     new Option(
       "--preview-name <name>",
       "The name to associate with this preview deployment. Defaults to the current Git branch name in Vercel, Netlify, Cloudflare Pages and GitHub CI. Reuses the existing deployment if one exists.",
-    ).conflicts("preview-create"),
+    ).conflicts("previewCreate"),
   )
   .addOption(
     new Option(
       "--preview-create <name>",
       "Like --preview-name, but deletes and recreates an existing preview deployment with the same name. This parameter can only be used with a preview deploy key (when used with another type of key, the command will return an error).",
-    ).conflicts("preview-name"),
+    ).conflicts("previewName"),
   )
   .addOption(
     new Option(

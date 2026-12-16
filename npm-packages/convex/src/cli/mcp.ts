@@ -58,7 +58,7 @@ mcp
   // Deprecated option, we swapped the default. no-op.
   .addOption(
     new Option("--disable-production-deployments")
-      .conflicts("--dangerously-enable-production-deployments")
+      .conflicts("dangerouslyEnableProductionDeployments")
       .hideHelp(),
   )
   .addDeploymentSelectionOptions(actionDescription("Run the MCP server on"))

@@ -70,11 +70,11 @@ export const dev = new Command("dev")
       "Start a long-running command alongside `npx convex dev`, like a frontend " +
         "dev server. The command inherits stdin/stdout so you can interact " +
         "with it directly. Example: npx convex dev --start 'vite --open'",
-    ).conflicts(["--run", "--run-sh"]),
+    ).conflicts(["run", "runSh"]),
   )
   .addOption(
     new Option("--run-sh <command>", "Deprecated: use --start instead.")
-      .conflicts(["--start", "--run"])
+      .conflicts(["start", "run"])
       .hideHelp(),
   )
   .addOption(
@@ -82,7 +82,7 @@ export const dev = new Command("dev")
       "--run <functionName>",
       "The identifier of the function to run in step 3, " +
         "like `api.init.createData` or `myDir/myFile:myFunction`",
-    ).conflicts(["--start"]),
+    ).conflicts(["start"]),
   )
   .option(
     "--run-component <functionName>",
@@ -112,7 +112,7 @@ export const dev = new Command("dev")
       "Ignore existing configuration and configure new or existing project, interactively or set by --team <team_slug>, --project <project_slug>, and --dev-deployment local|cloud",
     )
       .choices(["new", "existing"] as const)
-      .conflicts(["--url", "--admin-key", "--env-file"]),
+      .conflicts(["url", "adminKey", "envFile"]),
   )
   .addOption(
     new Option(
@@ -132,7 +132,7 @@ export const dev = new Command("dev")
       "Use a local or cloud deployment for dev for this project",
     )
       .choices(["cloud", "local"] as const)
-      .conflicts(["--prod"])
+      .conflicts(["prod"])
       .hideHelp(),
   )
   .addOption(

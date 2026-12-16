@@ -174,12 +174,7 @@ Command.prototype.addDeploymentSelectionOptions = function (
     options?.showUrlHelp
       ? action + " the deployment at the given URL."
       : undefined,
-  ).conflicts([
-    "--prod",
-    "--preview-name",
-    "--deployment-name",
-    "--deployment",
-  ]);
+  ).conflicts(["prod", "previewName", "deploymentName", "deployment"]);
   if (!options?.showUrlHelp) {
     urlOption.hideHelp();
   }
@@ -189,19 +184,14 @@ Command.prototype.addDeploymentSelectionOptions = function (
       new Option(
         "--prod",
         action + " this project's default production deployment.",
-      ).conflicts([
-        "--preview-name",
-        "--deployment-name",
-        "--url",
-        "--deployment",
-      ]),
+      ).conflicts(["previewName", "deploymentName", "url", "deployment"]),
     )
     .addOption(
       new Option(
         "--preview-name <previewName>",
         action + " the preview deployment with the given name.",
       )
-        .conflicts(["--prod", "--deployment-name", "--url", "--deployment"])
+        .conflicts(["prod", "deploymentName", "url", "deployment"])
         .hideHelp(),
     )
     .addOption(
@@ -209,7 +199,7 @@ Command.prototype.addDeploymentSelectionOptions = function (
         "--deployment-name <deploymentName>",
         action + " the specified deployment.",
       )
-        .conflicts(["--prod", "--preview-name", "--url", "--deployment"])
+        .conflicts(["prod", "previewName", "url", "deployment"])
         .hideHelp(),
     )
     .addOption(
@@ -223,7 +213,7 @@ Command.prototype.addDeploymentSelectionOptions = function (
           "• `prod` (for your project’s default production deployment)\n" +
           "• `local` (for your local dev deployment)." +
           "\nYou can also select deployments in other projects with `project-slug:reference` or `team-slug:project-slug:reference`.",
-      ).conflicts(["--prod", "--preview-name", "--deployment-name", "--url"]),
+      ).conflicts(["prod", "previewName", "deploymentName", "url"]),
     )
     .addOption(
       new Option(
@@ -430,7 +420,7 @@ Command.prototype.addRunOptions = function () {
         new Option(
           "--inline-query <query>",
           INLINE_QUERY_DESCRIPTION,
-        ).conflicts("--watch"),
+        ).conflicts("watch"),
       )
       .option("--push", "Push code to deployment before running the function.")
       .addOption(
@@ -486,13 +476,13 @@ Command.prototype.addImportOptions = function () {
         "--replace",
         "Replace all existing data in any of the imported tables",
       )
-        .conflicts("--append")
-        .conflicts("--replace-all"),
+        .conflicts("append")
+        .conflicts("replaceAll"),
     )
     .addOption(
       new Option("--append", "Append imported data to any existing tables")
-        .conflicts("--replace-all")
-        .conflicts("--replace"),
+        .conflicts("replaceAll")
+        .conflicts("replace"),
     )
     .addOption(
       new Option(
@@ -501,8 +491,8 @@ Command.prototype.addImportOptions = function () {
           "deleting tables that don't appear in the import file or the schema,\n" +
           "and clearing tables that appear in the schema but not in the import file",
       )
-        .conflicts("--append")
-        .conflicts("--replace"),
+        .conflicts("append")
+        .conflicts("replace"),
     )
     .option(
       "-y, --yes",
