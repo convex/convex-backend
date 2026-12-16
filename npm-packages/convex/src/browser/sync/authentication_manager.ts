@@ -1,6 +1,7 @@
 import { Logger } from "../logging.js";
 import { LocalSyncState } from "./local_state.js";
 import { AuthError, IdentityVersion, Transition } from "./protocol.js";
+import { monotonicMillis } from "./web_socket_manager.js";
 import { jwtDecode } from "../../vendor/jwt-decode/index.js";
 
 // setTimout uses 32 bit integer, so it can only
@@ -412,14 +413,14 @@ export class AuthenticationManager {
     if (clientClockSkewMs !== undefined) {
       // For cached tokens we use the server's clock skew estimate to
       // compute remaining lifetime. The server computes
-      // clientClockSkew = clientTs - serverReceiveTs, so it's positive
-      // when the client is ahead and negative when behind. To recover
-      // server time: serverNow = Date.now() - clientClockSkew.
-      // Both Date.now() and setTimeout use the same client clock, so
-      // the scheduled delay is accurate regardless of absolute offset.
+      // clientClockSkew = clientTs - serverReceiveTs, where clientTs is
+      // measured with monotonicMillis(). Using the same monotonic clock
+      // basis here recovers server time:
+      // serverNow = monotonicMillis() - clientClockSkew.
       // Connect latency inflates the skew toward "client behind," which
       // is conservative — we schedule the refetch slightly early.
-      const estimatedServerNowSeconds = (Date.now() - clientClockSkewMs) / 1000;
+      const estimatedServerNowSeconds =
+        (monotonicMillis() - clientClockSkewMs) / 1000;
       tokenValiditySeconds = exp - estimatedServerNowSeconds;
       if (tokenValiditySeconds <= 0) {
         tokenValiditySeconds = 0;

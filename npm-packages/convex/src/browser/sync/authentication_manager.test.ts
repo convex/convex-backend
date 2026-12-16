@@ -7,6 +7,7 @@ import {
 } from "./authentication_manager.js";
 import { LocalSyncState } from "./local_state.js";
 import { Transition } from "./protocol.js";
+import { monotonicMillis } from "./web_socket_manager.js";
 
 function makeJwt(payload: Record<string, unknown>): string {
   const encode = (obj: Record<string, unknown>) =>
@@ -130,6 +131,9 @@ describe("AuthenticationManager", () => {
   });
 
   test("accounts for clientClockSkew when forced refetch returns a cached same token", async () => {
+    // Advance clock before first monotonicMillis() call to simulate a page open
+    // for 30s before connecting.
+    await vi.advanceTimersByTimeAsync(30_000);
     const { manager, logs } = setupManager();
     const nowSec = Math.floor(Date.now() / 1000);
     // Token was minted 30s ago and expires 30s from now (60s total lifetime).
@@ -142,14 +146,17 @@ describe("AuthenticationManager", () => {
     const fetchToken: AuthTokenFetcher = vi.fn(async () => cachedToken);
     await manager.setConfig(fetchToken, vi.fn());
 
-    // Server clock equals client clock (clientClockSkew = 0ms).
-    manager.onTransition(makeTransition(0, 1, 0));
+    // Client clock is 5s ahead of server clock (clientClockSkew = 5000ms),
+    // computed from WebSocket Connect's clientTs = monotonicMillis().
+    const serverNowMs = Date.now() - 5000;
+    const clientClockSkew = monotonicMillis() - serverNowMs;
+    manager.onTransition(makeTransition(0, 1, clientClockSkew));
     await vi.advanceTimersByTimeAsync(0);
 
-    // Remaining lifetime is 30s, minus 10s leeway = 20_000ms.
+    // Server remaining lifetime is 35s, minus 10s leeway = 25_000ms.
     expect(
       logs.some((line) =>
-        line.includes("scheduled preemptive auth token refetching in 20000ms"),
+        line.includes("scheduled preemptive auth token refetching in 25000ms"),
       ),
     ).toBe(true);
   });
