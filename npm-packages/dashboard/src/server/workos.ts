@@ -71,15 +71,9 @@ export interface WorkOSSession {
 export function loadSealedSessionFromRequest(
   req: NextApiRequest | GetServerSidePropsContext["req"],
 ) {
-  const cookieHeader = req.headers.cookie;
-  if (!cookieHeader) {
-    return null;
-  }
-
-  const sessionCookie = cookieHeader
-    .split(";")
-    .find((cookie) => cookie.trim().startsWith("wos-session="))
-    ?.split("=")[1];
+  const sessionCookie =
+    readCookie(req, sessionCookieName()) ??
+    readCookie(req, LEGACY_SESSION_COOKIE);
 
   if (!sessionCookie) {
     return null;
@@ -92,14 +86,49 @@ export function loadSealedSessionFromRequest(
   });
 }
 
-export function createSessionCookie(sealedSession: string): string {
-  const secure = process.env.NODE_ENV === "production" ? " Secure;" : "";
-  return `wos-session=${sealedSession}; Path=/; HttpOnly;${secure} SameSite=Lax; Max-Age=${60 * 60 * 24 * 14}`;
+function readCookie(
+  req: NextApiRequest | GetServerSidePropsContext["req"],
+  name: string,
+): string | undefined {
+  const prefix = `${name}=`;
+  return req.headers.cookie
+    ?.split(";")
+    .map((cookie) => cookie.trim())
+    .find((cookie) => cookie.startsWith(prefix))
+    ?.slice(prefix.length);
 }
 
-export function deleteSessionCookie(): string {
+// TODO: Remove the legacy fallback 14 days after this ships, once sessions
+// issued under the old name have expired.
+const LEGACY_SESSION_COOKIE = "wos-session";
+
+function sessionCookieName(): string {
+  return process.env.NODE_ENV === "production"
+    ? "__Host-wos-session"
+    : LEGACY_SESSION_COOKIE;
+}
+
+function expireCookie(name: string): string {
   const secure = process.env.NODE_ENV === "production" ? " Secure;" : "";
-  return `wos-session=deleted; Max-Age=-1; Path=/; HttpOnly;${secure} SameSite=Lax`;
+  return `${name}=deleted; Max-Age=-1; Path=/; HttpOnly;${secure} SameSite=Lax`;
+}
+
+function expireLegacySessionCookie(): string[] {
+  return sessionCookieName() === LEGACY_SESSION_COOKIE
+    ? []
+    : [expireCookie(LEGACY_SESSION_COOKIE)];
+}
+
+export function createSessionCookie(sealedSession: string): string[] {
+  const secure = process.env.NODE_ENV === "production" ? " Secure;" : "";
+  return [
+    `${sessionCookieName()}=${sealedSession}; Path=/; HttpOnly;${secure} SameSite=Lax; Max-Age=${60 * 60 * 24 * 14}`,
+    ...expireLegacySessionCookie(),
+  ];
+}
+
+export function deleteSessionCookie(): string[] {
+  return [expireCookie(sessionCookieName()), ...expireLegacySessionCookie()];
 }
 
 // Long enough to cover email verification, which returns to the callback with
@@ -121,8 +150,7 @@ export function createOAuthNonceCookie(nonce: string): string {
 }
 
 export function deleteOAuthNonceCookie(): string {
-  const secure = process.env.NODE_ENV === "production" ? " Secure;" : "";
-  return `${oauthNonceCookieName()}=deleted; Max-Age=-1; Path=/; HttpOnly;${secure} SameSite=Lax`;
+  return expireCookie(oauthNonceCookieName());
 }
 
 async function refreshCookieSession(

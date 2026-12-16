@@ -74,7 +74,7 @@ export default async function handler(
     }
 
     res.setHeader("Set-Cookie", [
-      createSessionCookie(sealedSession),
+      ...createSessionCookie(sealedSession),
       deleteOAuthNonceCookie(),
     ]);
 
