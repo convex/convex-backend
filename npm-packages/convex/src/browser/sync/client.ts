@@ -382,7 +382,7 @@ export class BaseConvexClient {
       onTransition(transition.queries.map((q) => q.token));
     });
     this._nextRequestId = 0;
-    this._sessionId = newSessionId();
+    this._sessionId = newSessionId(this.logger);
 
     const { unsavedChangesWarning } = options;
     if (
