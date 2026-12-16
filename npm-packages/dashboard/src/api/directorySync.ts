@@ -1,6 +1,5 @@
 import { useCallback, useMemo } from "react";
 import type { DirectorySyncResponse } from "generatedApi";
-import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 import {
   useBBMutation,
   useBBQuery,
@@ -216,14 +215,11 @@ export function useDeleteGroupRoleMapping(
 
 // Teams whose directory roster lists one of the caller's verified emails and
 // that they aren't a member of yet, so they can join without an invitation.
-// Undefined until directory sync is rolled out to the member.
 export function useDirectorySyncOffers() {
-  const { directorySync } = useLaunchDarkly();
   const { data } = useBBQuery({
     path: OFFERS_PATH,
     pathParams: undefined,
     swrOptions: {
-      isPaused: () => !directorySync,
       // The roster behind these offers changes rarely, and they only surface
       // in the team switcher, so don't chase window focus and collapse the
       // repeat mounts into at most one request a minute.
@@ -231,10 +227,7 @@ export function useDirectorySyncOffers() {
       dedupingInterval: 1000 * 60,
     },
   });
-  // Pausing stops new requests but leaves whatever SWR already cached, so the
-  // flag has to gate the result too — otherwise turning it off mid-session
-  // keeps offering teams the member should no longer be able to join.
-  return directorySync ? data?.offers : undefined;
+  return data?.offers;
 }
 
 export function useJoinDirectorySyncedTeam() {

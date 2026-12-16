@@ -2,25 +2,20 @@ import { useFlags } from "launchdarkly-react-client-sdk";
 import kebabCase from "lodash/kebabCase";
 
 export const flagDefaults: {
-  allowDefaultEnvRollout: boolean;
   commandPaletteDeleteProjects: boolean;
   deploymentBackupSchedule: boolean;
   deploymentCloudBackups: boolean;
   enableNewDashboardVersionNotification: boolean;
   connectionStateCheckIntervalMs: number;
   ephemeralZipExportToken: boolean;
-  directorySync: boolean;
   dashboardShowCashUsage: boolean;
-  supportTicketForAllPlans: boolean;
   healthDeployProgress: boolean;
   virtualizedFunctionsSidebar: boolean;
   environmentVariableSecrets: boolean;
   preAuthorizeStarterPlan: boolean;
   preAuthorizeProPlan: boolean;
   preAuthorizePaymentMethodChange: boolean;
-  tagEditUi: boolean;
   estimateUsageLimitsCost: boolean;
-  showLegacyKeyUsage: boolean;
   teamIntegrationsPage: boolean;
   deploymentRecovery: boolean;
   selfServiceTaxId: boolean;
@@ -33,25 +28,20 @@ export const flagDefaults: {
   enableIntegrationLinks: { enabled_integrations: string[] };
   validateCustomDomains: boolean;
 } = {
-  allowDefaultEnvRollout: false,
   commandPaletteDeleteProjects: false,
   deploymentBackupSchedule: false,
   deploymentCloudBackups: false,
   enableNewDashboardVersionNotification: false,
   connectionStateCheckIntervalMs: 2500,
   ephemeralZipExportToken: false,
-  directorySync: false,
   dashboardShowCashUsage: false,
-  supportTicketForAllPlans: false,
   healthDeployProgress: false,
   virtualizedFunctionsSidebar: false,
   environmentVariableSecrets: false,
   preAuthorizeStarterPlan: false,
   preAuthorizeProPlan: false,
   preAuthorizePaymentMethodChange: false,
-  tagEditUi: false,
   estimateUsageLimitsCost: false,
-  showLegacyKeyUsage: false,
   teamIntegrationsPage: false,
   deploymentRecovery: false,
   selfServiceTaxId: false,

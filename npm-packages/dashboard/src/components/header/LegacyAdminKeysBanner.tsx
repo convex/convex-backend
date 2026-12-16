@@ -3,12 +3,12 @@ import { Cross2Icon } from "@radix-ui/react-icons";
 import { Button } from "@ui/Button";
 import { Link } from "@ui/Link";
 import { useGlobalLocalStorage } from "@common/lib/useGlobalLocalStorage";
+import { useIsCurrentMemberTeamAdmin } from "api/roles";
 import { useCurrentTeam } from "api/teams";
 import {
   formatDeploymentCount,
   LEGACY_ADMIN_KEYS_SECTION_ID,
   RECENT_LEGACY_ADMIN_KEY_USE_MS,
-  useShowLegacyAdminKeyUsage,
   useTeamLegacyAdminKeyUsage,
 } from "api/legacyAdminKeys";
 
@@ -58,7 +58,7 @@ export function useLegacyAdminKeysBanner(): {
   dismiss: () => void;
 } {
   const team = useCurrentTeam();
-  const show = useShowLegacyAdminKeyUsage();
+  const show = useIsCurrentMemberTeamAdmin();
   const [isDismissed, setIsDismissed] = useGlobalLocalStorage(
     `legacyAdminKeysBannerDismissed:${team?.id}`,
     false,

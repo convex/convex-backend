@@ -46,10 +46,7 @@ import { PaymentDetailsForm } from "./PaymentDetailsForm";
 import { PrepaidCredits } from "./PrepaidCredits";
 import { SubscriptionCredits } from "./SubscriptionCredits";
 import { BillingAddressInputs } from "./BillingAddressInputs";
-import {
-  useCanSubmitSupportTicket,
-  useSupportFormOpen,
-} from "elements/SupportWidget";
+import { useSupportFormOpen } from "elements/SupportWidget";
 import { TaxIdSection } from "./TaxIdSection";
 import {
   SpendingLimitsForm,
@@ -795,7 +792,6 @@ function TaxIdForm({
     BILLING_RESOURCE,
     false,
   );
-  const canSubmitSupportTicket = useCanSubmitSupportTicket();
   const [, setSupportFormOpen] = useSupportFormOpen();
   return (
     <TaxIdSection
@@ -808,15 +804,12 @@ function TaxIdForm({
         // miss it.
         setTimeout(() => void refetchSubscription(), 4000);
       }}
-      onRequestPastInvoiceUpdate={
-        canSubmitSupportTicket
-          ? () =>
-              setSupportFormOpen({
-                defaultSubject: "Update past invoices with our tax ID",
-                defaultMessage:
-                  "Please update our past invoices with our current tax ID.",
-              })
-          : undefined
+      onRequestPastInvoiceUpdate={() =>
+        setSupportFormOpen({
+          defaultSubject: "Update past invoices with our tax ID",
+          defaultMessage:
+            "Please update our past invoices with our current tax ID.",
+        })
       }
     />
   );

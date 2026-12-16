@@ -6,7 +6,6 @@ import {
   useTeamLegacyAdminKeyUsage,
 } from "api/legacyAdminKeys";
 import { useIsCurrentMemberTeamAdmin } from "api/roles";
-import { flagDefaults, useLaunchDarkly } from "hooks/useLaunchDarkly";
 import { LegacyAdminKeys } from "./LegacyAdminKeys";
 
 const team: TeamResponse = {
@@ -26,10 +25,6 @@ const meta = {
   component: LegacyAdminKeys,
   args: { team },
   beforeEach: () => {
-    mocked(useLaunchDarkly).mockReturnValue({
-      ...flagDefaults,
-      showLegacyKeyUsage: true,
-    });
     mocked(useIsCurrentMemberTeamAdmin).mockReturnValue(true);
     mocked(useDisableTeamLegacyAdminKeys).mockReturnValue(fn());
     mocked(useTeamLegacyAdminKeyUsage).mockReturnValue({
@@ -89,12 +84,6 @@ export const Disabled: Story = {
 export const NotTeamAdmin: Story = {
   beforeEach: () => {
     mocked(useIsCurrentMemberTeamAdmin).mockReturnValue(false);
-  },
-};
-
-export const HiddenWithoutFlag: Story = {
-  beforeEach: () => {
-    mocked(useLaunchDarkly).mockReturnValue(flagDefaults);
   },
 };
 

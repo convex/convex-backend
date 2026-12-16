@@ -14,21 +14,19 @@ import {
   useTeamLegacyAdminKeyUsage,
 } from "api/legacyAdminKeys";
 import { useIsCurrentMemberTeamAdmin } from "api/roles";
-import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 import { formatDistanceToNow } from "date-fns";
 import { useRouter } from "next/router";
 import { useEffect, useRef, useState } from "react";
 
 export function LegacyAdminKeys({ team }: { team: TeamResponse }) {
-  const { showLegacyKeyUsage: show } = useLaunchDarkly();
   const isTeamAdmin = useIsCurrentMemberTeamAdmin();
-  const data = useTeamLegacyAdminKeyUsage(show ? team.id : undefined);
+  const data = useTeamLegacyAdminKeyUsage(team.id);
   const disableLegacyAdminKeys = useDisableTeamLegacyAdminKeys(team.id);
   const [showDisableDialog, setShowDisableDialog] = useState(false);
 
   const sheetRef = useRef<HTMLDivElement>(null);
   const { asPath } = useRouter();
-  const isLoaded = show && data !== undefined;
+  const isLoaded = data !== undefined;
   useEffect(() => {
     if (isLoaded && asPath.endsWith(`#${LEGACY_ADMIN_KEYS_SECTION_ID}`)) {
       sheetRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -36,7 +34,7 @@ export function LegacyAdminKeys({ team }: { team: TeamResponse }) {
     }
   }, [isLoaded, asPath]);
 
-  if (!show || data === undefined) {
+  if (data === undefined) {
     return null;
   }
 

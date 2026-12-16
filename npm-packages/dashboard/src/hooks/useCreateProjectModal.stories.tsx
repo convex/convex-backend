@@ -4,7 +4,6 @@ import { fn, mocked, screen, userEvent } from "storybook/test";
 import { TeamResponse } from "generatedApi";
 import { useCreateProject } from "api/projects";
 import { useCurrentTeam } from "api/teams";
-import { flagDefaults, useLaunchDarkly } from "hooks/useLaunchDarkly";
 import {
   CreateProjectModal,
   useCreateProjectModalRequest,
@@ -35,10 +34,6 @@ const meta = {
   beforeEach: () => {
     mocked(useCurrentTeam).mockReturnValue(team);
     mocked(useCreateProject).mockReturnValue(fn());
-    mocked(useLaunchDarkly).mockReturnValue({
-      ...flagDefaults,
-      tagEditUi: true,
-    });
   },
 } satisfies Meta<typeof OpenCreateProjectModal>;
 

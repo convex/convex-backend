@@ -22,7 +22,6 @@ import { permissionDeniedTip } from "elements/permissionDeniedTip";
 import { EnvironmentVariables } from "@common/features/settings/components/EnvironmentVariables";
 import { ProjectEnvVarConfig } from "@common/features/settings/lib/types";
 import { deploymentTypeLabel } from "@common/lib/deploymentTypeColorClasses";
-import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 import {
   DefaultEnvironmentVariablesRolloutDialog,
   RolloutEntry,
@@ -163,7 +162,6 @@ export function DefaultEnvironmentVariablesInner({
   disabledTipForEdit?: React.ReactNode;
   disabledTipForDelete?: React.ReactNode;
 }) {
-  const { allowDefaultEnvRollout } = useLaunchDarkly();
   const [initialValues, setInitialValues] = useState<
     ProjectEnvVarConfig[] | undefined
   >(undefined);
@@ -191,21 +189,10 @@ export function DefaultEnvironmentVariablesInner({
       )}
       <div className="flex flex-col gap-2">
         <p className="max-w-prose text-sm text-content-primary">
-          These values will be used when creating new deployments.{" "}
-          {allowDefaultEnvRollout ? (
-            <>
-              You can also select changes to apply for existing cloud
-              deployments of the selected types, overwriting existing values and
-              removing deleted variables. Otherwise, changing these values does
-              not affect existing deployments.
-            </>
-          ) : (
-            <>
-              Changing these values{" "}
-              <span className="font-semibold">does not</span> affect existing
-              deployments.
-            </>
-          )}{" "}
+          These values will be used when creating new deployments. You can also
+          select changes to apply for existing cloud deployments of the selected
+          types, overwriting existing values and removing deleted variables.
+          Otherwise, changing these values does not affect existing deployments.{" "}
           <Link
             passHref
             href="https://docs.convex.dev/production/hosting/environment-variables#project-environment-variable-defaults"
@@ -314,40 +301,38 @@ export function DefaultEnvironmentVariablesInner({
               ({ name, deploymentType, value }) =>
                 value !== null || !upsertKeys.has(`${name}:${deploymentType}`),
             );
-            if (allowDefaultEnvRollout) {
-              const breakdown = new Map<string, RolloutEntry>();
-              for (const { name, deploymentType, value } of finalChanges) {
-                const operation = value === null ? "delete" : "set";
-                const key = JSON.stringify([name, value]);
-                const entry: RolloutEntry = breakdown.get(key) ?? {
-                  name,
-                  operation,
-                  value,
-                  deploymentTypes: [],
-                };
-                if (!entry.deploymentTypes.includes(deploymentType)) {
-                  entry.deploymentTypes.push(deploymentType);
-                }
-                breakdown.set(key, entry);
+            const breakdown = new Map<string, RolloutEntry>();
+            for (const { name, deploymentType, value } of finalChanges) {
+              const operation = value === null ? "delete" : "set";
+              const key = JSON.stringify([name, value]);
+              const entry: RolloutEntry = breakdown.get(key) ?? {
+                name,
+                operation,
+                value,
+                deploymentTypes: [],
+              };
+              if (!entry.deploymentTypes.includes(deploymentType)) {
+                entry.deploymentTypes.push(deploymentType);
               }
-              const selected = await new Promise<RolloutEntry[] | undefined>(
-                (resolve) => {
-                  resolveConfirmation.current = resolve;
-                  setRollout([...breakdown.values()]);
-                },
-              );
-              if (!selected) return false;
-              for (const change of finalChanges) {
-                if (
-                  selected.some(
-                    ({ name, deploymentTypes, value }) =>
-                      name === change.name &&
-                      value === change.value &&
-                      deploymentTypes.includes(change.deploymentType),
-                  )
-                ) {
-                  change.applyToExistingDeployments = true;
-                }
+              breakdown.set(key, entry);
+            }
+            const selected = await new Promise<RolloutEntry[] | undefined>(
+              (resolve) => {
+                resolveConfirmation.current = resolve;
+                setRollout([...breakdown.values()]);
+              },
+            );
+            if (!selected) return false;
+            for (const change of finalChanges) {
+              if (
+                selected.some(
+                  ({ name, deploymentTypes, value }) =>
+                    name === change.name &&
+                    value === change.value &&
+                    deploymentTypes.includes(change.deploymentType),
+                )
+              ) {
+                change.applyToExistingDeployments = true;
               }
             }
             await onUpdate({ changes: finalChanges });
@@ -360,15 +345,11 @@ export function DefaultEnvironmentVariablesInner({
         initialFormValues={initialValues}
         renderDisplayExtra={DeploymentTypeLabels}
         renderEditExtra={DeploymentTypeCheckboxes}
-        renderSaveButton={
-          allowDefaultEnvRollout
-            ? ({ isSubmitting, isValid }) => (
-                <Button type="submit" disabled={isSubmitting || !isValid}>
-                  Review changes
-                </Button>
-              )
-            : undefined
-        }
+        renderSaveButton={({ isSubmitting, isValid }) => (
+          <Button type="submit" disabled={isSubmitting || !isValid}>
+            Review changes
+          </Button>
+        )}
         validateNameUniqueness={validateProjectEnvVarUniqueness}
         initEnvVar={(envVar) => ({
           ...envVar,

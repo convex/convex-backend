@@ -6,7 +6,6 @@ import {
 } from "@radix-ui/react-icons";
 import { captureException, captureMessage } from "@sentry/nextjs";
 import { Button } from "@ui/Button";
-import { ProBadge } from "@common/elements/ProBadge";
 import { ClosePanelButton } from "@ui/ClosePanelButton";
 import { toast } from "@common/lib/utils";
 import { Sheet } from "@ui/Sheet";
@@ -15,35 +14,19 @@ import { useFormik } from "formik";
 import { useCurrentDeployment } from "api/deployments";
 import { useCurrentTeam } from "api/teams";
 import { useCurrentProject } from "api/projects";
-import { useTeamOrbSubscription } from "api/billing";
 import { useProfile } from "api/profile";
 import { useAuthHeader } from "hooks/fetching";
 import { createGlobalState } from "react-use";
 import * as Yup from "yup";
 import { useWorkOS } from "hooks/useWorkOS";
-import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 
 export const useSupportFormOpen = createGlobalState<
   { defaultMessage: string; defaultSubject: string } | boolean
 >(false);
 
-export function useCanSubmitSupportTicket() {
-  const team = useCurrentTeam();
-  const { subscription } = useTeamOrbSubscription(team?.id);
-  const { supportTicketForAllPlans } = useLaunchDarkly();
-  return (
-    supportTicketForAllPlans ||
-    (subscription &&
-      (subscription.plan.planType === "CONVEX_PROFESSIONAL" ||
-        subscription.plan.planType === "CONVEX_BUSINESS"))
-  );
-}
-
 export function SupportWidget() {
   const { user } = useWorkOS();
-  const team = useCurrentTeam();
   const [openState, setOpenState] = useSupportFormOpen();
-  const canSubmitTicket = useCanSubmitSupportTicket();
 
   if (openState === false || !user) {
     return null;
@@ -93,19 +76,10 @@ export function SupportWidget() {
                   setOpenState({ defaultSubject: "", defaultMessage: "" })
                 }
                 icon={<ChatBubbleIcon />}
-                tip={
-                  !canSubmitTicket &&
-                  "Email support is available on the Pro plan."
-                }
-                tipSide="left"
-                disabled={!canSubmitTicket}
-                className={canSubmitTicket ? "text-content-primary" : ""}
+                className="text-content-primary"
               >
                 File a support ticket
               </Button>
-              {!canSubmitTicket && team && (
-                <ProBadge href={`/t/${team.slug}/settings/billing`} />
-              )}
             </div>
           </div>
         </>

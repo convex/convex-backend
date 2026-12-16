@@ -21,7 +21,6 @@ import { useCurrentTeam } from "api/teams";
 import { ProjectDetails, TeamResponse } from "generatedApi";
 import { useCreateProjectModalRequest } from "hooks/useCreateProjectModal";
 import { useProjectTagFilter } from "hooks/useProjectTagFilter";
-import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 import {
   useCursorPagination,
   useSnapBackOnEmptyPage,
@@ -128,7 +127,6 @@ function TeamContent({
   );
 
   const [status, setStatus] = useState<ProjectStatus>("live");
-  const { tagEditUi } = useLaunchDarkly();
   const canViewDeleted = team.managedBy !== "vercel";
   const showDeleted = canViewDeleted && status === "deleted";
   const canListTags = useHasCustomRolePermission(
@@ -138,10 +136,9 @@ function TeamContent({
     true,
   );
   const [tagsFromUrl, setSelectedTags] = useProjectTagFilter();
-  // A `?tag=` in the URL filters the list only once the filter is shown and
-  // the member is known to be allowed to list tags, so neither a hidden
-  // filter nor a still-loading permission check applies one.
-  const selectedTags = tagEditUi && canListTags === true ? tagsFromUrl : [];
+  // A `?tag=` in the URL filters the list only once the member is known to be
+  // allowed to list tags, so a still-loading permission check doesn't apply one.
+  const selectedTags = canListTags === true ? tagsFromUrl : [];
 
   const clearFilters = () => {
     setProjectQuery("");
@@ -178,17 +175,15 @@ function TeamContent({
                 />
               </div>
             </Tooltip>
-            {tagEditUi && (
-              <ProjectTagFilter
-                teamId={team.id}
-                canListTags={canListTags}
-                selectedTag={selectedTags[0]}
-                onChangeTag={(tag) => setSelectedTags(tag ? [tag] : [])}
-                disabledReason={
-                  showDeleted ? NOT_AVAILABLE_FOR_DELETED : undefined
-                }
-              />
-            )}
+            <ProjectTagFilter
+              teamId={team.id}
+              canListTags={canListTags}
+              selectedTag={selectedTags[0]}
+              onChangeTag={(tag) => setSelectedTags(tag ? [tag] : [])}
+              disabledReason={
+                showDeleted ? NOT_AVAILABLE_FOR_DELETED : undefined
+              }
+            />
             <ProjectDisplayMenu
               showAsList={showAsList}
               onShowAsListChange={setShowAsList}

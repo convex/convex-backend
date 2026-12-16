@@ -38,11 +38,6 @@ const REVIEW_PANE =
   '[data-testid="team-authentication-breadcrumb"], [data-testid="review-directory-changes"]';
 const EDIT_GROUP_ROLE_POPOVER = '[data-testid="edit-group-role"]';
 
-// The SSO docs don't cover Directory Sync, and their screenshots crop tightly
-// enough that the section below still bleeds into the padding. Turning the flag
-// off renders the page as a team with only SSO sees it.
-const SSO_ONLY = { docsPage: { launchDarkly: { directorySync: false } } };
-
 // The Directory Sync sections sit below the two above them, past the bottom of
 // the default 700px capture viewport, and a crop only sees what the viewport
 // rendered.
@@ -205,7 +200,6 @@ const meta = {
     layout: "fullscreen",
     a11y: { test: "todo" },
     docsPage: {
-      launchDarkly: { directorySync: true },
       entitlements: {
         ssoEnabled: true,
         directorySyncEnabled: true,
@@ -299,22 +293,19 @@ function mockDomains() {
   });
 }
 
-/** The page as a team that only has SSO sees it. */
+/** The domain and SSO sections. */
 export const SSOSections: Story = {
-  parameters: {
-    screenshotSelector: `${DOMAINS_SHEET}, ${SSO_SHEET}`,
-    ...SSO_ONLY,
-  },
+  parameters: { screenshotSelector: `${DOMAINS_SHEET}, ${SSO_SHEET}` },
 };
 
 /** A domain has to be verified before either product can be configured. */
 export const Domains: Story = {
-  parameters: { screenshotSelector: DOMAINS_SHEET, ...SSO_ONLY },
+  parameters: { screenshotSelector: DOMAINS_SHEET },
   beforeEach: mockDomains,
 };
 
 export const SingleSignOn: Story = {
-  parameters: { screenshotSelector: SSO_SHEET, ...SSO_ONLY },
+  parameters: { screenshotSelector: SSO_SHEET },
   beforeEach: mockDomains,
 };
 
@@ -328,15 +319,12 @@ function mockSsoConfigured() {
 }
 
 export const SingleSignOnConfigured: Story = {
-  parameters: { screenshotSelector: SSO_SHEET, ...SSO_ONLY },
+  parameters: { screenshotSelector: SSO_SHEET },
   beforeEach: mockSsoConfigured,
 };
 
 export const SingleSignOnMenu: Story = {
-  parameters: {
-    screenshotSelector: `${SSO_SHEET}, [role="menu"]`,
-    ...SSO_ONLY,
-  },
+  parameters: { screenshotSelector: `${SSO_SHEET}, [role="menu"]` },
   beforeEach: mockSsoConfigured,
   play: async () => {
     await userEvent.click(
@@ -346,7 +334,7 @@ export const SingleSignOnMenu: Story = {
 };
 
 export const RequireSSO: Story = {
-  parameters: { screenshotSelector: '[role="dialog"]', ...SSO_ONLY },
+  parameters: { screenshotSelector: '[role="dialog"]' },
   beforeEach: mockSsoConfigured,
   play: async () => {
     // The design-system Checkbox carries its own aria-label.

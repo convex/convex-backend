@@ -8,7 +8,6 @@ import {
   useIsCurrentMemberTeamAdmin,
 } from "api/roles";
 import { useTeamEntitlements } from "api/teams";
-import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 import { DIRECTORY_SYNC_RESOURCE, MEMBER_RESOURCE } from "lib/permissions";
 import { DirectorySyncSheet } from "./DirectorySyncSheet";
 import { DomainsSheet } from "./DomainsSheet";
@@ -19,7 +18,6 @@ import {
 import { SingleSignOnSheet } from "./SingleSignOnSheet";
 
 export function TeamSSO({ team }: { team: TeamResponse }) {
-  const { directorySync: directorySyncFlag } = useLaunchDarkly();
   const router = useRouter();
 
   const canViewDirectorySync = useHasCustomRolePermission(
@@ -29,7 +27,7 @@ export function TeamSSO({ team }: { team: TeamResponse }) {
     true,
   );
   const { data: directorySync } = useGetDirectorySync(team.id, {
-    isPaused: !directorySyncFlag || canViewDirectorySync !== true,
+    isPaused: canViewDirectorySync !== true,
   });
   // Reaching the subpage by URL answers to the permissions that gate the
   // controls opening it: the roster names members and the roles they hold, so
@@ -112,7 +110,7 @@ export function TeamSSO({ team }: { team: TeamResponse }) {
             <div className="flex max-w-2xl flex-col gap-8">
               <DomainsSheet team={team} />
               <SingleSignOnSheet team={team} />
-              {directorySyncFlag && <DirectorySyncSheet team={team} />}
+              <DirectorySyncSheet team={team} />
             </div>
           </div>
           <div

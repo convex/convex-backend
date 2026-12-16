@@ -23,7 +23,6 @@ import {
   useIsCurrentMemberTeamAdmin,
 } from "api/roles";
 import { useTeamEntitlements } from "api/teams";
-import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 import { NoPermissionMessage } from "elements/NoPermissionMessage";
 import { permissionDeniedTip } from "elements/permissionDeniedTip";
 import { TEAM_RESOURCE } from "lib/permissions";
@@ -36,26 +35,16 @@ import {
 } from "elements/SettingsSheet";
 import { DomainStatusBadge } from "./StatusBadge";
 
-// A domain serves both products, but directory sync is still behind a flag, so
-// the sheet only names what the member can actually reach from here.
-function domainCopy(directorySync: boolean) {
-  return {
-    description: "These domains are used to manage team members.",
-    descriptionTip: directorySync
-      ? "Team members can only be managed by SSO or Directory Sync if their account is associated with an email domain that has been verified by this team."
-      : "Team members can only be managed by SSO if their account is associated with an email domain that has been verified by this team.",
-    unentitled: directorySync
-      ? "SSO and Directory Sync are not available on your plan."
-      : "SSO is not available on your plan.",
-    empty: directorySync
-      ? "No domains have been configured. Start by verifying a domain to configure Single sign-on or Directory Sync."
-      : "No domains have been configured. Start by verifying a domain to configure Single sign-on.",
-  };
-}
+const copy = {
+  description: "These domains are used to manage team members.",
+  descriptionTip:
+    "Team members can only be managed by SSO or Directory Sync if their account is associated with an email domain that has been verified by this team.",
+  unentitled: "SSO and Directory Sync are not available on your plan.",
+  empty:
+    "No domains have been configured. Start by verifying a domain to configure Single sign-on or Directory Sync.",
+};
 
 export function DomainsSheet({ team }: { team: TeamResponse }) {
-  const { directorySync } = useLaunchDarkly();
-  const copy = domainCopy(directorySync);
   const isTeamAdmin = useIsCurrentMemberTeamAdmin();
   const canView = useHasCustomRolePermission(
     team.id,
@@ -82,7 +71,7 @@ export function DomainsSheet({ team }: { team: TeamResponse }) {
   // The portal link is entitled by either product the member can reach.
   const entitled =
     (entitlements?.ssoEnabled ?? false) ||
-    (directorySync && (entitlements?.directorySyncEnabled ?? false));
+    (entitlements?.directorySyncEnabled ?? false);
   const { data: domains, error: domainsError } = useTeamDomains(team.id, {
     isPaused: canView !== true,
   });

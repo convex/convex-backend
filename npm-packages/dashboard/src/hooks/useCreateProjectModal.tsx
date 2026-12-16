@@ -13,7 +13,6 @@ import { useCreateProject } from "api/projects";
 import { cn } from "@ui/cn";
 import { usePostHog } from "hooks/usePostHog";
 import { ProjectTagsInput } from "components/projects/ProjectTagsInput";
-import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 import { useProjectTagSuggestions } from "hooks/useProjectTagSuggestions";
 
 export const useCreateProjectModalRequest = createGlobalState<{
@@ -23,7 +22,6 @@ export const useCreateProjectModalRequest = createGlobalState<{
 export function CreateProjectModal() {
   const [request, setRequest] = useCreateProjectModalRequest();
   const currentTeam = useCurrentTeam();
-  const { tagEditUi } = useLaunchDarkly();
 
   if (!request) {
     return null;
@@ -46,7 +44,7 @@ export function CreateProjectModal() {
             onClose={close}
             team={selectedTeam}
             showLabel
-            showTags={tagEditUi}
+            showTags
             onSuccess={(project) => {
               const projectUrl = `/t/${selectedTeam.slug}/${project.slug}/development`;
               window.location.href = projectUrl;

@@ -10,7 +10,6 @@ import { useUpdateProject } from "api/projects";
 import { ProjectDetails, TeamResponse } from "generatedApi";
 import * as Yup from "yup";
 import { SLUG_CHARSET } from "lib/slugs";
-import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 import { useProjectTagSuggestions } from "hooks/useProjectTagSuggestions";
 import { ProjectTagsInput } from "./ProjectTagsInput";
 
@@ -41,9 +40,8 @@ export function ProjectForm({
   permissionDeniedTip?: React.ReactNode;
 }) {
   const updateProject = useUpdateProject(project.id);
-  const { tagEditUi } = useLaunchDarkly();
   const tagSuggestions = useProjectTagSuggestions(
-    tagEditUi && hasAdminPermissions ? team.id : undefined,
+    hasAdminPermissions ? team.id : undefined,
   );
   const formState = useFormik({
     initialValues: {
@@ -109,20 +107,16 @@ export function ProjectForm({
               />
             </Tooltip>
 
-            {tagEditUi && (
-              <Tooltip
-                tip={!hasAdminPermissions ? permissionDeniedTip : undefined}
-              >
-                <ProjectTagsInput
-                  tags={formState.values.tags}
-                  onChange={(tags) =>
-                    void formState.setFieldValue("tags", tags)
-                  }
-                  suggestions={tagSuggestions}
-                  disabled={!hasAdminPermissions}
-                />
-              </Tooltip>
-            )}
+            <Tooltip
+              tip={!hasAdminPermissions ? permissionDeniedTip : undefined}
+            >
+              <ProjectTagsInput
+                tags={formState.values.tags}
+                onChange={(tags) => void formState.setFieldValue("tags", tags)}
+                suggestions={tagSuggestions}
+                disabled={!hasAdminPermissions}
+              />
+            </Tooltip>
           </div>
 
           <div className="flex justify-end">

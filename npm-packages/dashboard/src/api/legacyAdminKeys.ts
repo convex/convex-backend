@@ -1,6 +1,4 @@
-import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 import { useBBMutation, useBBQuery } from "./api";
-import { useIsCurrentMemberTeamAdmin } from "./roles";
 
 export const LEGACY_ADMIN_KEYS_SECTION_ID = "legacy-admin-keys";
 
@@ -13,12 +11,6 @@ export function formatDeploymentCount(count: number): string {
     return `${MAX_LISTED_DEPLOYMENTS}+ deployments`;
   }
   return count === 1 ? "1 deployment" : `${count} deployments`;
-}
-
-export function useShowLegacyAdminKeyUsage(): boolean {
-  const { showLegacyKeyUsage } = useLaunchDarkly();
-  const isTeamAdmin = useIsCurrentMemberTeamAdmin();
-  return showLegacyKeyUsage && isTeamAdmin;
 }
 
 export function useTeamLegacyAdminKeyUsage(teamId: number | undefined) {
