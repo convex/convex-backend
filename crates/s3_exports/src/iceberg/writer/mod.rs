@@ -5,6 +5,7 @@ use std::{
         HashMap,
     },
     sync::Arc,
+    time::Duration,
 };
 
 use anyhow::{
@@ -12,7 +13,10 @@ use anyhow::{
     Context,
     Result,
 };
-use common::knobs::S3_EXPORT_TABLE_CONCURRENCY;
+use common::{
+    knobs::S3_EXPORT_TABLE_CONCURRENCY,
+    runtime::UnixTimestamp,
+};
 use errors::ErrorMetadata;
 use futures::{
     stream,
@@ -53,6 +57,11 @@ use super::{
         self,
         metadata_schema,
         AddColumn,
+    },
+    fold::{
+        self,
+        FoldOptions,
+        FoldStats,
     },
     names::{
         self,
@@ -113,6 +122,47 @@ pub struct TableState {
     pub metadata: String,
     /// Deselected or replaced.
     pub retired: bool,
+    /// Set by the first fold. A truncate replaces the whole entry and drops
+    /// the pointer with the log it folded.
+    pub current: Option<CurrentTable>,
+}
+
+/// A change log's current-state table: one row per live document. Its latest
+/// snapshot records how far it has folded the log ([`FoldProgress`]). The
+/// other two fields copy what planning a fold needs. Planning reads nothing
+/// from S3.
+///
+/// [`FoldProgress`]: super::FoldProgress
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CurrentTable {
+    pub metadata: String,
+    /// The log's `metadata.json` that the last fold read. While it equals
+    /// [`TableState::metadata`], the log has nothing new to fold.
+    pub log_metadata: String,
+    /// When the fold that wrote `metadata` ran.
+    pub folded_at: UnixTimestamp,
+}
+
+/// When [`IcebergChangeWriter::fold_due`] folds a table.
+#[derive(Clone, Copy, Debug)]
+pub struct FoldSchedule {
+    pub now: UnixTimestamp,
+    /// A table whose log moved folds again once its last fold is this old.
+    pub interval: Duration,
+    /// Picks the due table to fold, round-robin. Each due table gets a turn
+    /// even when one fold keeps failing. Pass a number that grows by one each
+    /// call, such as the page number.
+    pub turn: u64,
+}
+
+/// The table one call to [`IcebergChangeWriter::fold_due`] folded.
+#[derive(Debug)]
+pub struct Folded {
+    /// The change log's Glue name.
+    pub table: String,
+    /// `None` when the log moved without new files, as when a property
+    /// changed.
+    pub stats: Option<FoldStats>,
 }
 
 impl TableState {
@@ -312,6 +362,7 @@ impl IcebergChangeWriter {
                         tablet: names::tablet_str(source.tablet),
                         metadata,
                         retired,
+                        current: None,
                     },
                 );
             },
@@ -574,6 +625,117 @@ impl IcebergChangeWriter {
             self.tables.insert(source, table);
         }
         Ok(())
+    }
+
+    /// Folds the change log of at most one due table into its current-state
+    /// table and records the new pointer in [`Self::state`], which the caller
+    /// commits. Returns `None` when no table is due. A fold that fails leaves
+    /// [`Self::state`] as it was.
+    ///
+    /// The logs must hold every revision committed at or before `through_ts`,
+    /// as they do once a page's entries so far form a consistent snapshot at
+    /// `through_ts`, and later pages must add only newer revisions.
+    #[fastrace::trace]
+    pub async fn fold_due(
+        &mut self,
+        schedule: &FoldSchedule,
+        through_ts: u64,
+        options: &FoldOptions,
+    ) -> Result<Option<Folded>> {
+        let mut due = due(&self.state, schedule.now, schedule.interval);
+        if due.is_empty() {
+            return Ok(None);
+        }
+        let name = due.swap_remove((schedule.turn % due.len() as u64) as usize);
+        let stats = self
+            .fold_table(&name, schedule.now, through_ts, options)
+            .await
+            .with_context(|| format!("Cannot fold {name} into its current-state table"))?;
+        Ok(Some(Folded { table: name, stats }))
+    }
+
+    async fn fold_table(
+        &mut self,
+        name: &str,
+        now: UnixTimestamp,
+        through_ts: u64,
+        options: &FoldOptions,
+    ) -> Result<Option<FoldStats>> {
+        let entry = &self.state[name];
+        let source = entry.source()?;
+        let pointer = entry
+            .current
+            .as_ref()
+            .map(|current| current.metadata.clone());
+        let loaded = self
+            .tables
+            .iter()
+            .find(|(loaded, _)| loaded.tablet == source.tablet)
+            .map(|(_, log)| log.clone());
+        let log = match loaded {
+            Some(log) => log,
+            None => self.load_existing(&source, name).await?.with_context(|| {
+                format!("The state lists {name}, but the catalog has no such table")
+            })?,
+        };
+        let previous = match &pointer {
+            Some(metadata) => Some(fold::load_current(&log, metadata).await?),
+            None => None,
+        };
+        let log_metadata = log.metadata_location_result()?.to_owned();
+        let folded = match fold::fold(&log, previous.as_ref(), through_ts, options).await? {
+            Some((table, stats)) => Some((table.metadata_location_result()?.to_owned(), stats)),
+            None => None,
+        };
+        let entry = self.state.get_mut(name).context("folded a listed table")?;
+        match folded {
+            Some((metadata, stats)) => {
+                entry.current = Some(CurrentTable {
+                    metadata,
+                    log_metadata,
+                    folded_at: now,
+                });
+                Ok(Some(stats))
+            },
+            None => {
+                let current = entry
+                    .current
+                    .as_mut()
+                    .context("Only a fold onto a current-state table can find nothing to do")?;
+                current.log_metadata = log_metadata;
+                Ok(None)
+            },
+        }
+    }
+}
+
+fn due(
+    state: &BTreeMap<String, TableState>,
+    now: UnixTimestamp,
+    interval: Duration,
+) -> Vec<String> {
+    let is_due = |entry: &TableState| match &entry.current {
+        None => true,
+        Some(current) => {
+            current.log_metadata != entry.metadata
+                && interval_passed_or_clock_skewed(current.folded_at, now, interval)
+        },
+    };
+    state
+        .iter()
+        .filter(|(_, entry)| !entry.retired && is_due(entry))
+        .map(|(name, _)| name.clone())
+        .collect()
+}
+
+fn interval_passed_or_clock_skewed(
+    folded_at: UnixTimestamp,
+    now: UnixTimestamp,
+    interval: Duration,
+) -> bool {
+    match now.checked_sub(folded_at) {
+        Some(age) => age >= interval,
+        None => true,
     }
 }
 

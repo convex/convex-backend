@@ -2408,6 +2408,18 @@ pub static ANALYTICS_EXPORT_AWS_ACCOUNTS: LazyLock<BTreeSet<String>> = LazyLock:
     accounts.filter(|account| !account.is_empty()).collect()
 });
 
+/// Prototype: S3 exports to [`ANALYTICS_EXPORT_AWS_ACCOUNTS`] also keep a
+/// current-state table beside each change log, with one row per live document
+/// and no tombstones. Porter folds each log into it once the initial snapshot
+/// is done.
+pub static S3_EXPORT_FOLD_CURRENT: LazyLock<bool> =
+    LazyLock::new(|| env_config("S3_EXPORT_FOLD_CURRENT", false));
+
+/// How long Porter waits between folds of one S3 export table. Readers that
+/// need fresher data merge the change log's rows after the last fold.
+pub static S3_EXPORT_FOLD_INTERVAL: LazyLock<Duration> =
+    LazyLock::new(|| Duration::from_secs(env_config("S3_EXPORT_FOLD_INTERVAL_SECS", 300)));
+
 /// Number of parallel Glue table writes in one S3 export page.
 pub static S3_EXPORT_GLUE_CONCURRENCY: LazyLock<usize> =
     LazyLock::new(|| env_config("S3_EXPORT_GLUE_CONCURRENCY", 8).max(1));

@@ -34,7 +34,10 @@ use aws_sdk_s3::{
     operation::get_object::GetObjectOutput,
     primitives::ByteStream,
 };
-use common::knobs::S3_EXPORT_GLUE_CONCURRENCY;
+use common::{
+    knobs::S3_EXPORT_GLUE_CONCURRENCY,
+    runtime::UnixTimestamp,
+};
 use errors::ErrorMetadata;
 use futures::{
     stream,
@@ -59,6 +62,7 @@ use crate::iceberg::{
         TS_COLUMN,
     },
     current_view_name,
+    CurrentTable,
     S3Destination,
     TableState,
 };
@@ -132,17 +136,19 @@ impl ExportState {
     }
 }
 
-impl From<ExportState> for pb_state::ExportState {
-    fn from(state: ExportState) -> Self {
-        Self {
+impl TryFrom<ExportState> for pb_state::ExportState {
+    type Error = anyhow::Error;
+
+    fn try_from(state: ExportState) -> Result<Self> {
+        Ok(Self {
             page: state.page,
             cursor: state.cursor,
             tables: state
                 .tables
                 .into_iter()
-                .map(|(name, table)| (name, table.into()))
-                .collect(),
-        }
+                .map(|(name, table)| Ok((name, table.try_into()?)))
+                .collect::<Result<_>>()?,
+        })
     }
 }
 
@@ -162,15 +168,18 @@ impl TryFrom<pb_state::ExportState> for ExportState {
     }
 }
 
-impl From<TableState> for pb_state::TableState {
-    fn from(table: TableState) -> Self {
-        Self {
+impl TryFrom<TableState> for pb_state::TableState {
+    type Error = anyhow::Error;
+
+    fn try_from(table: TableState) -> Result<Self> {
+        Ok(Self {
             component: table.component,
             table: table.table,
             tablet: table.tablet,
             metadata: table.metadata,
             retired: table.retired,
-        }
+            current: table.current.map(TryInto::try_into).transpose()?,
+        })
     }
 }
 
@@ -182,6 +191,29 @@ impl From<pb_state::TableState> for TableState {
             tablet: table.tablet,
             metadata: table.metadata,
             retired: table.retired,
+            current: table.current.map(Into::into),
+        }
+    }
+}
+
+impl TryFrom<CurrentTable> for pb_state::CurrentTable {
+    type Error = anyhow::Error;
+
+    fn try_from(current: CurrentTable) -> Result<Self> {
+        Ok(Self {
+            metadata: current.metadata,
+            log_metadata: current.log_metadata,
+            folded_at_ms: current.folded_at.as_ms_since_epoch()?,
+        })
+    }
+}
+
+impl From<pb_state::CurrentTable> for CurrentTable {
+    fn from(current: pb_state::CurrentTable) -> Self {
+        Self {
+            metadata: current.metadata,
+            log_metadata: current.log_metadata,
+            folded_at: UnixTimestamp::from_millis(current.folded_at_ms),
         }
     }
 }
@@ -267,15 +299,16 @@ impl ExportStore {
 
     /// Replaces the state only if it still has `etag`, or creates it only if
     /// it does not exist when `etag` is `None`. Another writer's commit fails
-    /// this with a conflict error.
+    /// this with a conflict error. Returns the new state's ETag, for the next
+    /// commit.
     #[fastrace::trace]
     pub async fn commit(
         &self,
         state: &ExportState,
         etag: Option<&str>,
         encryptor: &RandomEncryptor,
-    ) -> Result<()> {
-        let message = pb_state::ExportState::from(state.clone());
+    ) -> Result<String> {
+        let message = pb_state::ExportState::try_from(state.clone())?;
         let bytes = encryptor.encrypt_bytes(self.key.as_bytes(), message.encode_to_vec());
         let put = self
             .s3
@@ -289,7 +322,9 @@ impl ExportStore {
             None => put.if_none_match("*"),
         };
         match put.send().await {
-            Ok(_) => Ok(()),
+            Ok(output) => output
+                .e_tag
+                .context("S3 returned no ETag for the export state"),
             // S3 answers 412 to a failed precondition and 409 when a
             // concurrent write wins.
             Err(SdkError::ServiceError(error))

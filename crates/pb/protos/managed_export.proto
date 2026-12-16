@@ -27,4 +27,17 @@ message TableState {
   string metadata = 4;
   // Set while the Convex table is not selected for export.
   bool retired = 5;
+  // Absent until the first fold, and again after a truncate replaces the
+  // change log.
+  CurrentTable current = 6;
+}
+
+// The table's current-state table: one row per live document. Its latest
+// snapshot records how far it has folded the change log.
+message CurrentTable {
+  string metadata = 1;
+  // The change log's metadata file location that the last fold read.
+  string log_metadata = 2;
+  // When the fold that wrote `metadata` ran, in Unix milliseconds.
+  uint64 folded_at_ms = 3;
 }

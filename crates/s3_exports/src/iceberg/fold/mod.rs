@@ -33,7 +33,10 @@ use iceberg::{
         SchemaRef,
         TableMetadataBuilder,
     },
-    table::Table,
+    table::{
+        StaticTable,
+        Table,
+    },
     writer::{
         base_writer::data_file_writer::DataFileWriterBuilder,
         file_writer::{
@@ -248,16 +251,31 @@ pub async fn fold(
     Ok(Some((table, stats)))
 }
 
+pub(crate) async fn load_current(log: &Table, metadata: &str) -> Result<Table> {
+    let table =
+        StaticTable::from_metadata_file(metadata, current_ident(log), log.file_io().clone())
+            .await
+            .with_context(|| format!("Cannot load the current-state table at {metadata}"))?;
+    Ok(table.into_table())
+}
+
+fn current_ident(log: &Table) -> TableIdent {
+    TableIdent::new(
+        log.identifier().namespace().clone(),
+        format!("{}{CURRENT_SUFFIX}", log.identifier().name()),
+    )
+}
+
 /// The table sits next to the log's directory, not in it, where orphan-file
 /// cleanup of the log would delete its files.
 fn create(log: &Table) -> Result<Table> {
-    let name = format!("{}{CURRENT_SUFFIX}", log.identifier().name());
+    let ident = current_ident(log);
     let location = format!(
         "{}{CURRENT_SUFFIX}",
         log.metadata().location().trim_end_matches('/')
     );
     let creation = TableCreation::builder()
-        .name(name.clone())
+        .name(ident.name().to_owned())
         .location(location)
         .schema((**log.metadata().current_schema()).clone())
         .properties(HashMap::from([(
@@ -266,7 +284,7 @@ fn create(log: &Table) -> Result<Table> {
         )]))
         .build();
     Ok(Table::builder()
-        .identifier(TableIdent::new(log.identifier().namespace().clone(), name))
+        .identifier(ident)
         .file_io(log.file_io().clone())
         .metadata(
             TableMetadataBuilder::from_table_creation(creation)?
@@ -288,12 +306,15 @@ async fn plan(
         .await?
         .into_iter()
         .partition(|file| changed.may_be_in(file, created_id));
-    let id_field = [field_id(schema, ID_COLUMN)?];
-    let holds: Vec<bool> = stream::iter(&candidates)
-        .map(|file| async {
-            let ids = read_file(current, schema, file, &id_field).await?;
+    let id_field = &[field_id(schema, ID_COLUMN)?];
+    let reads: Vec<_> = candidates
+        .iter()
+        .map(|file| async move {
+            let ids = read_file(current, schema, file, id_field).await?;
             changed.any_in(&ids)
         })
+        .collect();
+    let holds: Vec<bool> = stream::iter(reads)
         .buffered(READ_CONCURRENCY)
         .try_collect()
         .await?;
@@ -543,8 +564,11 @@ async fn files_added_after(table: &Table, after: i64) -> Result<Vec<DataFile>> {
 /// A column added after a file was written reads as null.
 async fn read(table: &Table, schema: &SchemaRef, files: &[DataFile]) -> Result<Vec<RecordBatch>> {
     let field_ids: Vec<i32> = schema.as_struct().fields().iter().map(|f| f.id).collect();
-    let files: Vec<Vec<RecordBatch>> = stream::iter(files)
+    let reads: Vec<_> = files
+        .iter()
         .map(|file| read_file(table, schema, file, &field_ids))
+        .collect();
+    let files: Vec<Vec<RecordBatch>> = stream::iter(reads)
         .buffered(READ_CONCURRENCY)
         .try_collect()
         .await?;

@@ -45,6 +45,9 @@ pub use fold::{
 pub(crate) use names::current_view_name;
 pub use names::current_view_of;
 pub use writer::{
+    CurrentTable,
+    FoldSchedule,
+    Folded,
     IcebergChangeWriter,
     S3Destination,
     SourceTable,
