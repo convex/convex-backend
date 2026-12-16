@@ -1,6 +1,7 @@
 import { Logger } from "../logging.js";
 import { LocalSyncState } from "./local_state.js";
 import { AuthError, IdentityVersion, Transition } from "./protocol.js";
+import { monotonicMillis } from "./web_socket_manager.js";
 import { jwtDecode } from "../../vendor/jwt-decode/index.js";
 
 // setTimout uses 32 bit integer, so it can only
@@ -8,6 +9,7 @@ import { jwtDecode } from "../../vendor/jwt-decode/index.js";
 const MAXIMUM_REFRESH_DELAY = 20 * 24 * 60 * 60 * 1000; // 20 days
 
 const MAX_TOKEN_CONFIRMATION_ATTEMPTS = 2;
+const IMMEDIATE_REFETCH_RETRY_DELAY_MS = 1000;
 
 /**
  * An async function returning a JWT. Depending on the auth providers
@@ -66,6 +68,7 @@ type AuthState =
       config: AuthConfig;
       hadAuth: boolean;
       token: string;
+      fetchStartedAtMs: number;
     }
   | {
       state: "waitingForScheduledRefetch";
@@ -106,6 +109,7 @@ export class AuthenticationManager {
   // Number of times we have attempted to confirm the latest token. We retry up
   // to `MAX_TOKEN_CONFIRMATION_ATTEMPTS` times.
   private tokenConfirmationAttempts = 0;
+  private lastRefetchWasImmediate = false;
   constructor(
     syncState: LocalSyncState,
     callbacks: {
@@ -224,7 +228,11 @@ export class AuthenticationManager {
     if (this.authState.state === "waitingForServerConfirmationOfFreshToken") {
       this._logVerbose("server confirmed new auth token is valid");
       this.notifyRefreshChange(false);
-      this.scheduleTokenRefetch(this.authState.token);
+      this.scheduleTokenRefetch(
+        this.authState.token,
+        serverMessage.clientClockSkew,
+        this.authState.fetchStartedAtMs,
+      );
       this.tokenConfirmationAttempts = 0;
       if (!this.authState.hadAuth) {
         this.authState.config.onAuthChange(true);
@@ -310,6 +318,7 @@ export class AuthenticationManager {
         state: "waitingForServerConfirmationOfFreshToken",
         config: this.authState.config,
         token: token.value,
+        fetchStartedAtMs: token.fetchStartedAtMs,
         hadAuth:
           this.authState.state === "notRefetching" ||
           this.authState.state === "waitingForScheduledRefetch",
@@ -348,6 +357,7 @@ export class AuthenticationManager {
           state: "waitingForServerConfirmationOfFreshToken",
           hadAuth: this.syncState.hasAuth(),
           token: token.value,
+          fetchStartedAtMs: token.fetchStartedAtMs,
           config: this.authState.config,
         });
         this.authenticate(token.value);
@@ -372,7 +382,11 @@ export class AuthenticationManager {
     this.tryRestartSocket();
   }
 
-  private scheduleTokenRefetch(token: string, clientClockSkewMs?: number) {
+  private scheduleTokenRefetch(
+    token: string,
+    clientClockSkewMs?: number,
+    fetchStartedAtMs?: number,
+  ) {
     if (this.authState.state === "noAuth") {
       return;
     }
@@ -402,41 +416,35 @@ export class AuthenticationManager {
       );
       return;
     }
-    let tokenValiditySeconds: number;
+    const now = monotonicMillis();
+    let tokenValiditySeconds = fullLifetimeSeconds;
     if (clientClockSkewMs !== undefined) {
-      // For cached tokens we use the server's clock skew estimate to
-      // compute remaining lifetime. The server computes
-      // clientClockSkew = clientTs - serverReceiveTs, so it's positive
-      // when the client is ahead and negative when behind. To recover
-      // server time: serverNow = Date.now() - clientClockSkew.
-      // Both Date.now() and setTimeout use the same client clock, so
-      // the scheduled delay is accurate regardless of absolute offset.
-      // Connect latency inflates the skew toward "client behind," which
-      // is conservative — we schedule the refetch slightly early.
-      const estimatedServerNowSeconds = (Date.now() - clientClockSkewMs) / 1000;
-      tokenValiditySeconds = exp - estimatedServerNowSeconds;
-      if (tokenValiditySeconds <= 0) {
-        tokenValiditySeconds = 0;
-      }
-    } else {
-      // For freshly-fetched tokens, `exp - iat` is the full lifetime
-      // starting from now.
-      tokenValiditySeconds = fullLifetimeSeconds;
+      // The server subtracts its receipt time from the monotonic Connect
+      // timestamp. Use the same clock here to estimate server time.
+      tokenValiditySeconds = exp - (now - clientClockSkewMs) / 1000;
+    } else if (fetchStartedAtMs !== undefined) {
+      // When the provider mints the token on demand, subtract the time
+      // spent fetching it and waiting for confirmation.
+      tokenValiditySeconds -= (now - fetchStartedAtMs) / 1000;
     }
+    tokenValiditySeconds = Math.max(0, tokenValiditySeconds);
     // Attempt to refresh the token `refreshTokenLeewaySeconds` before it expires,
     // or immediately if the token is already expiring soon.
     let delay = Math.min(
       MAXIMUM_REFRESH_DELAY,
       (tokenValiditySeconds - this.refreshTokenLeewaySeconds) * 1000,
     );
-    if (delay <= 0) {
-      // Refetch immediately, but this might be due to configuring a `refreshTokenLeewaySeconds`
-      // that is too large compared to the token's actual lifetime.
+    const shouldRefetchImmediately = delay <= 0;
+    if (shouldRefetchImmediately) {
       this.logger.warn(
-        `Refetching auth token immediately, configured leeway ${this.refreshTokenLeewaySeconds}s is larger than the token's lifetime ${tokenValiditySeconds}s`,
+        `Auth token has ${tokenValiditySeconds}s remaining, within the configured refresh leeway of ${this.refreshTokenLeewaySeconds}s`,
       );
-      delay = 0;
+      // Pace retries if the provider keeps returning different near-expiry tokens.
+      delay = this.lastRefetchWasImmediate
+        ? IMMEDIATE_REFETCH_RETRY_DELAY_MS
+        : 0;
     }
+    this.lastRefetchWasImmediate = shouldRefetchImmediately;
     const refetchTokenTimeoutId = setTimeout(() => {
       this._logVerbose("running scheduled token refetch");
       void this.refetchToken();
@@ -463,6 +471,7 @@ export class AuthenticationManager {
     this._logVerbose(
       `fetching token with config version ${originalConfigVersion}`,
     );
+    const fetchStartedAtMs = monotonicMillis();
     const token = await fetchToken(fetchArgs);
     if (this.configVersion !== originalConfigVersion) {
       // This is a stale config
@@ -471,7 +480,7 @@ export class AuthenticationManager {
       );
       return { isFromOutdatedConfig: true };
     }
-    return { isFromOutdatedConfig: false, value: token };
+    return { isFromOutdatedConfig: false, value: token, fetchStartedAtMs };
   }
 
   stop() {
@@ -492,6 +501,7 @@ export class AuthenticationManager {
   // `notifyRefreshChange(false)` to pair any in-flight `(true)`. May run
   // when refresh state is already false.
   private resetAuthState() {
+    this.lastRefetchWasImmediate = false;
     this.notifyRefreshChange(false);
     this.setAuthState({ state: "noAuth" });
   }
