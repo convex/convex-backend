@@ -31,6 +31,7 @@ import {
 } from "./lib/deploymentSelection.js";
 import { ensureLoggedIn } from "./lib/login.js";
 import { detectAiAgent } from "./lib/utils/aiAgent.js";
+import { pointAtAuthMd } from "./lib/authMdReminder.js";
 import { handleAnonymousDeployment } from "./lib/localDeployment/anonymous.js";
 import { fetchDeploymentCanonicalUrls } from "./lib/deploy2.js";
 import { tagSentryWithDeployment } from "./lib/utils/sentryDeploymentTags.js";
@@ -260,9 +261,7 @@ export async function _deploymentCredentialsOrConfigure(
               });
       if (shouldPromptForLogin === "no") {
         if (!hasAuth && (await detectAiAgent()) !== null) {
-          logMessage(
-            "You aren't logged in to Convex. Convex will run on this machine for now. If the user doesn't have a Convex account and wants to try Convex in the cloud, follow https://convex.dev/auth.md to get a cloud deployment they can claim later.",
-          );
+          pointAtAuthMd();
         }
         const result = await handleAnonymousDeployment(ctx, {
           chosenConfiguration,

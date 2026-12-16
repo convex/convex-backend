@@ -11,6 +11,7 @@ import {
   stopSpinner,
 } from "../../bundler/log.js";
 import { printAgentDocsReminder } from "./aiFiles/agentDocsPointer.js";
+import { printAuthMdReminder } from "./authMdReminder.js";
 import { runPush } from "./components.js";
 import { copyEnvFileDeployKey } from "./deploymentSelection.js";
 import { performance } from "perf_hooks";
@@ -239,8 +240,11 @@ export async function watchAndPush(
             end - start,
           )})`,
         );
-        // `--once` repeats it on exit instead, after anything `--run` prints.
-        if (!cmdOptions.once) printAgentDocsReminder();
+        // `--once` repeats them on exit instead, after anything `--run` prints.
+        if (!cmdOptions.once) {
+          printAgentDocsReminder();
+          printAuthMdReminder();
+        }
 
         // Sync AuthKit configuration if it has changed
         const { projectConfig } = await readProjectConfig(ctx);
@@ -442,6 +446,7 @@ export async function watchAndPush(
         // before throwing.
         stopSpinner();
         printAgentDocsReminder();
+        printAuthMdReminder();
       }
       if (cmdOptions.once) {
         return;

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- When a coding agent runs `npx convex dev` without a Convex login, the CLI now
+  points it to https://convex.dev/auth.md, which explains how to get a cloud
+  deployment without an account. With `--once`, it prints again on exit; in
+  watch mode, it prints after the first push.
 - `npx convex dev` now exits with the error's exit code (1 unless the error sets
   another) when a push fails with an error it can't retry, such as declining
   the large index confirmation with `--prod`. Previously, it printed the error
