@@ -169,12 +169,15 @@ function handleMutationError(
   path: string,
   error: any,
   toastOnError: boolean,
+  reportOnError = true,
 ) {
-  reportHttpError(
-    method.toUpperCase(),
-    path,
-    error as unknown as { message: string; code: string },
-  );
+  if (reportOnError) {
+    reportHttpError(
+      method.toUpperCase(),
+      path,
+      error as unknown as { message: string; code: string },
+    );
+  }
   if (toastOnError) {
     toast("error", error.message, error.message);
   }
@@ -511,6 +514,7 @@ export function useManagementApiMutation<
   pathParams,
   successToast,
   toastOnError = true,
+  reportOnError = true,
   googleAnalyticsEvent,
   redirectTo,
   includeCredentials = false,
@@ -524,6 +528,11 @@ export function useManagementApiMutation<
     : undefined;
   successToast?: string;
   toastOnError?: boolean;
+  /**
+   * Whether a failed request is reported to Sentry. Callers that recover from
+   * some errors can turn this off and report the ones they don't recover from.
+   */
+  reportOnError?: boolean;
   redirectTo?: string;
   googleAnalyticsEvent?: string;
   includeCredentials?: boolean;
@@ -574,7 +583,7 @@ export function useManagementApiMutation<
         });
 
       if (!response.ok && error) {
-        handleMutationError(method, path, error, toastOnError);
+        handleMutationError(method, path, error, toastOnError, reportOnError);
         throw error;
       }
 
@@ -598,6 +607,7 @@ export function useManagementApiMutation<
       path,
       pathParams,
       redirectTo,
+      reportOnError,
       rest,
       router,
       successToast,

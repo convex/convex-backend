@@ -3,9 +3,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDebounce } from "react-use";
 import flatMap from "lodash/flatMap";
 import { useInitialData } from "hooks/useServerSideData";
-import { useAuthHeader } from "hooks/fetching";
-import type { PaginatedDeploymentsResponse } from "@convex-dev/platform/managementApi";
+import { reportHttpError, useAuthHeader } from "hooks/fetching";
+import type {
+  PaginatedDeploymentsResponse,
+  PlatformDeploymentResponse,
+} from "@convex-dev/platform/managementApi";
+import type { RegionName } from "generatedApi";
+import { toast } from "@common/lib/utils";
 import { useCurrentProject } from "./projects";
+import { useProfile } from "./profile";
 import {
   useManagementApiInfiniteQuery,
   useManagementApiMutation,
@@ -15,9 +21,9 @@ import {
 import { fillPageMiddleware } from "./fillPage";
 import { useDeploymentsPageSize } from "hooks/useDeploymentsPageSize";
 
-export function useDeployments(projectId?: number) {
+function useDeploymentsQuery(projectId?: number) {
   const [initialData] = useInitialData();
-  const { data, isLoading } = useManagementApiQuery({
+  return useManagementApiQuery({
     path: "/projects/{project_id}/list_deployments",
     pathParams: {
       project_id: projectId || 0,
@@ -31,8 +37,19 @@ export function useDeployments(projectId?: number) {
       keepPreviousData: false,
     },
   });
+}
 
+export function useDeployments(projectId?: number) {
+  const { data, isLoading } = useDeploymentsQuery(projectId);
   return { deployments: data, isLoading };
+}
+
+/**
+ * Fetches the project's deployments list, bypassing the `initialData`
+ * snapshot, and resolves to the fetched list.
+ */
+export function useRefreshDeployments(projectId?: number) {
+  return useDeploymentsQuery(projectId).mutate;
 }
 
 /**
@@ -103,17 +120,82 @@ export function useCurrentDeployment() {
   return deployment;
 }
 
-export function useProvisionDeployment(projectId: number) {
-  return useManagementApiMutation({
+/**
+ * The deployment that the `/production` and `/development` pages lead to: the
+ * project's default prod deployment, or the member's own default dev
+ * deployment.
+ */
+export function findDefaultDeployment(
+  deployments: PlatformDeploymentResponse[],
+  deploymentType: "prod" | "dev",
+  memberId: number | undefined,
+) {
+  return deployments.find(
+    (d) =>
+      d.kind === "cloud" &&
+      d.deploymentType === deploymentType &&
+      d.isDefault &&
+      (deploymentType === "prod" || d.creator === memberId),
+  );
+}
+
+/**
+ * Creates the default deployment of `deploymentType` and resolves to its name.
+ * If Big Brain already has one, resolves to the existing deployment's name
+ * instead: the dashboard's deployments list can predate a deployment created
+ * elsewhere (e.g. by `npx convex dev`), so the provision pages can offer to
+ * create a deployment that exists.
+ */
+export function useProvisionDefaultDeployment(
+  projectId: number | undefined,
+  deploymentType: "prod" | "dev",
+) {
+  const provisionDeployment = useManagementApiMutation({
     path: "/projects/{project_id}/create_deployment",
     pathParams: {
-      project_id: projectId,
+      project_id: projectId ?? 0,
     },
     mutateKey: `/projects/{project_id}/list_deployments`,
     mutatePathParams: {
-      project_id: projectId,
+      project_id: projectId ?? 0,
     },
+    toastOnError: false,
+    reportOnError: false,
   });
+  const refreshDeployments = useRefreshDeployments(projectId);
+  const member = useProfile();
+
+  return useCallback(
+    async (region: RegionName): Promise<string> => {
+      try {
+        const { name } = await provisionDeployment({
+          type: deploymentType,
+          region,
+        });
+        return name;
+      } catch (error) {
+        const { code, message } = error as { code?: string; message: string };
+        if (code === "DeploymentAlreadyExists") {
+          const existing = findDefaultDeployment(
+            (await refreshDeployments()) ?? [],
+            deploymentType,
+            member?.id,
+          );
+          if (existing) {
+            return existing.name;
+          }
+        }
+        reportHttpError(
+          "POST",
+          "/projects/{project_id}/create_deployment",
+          error as { code: string; message: string },
+        );
+        toast("error", message, message);
+        throw error;
+      }
+    },
+    [provisionDeployment, deploymentType, refreshDeployments, member?.id],
+  );
 }
 
 export function useModifyDeploymentSettings({

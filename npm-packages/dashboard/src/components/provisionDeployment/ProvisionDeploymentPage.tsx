@@ -1,6 +1,11 @@
 import { useCurrentTeam } from "api/teams";
 import { useCurrentProject } from "api/projects";
-import { useDeployments, useProvisionDeployment } from "api/deployments";
+import {
+  findDefaultDeployment,
+  useDeployments,
+  useProvisionDefaultDeployment,
+  useRefreshDeployments,
+} from "api/deployments";
 import { useProfile } from "api/profile";
 import { useRouter } from "next/router";
 import { useEffect, useMemo, useRef } from "react";
@@ -22,29 +27,19 @@ export function ProvisionDeploymentPage({
   const projectURI = `/t/${team?.slug}/${projectSlug}`;
 
   const { deployments } = useDeployments(projectId ?? undefined);
+  const refreshDeployments = useRefreshDeployments(projectId ?? undefined);
   const member = useProfile();
   const defaultRegion = team?.defaultRegion;
-  const provisionDeployment = useProvisionDeployment(projectId ?? 0);
+  const provisionDefaultDeployment = useProvisionDefaultDeployment(
+    projectId ?? undefined,
+    deploymentType,
+  );
 
   const existingDeployment = useMemo(() => {
     if (!deployments) return undefined;
-    if (deploymentType === "prod") {
-      return (
-        deployments.find(
-          (d) =>
-            d.kind === "cloud" && d.deploymentType === "prod" && d.isDefault,
-        ) ?? null
-      );
-    }
-    if (member === undefined) return undefined;
+    if (deploymentType === "dev" && member === undefined) return undefined;
     return (
-      deployments.find(
-        (d) =>
-          d.kind === "cloud" &&
-          d.deploymentType === "dev" &&
-          d.isDefault &&
-          d.creator === member?.id,
-      ) ?? null
+      findDefaultDeployment(deployments, deploymentType, member?.id) ?? null
     );
   }, [deployments, deploymentType, member]);
 
@@ -65,10 +60,19 @@ export function ProvisionDeploymentPage({
     autoProvisionStarted.current = true;
 
     void (async () => {
-      const { name } = await provisionDeployment({
-        type: deploymentType,
-        region: defaultRegion as RegionName,
-      });
+      // `deployments` can be the snapshot from when the dashboard loaded, so
+      // fetch the list before concluding the deployment doesn't exist yet. If
+      // it does, the effect above redirects to it.
+      const freshDeployments = await refreshDeployments();
+      if (
+        freshDeployments &&
+        findDefaultDeployment(freshDeployments, deploymentType, member?.id)
+      ) {
+        return;
+      }
+      const name = await provisionDefaultDeployment(
+        defaultRegion as RegionName,
+      );
       void router.replace(`${projectURI}/${name}`);
     })();
   }, [
@@ -76,7 +80,9 @@ export function ProvisionDeploymentPage({
     defaultRegion,
     deploymentType,
     projectURI,
-    provisionDeployment,
+    refreshDeployments,
+    provisionDefaultDeployment,
+    member?.id,
     router,
     existingDeployment,
   ]);
