@@ -39,15 +39,9 @@ export async function handlePotentialUpgradeAndStart(
     args.existingCredentials === null ||
     args.existingCredentials.instanceSecret ===
       LEGACY_LOCAL_BACKEND_INSTANCE_SECRET
-      ? // Using `generateLocalDevSecretsFromLatestBinary` instead of `generateLocalDevSecrets`
-        // here, because `newBinaryPath` can be a binary that doesn’t support
-        // the `keygen admin-key` subcommand (when the --local-backend-version flag is provided to the CLI)
-        //
-        // In most cases (the user is not using the flag), we have already downloaded the latest binary
-        // shortly before in handleLocalDeployment/handleAnonymousDeployment, so this doesn’t cause an
-        // extra download (even if the user chooses later not to upgrade their deployment)
-        await generateLocalDevSecretsWithLatestBinary(ctx, {
+      ? await generateLocalDevSecretsWithLatestBinary(ctx, {
           deploymentName: args.deploymentName,
+          preferredBinaryPath: args.newBinaryPath,
         })
       : args.existingCredentials;
   const newConfig: LocalDeploymentConfig = {
