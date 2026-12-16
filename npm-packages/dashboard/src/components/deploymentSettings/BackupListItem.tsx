@@ -70,7 +70,6 @@ export function BackupListItem({
   progressMessage,
   sourceConnection,
   restoreDeploymentBackup,
-  canCancel: canCancelFromSource,
 }: {
   teamId: number;
   backup: BackupResponse;
@@ -88,7 +87,6 @@ export function BackupListItem({
   progressMessage: string | null;
   sourceConnection?: ConnectedDeployment;
   restoreDeploymentBackup?: ReturnType<typeof useRestoreDeploymentBackup>;
-  canCancel?: boolean;
 }) {
   const [modal, setModal] = useState<
     null | "suggestBackup" | "restoreConfirmation" | "delete" | "cancel"
@@ -101,8 +99,6 @@ export function BackupListItem({
   const targetBackupStatusUnavailable =
     backup.id === null && targetBackups === undefined;
   const connected = useContext(ConnectedDeploymentContext);
-  const canCancel =
-    canCancelFromSource ?? (backup.id === null ? canImport : canDelete);
   const canCancelState =
     backup.state === "inProgress" ||
     (backup.id === null && backup.state === "requested");
@@ -218,17 +214,15 @@ export function BackupListItem({
                   <MenuItem
                     variant="danger"
                     action={() => setModal("cancel")}
-                    disabled={!canCancelState || !canCancel}
+                    disabled={!canCancelState || !canDelete}
                     tipSide="left"
                     tip={
                       !canCancelState
                         ? "This backup hasn't started yet."
-                        : !canCancel
+                        : !canDelete
                           ? permissionDeniedTip(
                               "You do not have permission to cancel backups.",
-                              backup.id === null
-                                ? "deployment:backups:import"
-                                : "deployment:backups:delete",
+                              "deployment:backups:delete",
                             )
                           : undefined
                     }

@@ -246,7 +246,6 @@ function SourceBackupRows({
       isDirectList
       sourceConnection={sourceConnection}
       canDelete={isAdmin || canDelete === true}
-      canCancel={canImportFromSource}
       canImport={listProps.canImport && canImportFromSource}
     />
   );
@@ -272,14 +271,12 @@ function BackupListForDeployment({
   canCreate,
   canImport,
   canDelete,
-  canCancel,
   maxCloudBackups,
   sourceConnection,
   restoreDeploymentBackup,
 }: BackupRowsProps & {
   backups: BackupResponse[];
   isDirectList: boolean;
-  canCancel?: boolean;
   sourceConnection?: ConnectedDeployment;
 }) {
   const existingCloudBackup = useQuery(
@@ -337,7 +334,6 @@ function BackupListForDeployment({
           canCreate={canCreate}
           canImport={canImport}
           canDelete={canDelete}
-          canCancel={canCancel}
           sourceConnection={sourceConnection}
           restoreDeploymentBackup={restoreDeploymentBackup}
           maxCloudBackups={maxCloudBackups}

@@ -114,7 +114,7 @@ export function useCancelExport(): (id: Id<"_exports">) => Promise<boolean> {
 export function useRequestDeploymentBackup() {
   const post = useDeploymentBackupPost();
   return (args: { includeStorage: boolean }) =>
-    post("/api/v1/backups/request", args, "Started a new backup.");
+    post("/api/v1/backups/request", "Started a new backup.", args);
 }
 
 export function useRestoreDeploymentBackup() {
@@ -122,26 +122,21 @@ export function useRestoreDeploymentBackup() {
   return (args: { sourceDeploymentName: string; exportId: Id<"_exports"> }) =>
     post(
       "/api/v1/backups/restore",
-      args,
       "Cloud backup restoration successfully requested.",
+      args,
     );
 }
 
 export function useDeleteDeploymentBackup() {
   const post = useDeploymentBackupPost();
   return (id: Id<"_exports">) =>
-    post(
-      `/api/export/set_expiration/${id}`,
-      // NB: this is a stopgap until the public delete endpoint ships
-      { expirationTsNs: (Date.now() - 24 * 60 * 60 * 1000) * 1_000_000 },
-      "Backup deleted.",
-    );
+    post(`/api/export/delete/${id}`, "Backup deleted.");
 }
 
 function useDeploymentBackupPost() {
   const deploymentUrl = useDeploymentUrl();
   const authHeader = useDeploymentAuthHeader();
-  return async (path: string, body: object, successToast: string) => {
+  return async (path: string, successToast: string, body?: object) => {
     try {
       await fetchDeploymentBackup(
         deploymentUrl + path,
