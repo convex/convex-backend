@@ -603,7 +603,8 @@ Schema:
     of each table. This also happens after you add a table.
   - `"catching_up"`: the export is behind your deployment's latest writes and is
     working through them.
-  - `"up_to_date"`: S3 has every change to the tables in the export.
+  - `"up_to_date"`: S3 has every change to the tables in the export, apart from
+    the last 30 seconds or so. Changes are synced in batches.
   - `"failed"`: the export hit an error. Convex keeps retrying.
 - `lag_seconds`: number or `null`, how far the data in S3 is behind your
   deployment's most recent write, in seconds. It grows while the export is
@@ -620,7 +621,7 @@ Example event:
   "topic": "s3_export_stats",
   "timestamp": 1715973841548,
   "status": "up_to_date",
-  "lag_seconds": 3,
+  "lag_seconds": 12,
   "last_error": null
 }
 ```
