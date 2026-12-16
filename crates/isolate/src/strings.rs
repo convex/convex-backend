@@ -89,7 +89,7 @@ declare_strings!(
     runRequest,
     setContinuationPreservedEmbedderData,
     setup,
-    setupTemporal,
+    setupDeserializedContext,
     stack,
     syscall,
     TextDecoder,

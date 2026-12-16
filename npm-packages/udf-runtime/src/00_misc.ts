@@ -65,4 +65,20 @@ export function setupMisc(global) {
 
   // Nonstandard and deprecated
   delete global.Intl?.v8BreakIterator;
+
+  // QuickJS-only.
+  delete global.InternalError;
+}
+
+/**
+ * Remove V8-only globals. V8 needs `Atomics` while it deserializes a context
+ * and installs `WebAssembly`'s JS Promise Integration (which it has no flag to
+ * leave out) afterwards, so this runs on each new context rather than in the
+ * snapshot.
+ */
+export function removeV8Globals(global) {
+  delete global.Atomics;
+  for (const name of ["Suspender", "Suspending", "SuspendError", "promising"]) {
+    delete global.WebAssembly?.[name];
+  }
 }
