@@ -61,7 +61,7 @@ use super::{
     Change,
 };
 
-const ENCODING_PROPERTY: &str = "convex.porter.encoding";
+pub(crate) const ENCODING_PROPERTY: &str = "convex.porter.encoding";
 pub(crate) const ENCODING: &str = "convex-change-log-typed-v1";
 const RETIRED_PROPERTY: &str = "convex.porter.retired";
 // Glue lowercases names, so these record the exact source table.

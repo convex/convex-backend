@@ -32,8 +32,16 @@ use parquet_iceberg::file::properties::WriterProperties;
 use value::ConvexObject;
 
 pub mod columns;
+mod fold;
 mod names;
+mod replace;
 mod writer;
+pub use fold::{
+    fold,
+    FoldOptions,
+    FoldProgress,
+    FoldStats,
+};
 pub(crate) use names::current_view_name;
 pub use names::current_view_of;
 pub use writer::{
