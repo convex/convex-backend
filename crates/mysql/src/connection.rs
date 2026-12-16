@@ -11,7 +11,6 @@ use std::{
             Ordering,
         },
         Arc,
-        OnceLock,
         Weak,
     },
     time::Duration,
@@ -841,7 +840,6 @@ impl RdsIamAuth {
 
 /// A MySQL connection pool.
 pub struct ConvexMySqlPool<RT: Runtime> {
-    pub(crate) v6_replica: OnceLock<crate::v6_replica::ReplicaTarget<RT>>,
     opts: Opts,
     /// Set when `opts` is for an RDS endpoint and has no password.
     rds_iam_auth: Option<RdsIamAuth>,
@@ -975,7 +973,6 @@ impl<RT: Runtime> ConvexMySqlPool<RT> {
             ),
         );
         Ok(Self {
-            v6_replica: OnceLock::new(),
             opts,
             rds_iam_auth,
             use_prepared_statements,
@@ -1184,15 +1181,6 @@ impl<RT: Runtime> ConvexMySqlPool<RT> {
 
     pub fn cluster_name(&self) -> &str {
         &self.cluster_name
-    }
-
-    /// Set before opening deployments: each writer keeps its initial target
-    /// for its lifetime.
-    pub fn set_v6_replica(&self, target: crate::V6ReplicaTarget<RT>) -> anyhow::Result<()> {
-        self.v6_replica
-            .set(target)
-            .ok()
-            .context("V6 replica target is already set")
     }
 
     /// Report gauges with information about the MySQL pool.

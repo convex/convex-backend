@@ -12,7 +12,6 @@ mod metrics;
 mod sql;
 mod v5;
 mod v6;
-mod v6_replica;
 use std::{
     ops::Deref,
     sync::Arc,
@@ -52,10 +51,6 @@ pub use v6::maintenance::{
     MaintenancePlan,
     MaintenanceRound,
     MaintenanceState,
-};
-pub use v6_replica::{
-    maintenance as v6_replica_maintenance,
-    ReplicaTarget as V6ReplicaTarget,
 };
 
 /// Maximum number of documents in one write: the sum of
@@ -186,19 +181,7 @@ pub async fn connect_persistence<RT: Runtime>(
     lease_lost_shutdown: ShutdownSignal,
 ) -> anyhow::Result<Arc<dyn Persistence>> {
     match options.version {
-        PersistenceVersion::V5 => {
-            if options.multitenant
-                && let Some(target) = pool.v6_replica.get().cloned()
-            {
-                Ok(Arc::new(
-                    v6_replica::ReplicatedV5PersistenceFactory::configured(target)
-                        .open(pool, db_name, options, lease_lost_shutdown)
-                        .await?,
-                ))
-            } else {
-                v5::connect(pool, db_name, options, lease_lost_shutdown).await
-            }
-        },
+        PersistenceVersion::V5 => v5::connect(pool, db_name, options, lease_lost_shutdown).await,
         PersistenceVersion::V6 => v6::connect(pool, db_name, options, lease_lost_shutdown).await,
     }
 }

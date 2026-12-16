@@ -7263,7 +7263,6 @@ dependencies = [
  "convex_macro",
  "database",
  "dynfmt",
- "enum-iterator",
  "errors",
  "fastrace",
  "futures",

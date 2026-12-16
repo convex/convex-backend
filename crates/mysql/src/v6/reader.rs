@@ -1,4 +1,4 @@
-//! Index scans with document reads scoped by deployment ID or instance name.
+//! V6 index scans over deployment-scoped documents.
 use std::{
     collections::HashMap,
     ops::Bound,
@@ -79,41 +79,11 @@ use crate::{
 #[error("dangling index reference")]
 pub(crate) struct DanglingIndexReference;
 
-#[derive(Clone)]
-pub(crate) enum DocumentScope {
-    DeploymentId,
-    #[allow(
-        dead_code,
-        reason = "Document layouts are selected by optional persistence adapters."
-    )]
-    InstanceName(String),
-}
-
-impl DocumentScope {
-    pub(crate) fn tenant_value(&self, deployment_id: PersistenceDeploymentId) -> Value {
-        match self {
-            Self::DeploymentId => deployment_id.into(),
-            Self::InstanceName(instance) => instance.clone().into(),
-        }
-    }
-
-    fn has_commit_between_sql(&self) -> &'static str {
-        match self {
-            Self::DeploymentId => sql::HAS_COMMIT_BETWEEN,
-            Self::InstanceName(_) => {
-                "SELECT 1 FROM @db_name.documents WHERE instance_name = ? AND ts > ? AND ts < ? \
-                 LIMIT 1"
-            },
-        }
-    }
-}
-
 pub(crate) struct IndexReader<'a, RT: Runtime> {
-    pub(crate) published: &'a PublishedBucketBounds,
+    pub(super) published: &'a PublishedBucketBounds,
     pub(crate) pool: &'a ConvexMySqlPool<RT>,
     pub(crate) db_name: &'a str,
     pub(crate) deployment_id: PersistenceDeploymentId,
-    pub(crate) documents: DocumentScope,
 }
 
 impl<'a, RT: Runtime> IndexReader<'a, RT> {
@@ -186,7 +156,6 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
                     order,
                     page_size,
                     &buckets,
-                    &self.documents,
                     query_type,
                 );
                 prepare_timer.finish();
@@ -244,9 +213,9 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
                     // connection could read from a more lagging replica.
                     let displaced_since_snapshot = connection
                         .query_optional_without_retries(
-                            self.documents.has_commit_between_sql(),
+                            sql::HAS_COMMIT_BETWEEN,
                             vec![
-                                self.documents.tenant_value(self.deployment_id),
+                                self.deployment_id.into(),
                                 Value::Int(i64::from(read_timestamp)),
                                 Value::Int(i64::from(floor.start_ts()?)),
                             ],
@@ -422,7 +391,6 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
             self.deployment_id,
             index_id,
             &sql::IndexKey::from_key(key.to_vec()),
-            &self.documents,
         );
         let mut connection = self.pool.acquire("v6_point_read", self.db_name).await?;
         let execute_timer = metrics::query_index_sql_execute_timer(self.pool.cluster_name());
@@ -491,7 +459,7 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
             Option<EncodedIndexDocument>,
         )>,
     > {
-        let mut params = vec![self.documents.tenant_value(self.deployment_id)];
+        let mut params = vec![self.deployment_id.into()];
         for &(id, ts) in revisions {
             params.extend([
                 Value::Bytes(id.table().0.into()),
@@ -499,7 +467,7 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
                 Value::Int(i64::from(ts)),
             ]);
         }
-        let query = documents::exact_revision_chunk(revisions.len(), &self.documents);
+        let query = documents::exact_revision_chunk(revisions.len());
         let mut connection = self
             .pool
             .acquire("v6_index_scan_documents", self.db_name)

@@ -115,7 +115,7 @@ CREATE TABLE IF NOT EXISTS @db_name.documents (
 ) ROW_FORMAT=DYNAMIC;
 "#;
 
-pub(crate) const INDEXES_LATEST_DDL: &str = r#"
+const INDEXES_LATEST_DDL: &str = r#"
 CREATE TABLE IF NOT EXISTS @db_name.indexes_latest (
     deployment_id INT UNSIGNED NOT NULL,
     index_id INT UNSIGNED NOT NULL,
@@ -132,7 +132,7 @@ CREATE TABLE IF NOT EXISTS @db_name.indexes_latest (
 
 /// Deletion markers used to reconcile index backfill rows. Each marker records
 /// the latest deletion timestamp for an index key.
-pub(crate) const INDEXES_BACKFILL_DELETES_DDL: &str = r#"
+const INDEXES_BACKFILL_DELETES_DDL: &str = r#"
 CREATE TABLE IF NOT EXISTS @db_name.indexes_backfill_deletes (
     deployment_id INT UNSIGNED NOT NULL,
     index_id INT UNSIGNED NOT NULL,

@@ -130,7 +130,7 @@ use crate::{
 
 pub struct Persistence<RT: Runtime> {
     newly_created: AtomicBool,
-    pub(crate) lease: Lease<RT>,
+    pub(super) lease: Lease<RT>,
 
     // Used by the reader.
     pub(super) read_pool: Arc<ConvexMySqlPool<RT>>,
@@ -262,19 +262,13 @@ impl<RT: Runtime> Persistence<RT> {
             .is_none())
     }
 
-    /// Runs `f` in the transaction that writes the V5 rows, so an error from
-    /// either rolls back the other's writes as well.
     #[fastrace::trace]
-    pub(crate) async fn write_in_transaction<'a, F>(
+    pub(crate) async fn write_impl<'a>(
         &self,
         documents: &'a [DocumentLogEntry],
         indexes: &'a [PersistenceIndexEntry],
         conflict_strategy: ConflictStrategy,
-        f: F,
-    ) -> anyhow::Result<()>
-    where
-        F: for<'tx> AsyncFnOnce(&'tx mut MySqlTransaction<'_>) -> anyhow::Result<()>,
-    {
+    ) -> anyhow::Result<()> {
         anyhow::ensure!(documents.len() <= crate::MAX_INSERT_SIZE);
         let mut write_size = 0;
         for update in documents {
@@ -390,7 +384,7 @@ impl<RT: Runtime> Persistence<RT> {
                         )
                         .await?;
                 }
-                f(tx).await
+                Ok(())
             })
             .await
     }
@@ -428,8 +422,7 @@ impl<RT: Runtime> PersistenceTrait for Persistence<RT> {
         indexes: &'a [PersistenceIndexEntry],
         conflict_strategy: ConflictStrategy,
     ) -> anyhow::Result<()> {
-        self.write_in_transaction(documents, indexes, conflict_strategy, async |_| Ok(()))
-            .await
+        self.write_impl(documents, indexes, conflict_strategy).await
     }
 
     async fn write_persistence_global(
@@ -1350,7 +1343,7 @@ impl<RT: Runtime> PersistenceReader for Reader<RT> {
 /// The only thing a `Lease` can do is execute a transaction against the
 /// database and atomically ensure that the lease was still held during the
 /// transaction, and otherwise return a lease lost.
-pub(crate) struct Lease<RT: Runtime> {
+pub(super) struct Lease<RT: Runtime> {
     pool: Arc<ConvexMySqlPool<RT>>,
     db_name: String,
     instance_name: MySqlInstanceName,
@@ -1360,40 +1353,8 @@ pub(crate) struct Lease<RT: Runtime> {
 }
 
 impl<RT: Runtime> Lease<RT> {
-    #[allow(
-        dead_code,
-        reason = "Consumed by the opt-in shadow implementation in the follow-up PR"
-    )]
-    pub(crate) fn pool(&self) -> &Arc<ConvexMySqlPool<RT>> {
-        &self.pool
-    }
-
-    #[allow(
-        dead_code,
-        reason = "Consumed by the opt-in shadow implementation in the follow-up PR"
-    )]
-    pub(crate) fn db_name(&self) -> &str {
-        &self.db_name
-    }
-
-    #[allow(
-        dead_code,
-        reason = "Consumed by the opt-in shadow implementation in the follow-up PR"
-    )]
-    pub(crate) fn multitenant(&self) -> bool {
-        self.multitenant
-    }
-
     pub(crate) fn timestamp(&self) -> i64 {
         self.lease_ts
-    }
-
-    #[allow(
-        dead_code,
-        reason = "Consumed by the opt-in shadow implementation in the follow-up PR"
-    )]
-    pub(crate) fn instance_name(&self) -> &str {
-        &self.instance_name.raw
     }
 
     /// Acquire a lease. Makes other lease-holders get `LeaseLostError` when
@@ -1451,7 +1412,7 @@ impl<RT: Runtime> Lease<RT> {
     /// might've been made to the database state while the lease was not
     /// held. `op` names the persistence operation on the commit metric.
     #[fastrace::trace]
-    pub(crate) async fn transact<F, T>(&self, op: &'static str, f: F) -> anyhow::Result<T>
+    pub(super) async fn transact<F, T>(&self, op: &'static str, f: F) -> anyhow::Result<T>
     where
         F: for<'a> AsyncFnOnce(&'a mut MySqlTransaction<'_>) -> anyhow::Result<T>,
     {
@@ -1463,7 +1424,7 @@ impl<RT: Runtime> Lease<RT> {
     /// this so their DELETEs take only record locks, sparing concurrent index
     /// writers the next-key/gap locks REPEATABLE READ adds.
     #[fastrace::trace]
-    pub(crate) async fn transact_read_committed<F, T>(
+    pub(super) async fn transact_read_committed<F, T>(
         &self,
         op: &'static str,
         f: F,

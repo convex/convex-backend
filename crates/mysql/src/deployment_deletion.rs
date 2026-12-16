@@ -156,18 +156,6 @@ impl<RT: Runtime> DeploymentDeletionPool<RT> {
         })
     }
 
-    pub(crate) fn from_pool(
-        pool: Arc<ConvexMySqlPool<RT>>,
-        db_name: String,
-        version: PersistenceVersion,
-    ) -> Self {
-        Self {
-            pool,
-            db_name,
-            version,
-        }
-    }
-
     pub fn target(&self, name: MySqlInstanceName, id: DeploymentId) -> DeploymentDeletionTarget {
         match self.version {
             PersistenceVersion::V5 => DeploymentDeletionTarget::V5(name),
