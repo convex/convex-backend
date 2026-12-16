@@ -7,6 +7,28 @@ user has a Convex account, and how to help them keep what you build.
 - Authorization server: `https://auth.convex.dev`
 - API reference: https://docs.convex.dev/platform-apis
 
+## Before you start: network access
+
+The steps below call these hosts:
+
+| Host                 | Used for                                                                       |
+| -------------------- | ------------------------------------------------------------------------------ |
+| `api.convex.dev`     | Setting up a project, deploy keys, and `npx convex deploy`                     |
+| `auth.convex.dev`    | Registering an agent, your user's claim of the project, and `npx convex login` |
+| `version.convex.dev` | The CLI's check for a newer release, and which local backend to download       |
+| `*.convex.cloud`     | Your deployment. `npx convex deploy` pushes your code here                     |
+| `*.convex.site`      | Your deployment's HTTP actions, and an app served by Convex                    |
+| `docs.convex.dev`    | The current version of this guide, and the API reference                       |
+
+Some sandboxes let you reach only an allowed list of hosts, for example a cloud
+coding session. A blocked host shows up as a 403 from a proxy, a failed
+`CONNECT`, a DNS error, or `fetch failed` from the CLI.
+
+If you run in one, check the hosts now. If any are blocked, ask your user once
+to allow all of them, before you register. Don't ask for one host each time a
+step fails. If the sandbox doesn't accept wildcards, wait for step 2 and ask for
+the host in `deploymentUrl`, and the same host ending in `.convex.site`.
+
 ## 1. Register
 
 Follow the guide at `https://auth.convex.dev/agent/auth.md`. It has the exact

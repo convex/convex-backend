@@ -18,6 +18,7 @@ import {
   logWarning,
 } from "../../../bundler/log.js";
 import { version } from "../../version.js";
+import { CONVEX_NETWORK_HOSTS } from "../networkHosts.js";
 import type { CloudDeploymentType, Project } from "../api.js";
 import { promptOptions, promptSearch, promptYesNo } from "./prompts.js";
 import {
@@ -277,6 +278,60 @@ export class ThrowingFetchError extends Error {
 }
 
 /**
+ * A request that got no response. Node's `fetch()` rejects with
+ * `TypeError: fetch failed` and keeps the reason in a chain of `cause`s, which
+ * names no host. `throwingFetch` rethrows it as this error with the URL
+ * added, so `logAndHandleFetchError` can say which host was not reached.
+ *
+ * It stays a `TypeError` with the message "fetch failed", so callers that
+ * compare `err.toString()` to "TypeError: fetch failed", like `onError` in
+ * deploy2.ts, still match.
+ */
+export class FetchNetworkError extends TypeError {
+  url: string;
+
+  constructor(url: string, cause: unknown) {
+    super("fetch failed", { cause });
+    Object.setPrototypeOf(this, FetchNetworkError.prototype);
+    this.url = url;
+  }
+
+  /** The message `logAndHandleFetchError` prints: the host, then the reason. */
+  describe(): string {
+    let host = this.url;
+    try {
+      host = new URL(this.url).host;
+    } catch {
+      // Not an absolute URL. Print it as given.
+    }
+    // The last error in the chain is the specific one. For a refused proxy
+    // tunnel the chain is "fetch failed", "Request was cancelled.", then
+    // "Proxy response (403) !== 200 when HTTP Tunneling".
+    let reason: unknown = this.cause;
+    while (reason instanceof Error && reason.cause !== undefined) {
+      reason = reason.cause;
+    }
+    const reasonText = reason instanceof Error ? reason.message : "";
+    const lines = [
+      reasonText
+        ? `Could not reach ${host}: ${reasonText}`
+        : `Could not reach ${host}`,
+    ];
+    if (/^Proxy response \(\d+\)/.test(reasonText)) {
+      lines.push(
+        `A proxy refused the connection. If this machine or sandbox limits network access, allow ${host} in its network settings.`,
+        // Printed, not linked: a docs page would be behind the same proxy.
+        `Convex uses these hosts: ${CONVEX_NETWORK_HOSTS.map(({ host }) => host).join(", ")}. Allow them all now, or the next command stops at the next one.`,
+      );
+    }
+    return lines.join("\n");
+  }
+}
+
+const isFetchFailed = (err: unknown): err is TypeError =>
+  err instanceof TypeError && err.message === "fetch failed";
+
+/**
  * Thin wrapper around `fetch()` which throws a FetchDataError on non-2XX
  * responses which includes error code and message from the response JSON.
  * (Axios-style)
@@ -287,19 +342,25 @@ export async function throwingFetch(
   resource: RequestInfo | URL,
   options: (RequestInit & RequestInitRetryParams<typeof fetch>) | undefined,
 ): Promise<Response> {
-  const response = await retryingFetch(resource, options);
+  const url =
+    typeof resource === "string"
+      ? resource
+      : "url" in resource
+        ? resource.url
+        : resource.toString();
+  let response: Response;
+  try {
+    response = await retryingFetch(resource, options);
+  } catch (err) {
+    // eslint-disable-next-line no-restricted-syntax
+    throw isFetchFailed(err) ? new FetchNetworkError(url, err.cause) : err;
+  }
   if (!response.ok) {
     // This error must always be handled manually.
     // eslint-disable-next-line no-restricted-syntax
     throw await ThrowingFetchError.fromResponse(
       response,
-      `Error fetching ${options?.method ? options.method + " " : ""} ${
-        typeof resource === "string"
-          ? resource
-          : "url" in resource
-            ? resource.url
-            : resource.toString()
-      }`,
+      `Error fetching ${options?.method ? options.method + " " : ""} ${url}`,
     );
   }
   return response;
@@ -317,6 +378,13 @@ export async function logAndHandleFetchError(
 
   if (err instanceof ThrowingFetchError) {
     return await err.handle(ctx);
+  } else if (err instanceof FetchNetworkError) {
+    return await ctx.crash({
+      exitCode: 1,
+      errorType: "transient",
+      errForSentry: err,
+      printedMessage: chalkStderr.red(err.describe()),
+    });
   } else {
     return await ctx.crash({
       exitCode: 1,

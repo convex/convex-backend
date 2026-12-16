@@ -2,6 +2,7 @@ import { errors, BaseClient, custom } from "openid-client";
 import {
   bigBrainAPI,
   bigBrainFetch,
+  FetchNetworkError,
   logAndHandleFetchError,
   throwingFetch,
   isWebContainer,
@@ -273,7 +274,9 @@ async function performPasswordAuthentication(
       throw Error("Access token is missing");
     }
   } catch (err: any) {
-    logFailure(`Password flow failed: ${err}`);
+    logFailure(
+      `Password flow failed: ${err instanceof FetchNetworkError ? err.describe() : err}`,
+    );
     if (err.response) {
       logError(chalkStderr.red(`${JSON.stringify(err.response.data)}`));
     }
