@@ -66,7 +66,7 @@ runs:
         'self-hosted' && env.AWS_SESSION_TOKEN == ''
       uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
       with:
-        role-to-assume: arn:aws:iam::685401541621:role/ci-cache-write
+        role-to-assume: arn:aws:iam::368138022471:role/ci-cache-write
         aws-region: us-west-2
         # 4h: must outlive the longest job; creds aren't refreshed and sccache
         # captures them at spawn. Role MaxSessionDuration is raised to match.
@@ -172,7 +172,7 @@ runs:
           private-s3)
             # In-VPC S3 (assumed-role env creds when present, else the instance
             # profile), same bucket as the rust-cache. Lower-latency than R2.
-            export SCCACHE_BUCKET=convex-ci-cache SCCACHE_S3_KEY_PREFIX=sccache
+            export SCCACHE_BUCKET=convex-ci-cache-usw2 SCCACHE_S3_KEY_PREFIX=sccache
             export SCCACHE_REGION=us-west-2 AWS_REGION=us-west-2
             ;;
           private-r2)
@@ -218,8 +218,8 @@ runs:
         cache-provider:
           ${{ steps.cache.outputs.route == 'private-s3' && 's3' || 'github' }}
         s3-bucket:
-          ${{ steps.cache.outputs.route == 'private-s3' && 'convex-ci-cache' ||
-          '' }}
+          ${{ steps.cache.outputs.route == 'private-s3' &&
+          'convex-ci-cache-usw2' || '' }}
         # One shared cache entry for all jobs instead of a per-job key; the
         # jobs' cargo registries are near-identical and the entry is only
         # ~/.cargo (registry + git checkouts), not job-specific artifacts.
