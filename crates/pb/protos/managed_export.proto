@@ -40,4 +40,15 @@ message CurrentTable {
   string log_metadata = 2;
   // When the fold that wrote `metadata` ran, in Unix milliseconds.
   uint64 folded_at_ms = 3;
+  // What the table at `metadata` holds. Absent in a state saved before
+  // Porter recorded it.
+  Coverage covers = 4;
+}
+
+// How much of its change log a current-state table holds.
+message Coverage {
+  // Every revision committed at or before this timestamp.
+  uint64 through_ts = 1;
+  // The highest Iceberg field ID in the table's schema.
+  int32 last_column_id = 2;
 }

@@ -48,6 +48,7 @@ pub(crate) use names::{
     folded_name,
 };
 pub use writer::{
+    Coverage,
     CurrentTable,
     FoldSchedule,
     Folded,

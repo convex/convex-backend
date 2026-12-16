@@ -61,6 +61,7 @@ use super::{
     fold::{
         self,
         FoldOptions,
+        FoldProgress,
         FoldStats,
     },
     names::{
@@ -129,10 +130,8 @@ pub struct TableState {
 
 /// A change log's current-state table: one row per live document. Its latest
 /// snapshot records how far it has folded the log ([`FoldProgress`]). The
-/// other two fields copy what planning a fold needs. Planning reads nothing
-/// from S3.
-///
-/// [`FoldProgress`]: super::FoldProgress
+/// other fields copy what planning a fold and publishing need. Neither
+/// reads the table from S3.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CurrentTable {
     pub metadata: String,
@@ -141,6 +140,31 @@ pub struct CurrentTable {
     pub log_metadata: String,
     /// When the fold that wrote `metadata` ran.
     pub folded_at: UnixTimestamp,
+    /// What the table at `metadata` holds. `None` in a state saved before
+    /// Porter recorded it; the next fold that writes the table sets it.
+    pub covers: Option<Coverage>,
+}
+
+/// How much of its change log a current-state table holds. A reader
+/// combines the table with the log's newer rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Coverage {
+    /// [`FoldProgress::through_ts`]: the table holds every revision committed
+    /// at or before it.
+    pub through_ts: u64,
+    /// The highest field ID in the table's schema. A log only gains columns,
+    /// each with a higher ID than any before it. A log column with a higher
+    /// ID is one the table lacks.
+    pub last_column_id: i32,
+}
+
+impl Coverage {
+    fn of(current: &Table) -> Result<Self> {
+        Ok(Self {
+            through_ts: FoldProgress::of(current)?.through_ts,
+            last_column_id: current.metadata().current_schema().highest_field_id(),
+        })
+    }
 }
 
 /// When [`IcebergChangeWriter::fold_due`] folds a table.
@@ -684,16 +708,21 @@ impl IcebergChangeWriter {
         };
         let log_metadata = log.metadata_location_result()?.to_owned();
         let folded = match fold::fold(&log, previous.as_ref(), through_ts, options).await? {
-            Some((table, stats)) => Some((table.metadata_location_result()?.to_owned(), stats)),
+            Some((table, stats)) => Some((
+                table.metadata_location_result()?.to_owned(),
+                Coverage::of(&table)?,
+                stats,
+            )),
             None => None,
         };
         let entry = self.state.get_mut(name).context("folded a listed table")?;
         match folded {
-            Some((metadata, stats)) => {
+            Some((metadata, covers, stats)) => {
                 entry.current = Some(CurrentTable {
                     metadata,
                     log_metadata,
                     folded_at: now,
+                    covers: Some(covers),
                 });
                 Ok(Some(stats))
             },
