@@ -157,7 +157,6 @@ export function DeploymentInfoProvider({
   const {
     connectionStateCheckIntervalMs,
     healthDeployProgress,
-    virtualizedFunctionsSidebar,
     environmentVariableSecrets,
     estimateUsageLimitsCost,
     fastClearTable,
@@ -344,7 +343,6 @@ export function DeploymentInfoProvider({
         workosIntegrationEnabled: true,
         healthDeployProgressEnabled: healthDeployProgress,
         connectionStateCheckIntervalMs,
-        virtualizedFunctionsSidebarEnabled: virtualizedFunctionsSidebar,
         environmentVariableSecretsEnabled: environmentVariableSecrets,
         estimateUsageLimitsCost,
         fastClearTableEnabled: fastClearTable,
@@ -367,7 +365,6 @@ export function DeploymentInfoProvider({
     cloudDeploymentUrl,
     authRefreshKey,
     healthDeployProgress,
-    virtualizedFunctionsSidebar,
     environmentVariableSecrets,
     estimateUsageLimitsCost,
     fastClearTable,

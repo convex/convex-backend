@@ -362,8 +362,6 @@ export type DeploymentInfo = (
   /** Shows schema validation and index backfill progress on the health page. */
   healthDeployProgressEnabled: boolean;
   connectionStateCheckIntervalMs: number;
-  /** Renders the functions sidebar as a virtualized tree. */
-  virtualizedFunctionsSidebarEnabled: boolean;
   /** Lets environment variables be created as secrets or turned into one. */
   environmentVariableSecretsEnabled: boolean;
   /** Shows the approximate cost of each usage limit. */

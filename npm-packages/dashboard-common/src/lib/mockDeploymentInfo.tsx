@@ -120,7 +120,6 @@ export const mockDeploymentInfo: DeploymentInfo = {
   workosIntegrationEnabled: false,
   healthDeployProgressEnabled: true,
   connectionStateCheckIntervalMs: 2500,
-  virtualizedFunctionsSidebarEnabled: false,
   environmentVariableSecretsEnabled: true,
   estimateUsageLimitsCost: false,
   fastClearTableEnabled: false,

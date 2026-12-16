@@ -8,7 +8,7 @@ import { NentSwitcher } from "@common/elements/NentSwitcher";
 import { TextInput } from "@ui/TextInput";
 
 // Loaded on first render so that `@pierre/trees`, about 70 kB gzipped, is in
-// its own chunk, fetched only when the feature flag is on.
+// its own chunk, fetched only on pages that show the sidebar.
 const FunctionTree = lazy(() =>
   import("@common/features/functions/components/FunctionTree").then(
     (module) => ({ default: module.FunctionTree }),

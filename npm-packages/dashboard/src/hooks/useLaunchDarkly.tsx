@@ -10,7 +10,6 @@ export const flagDefaults: {
   ephemeralZipExportToken: boolean;
   dashboardShowCashUsage: boolean;
   healthDeployProgress: boolean;
-  virtualizedFunctionsSidebar: boolean;
   environmentVariableSecrets: boolean;
   preAuthorizeStarterPlan: boolean;
   preAuthorizeProPlan: boolean;
@@ -36,7 +35,6 @@ export const flagDefaults: {
   ephemeralZipExportToken: false,
   dashboardShowCashUsage: false,
   healthDeployProgress: false,
-  virtualizedFunctionsSidebar: false,
   environmentVariableSecrets: false,
   preAuthorizeStarterPlan: false,
   preAuthorizeProPlan: false,
