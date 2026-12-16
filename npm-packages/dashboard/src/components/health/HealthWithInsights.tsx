@@ -22,8 +22,7 @@ import {
 import { useCurrentDeployment, useDeploymentRegions } from "api/deployments";
 import { useCurrentTeam, useTeamMembers } from "api/teams";
 import { useCurrentProject } from "api/projects";
-import { useListCloudBackupsIfAvailable } from "api/backups";
-import { PermissionsContext } from "@common/lib/deploymentContext";
+import { useLastCloudBackupTime } from "api/backups";
 import {
   useHasCustomRolePermission,
   useHasProjectAdminPermissions,
@@ -85,22 +84,7 @@ export function HealthWithInsights() {
   const teamMembers = useTeamMembers(team?.id);
   const { regions } = useDeploymentRegions(team?.id);
 
-  const { useIsOperationAllowed } = useContext(PermissionsContext);
-  const canViewBackups = useIsOperationAllowed("ViewBackups");
-  const backups = useListCloudBackupsIfAvailable(
-    canViewBackups ? deployment : undefined,
-  );
-
-  // Get the most recent backup for this deployment
-  // backups is null when not available (d1024, non-cloud), undefined when loading
-  const lastBackupTime = useMemo(() => {
-    if (backups === null) return null;
-    if (backups === undefined) return undefined;
-    const deploymentsBackups = backups.filter((b) => b.state === "complete");
-    return deploymentsBackups.length > 0
-      ? deploymentsBackups[0].requestedTime
-      : null;
-  }, [backups]);
+  const lastBackupTime = useLastCloudBackupTime(deployment);
 
   const insightsResource =
     project && deployment && deployment.kind === "cloud"

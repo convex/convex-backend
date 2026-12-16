@@ -47,6 +47,11 @@ const mockConvexClient = mockConvexReactClient()
   .registerQueryFake(udfs.components.list, () => [])
   .registerQueryFake(udfs.getVersion.default, () => "1.18.0")
   .registerQueryFake(udfs.deploymentEvents.lastPushEvent, () => null)
+  .registerQueryFake(udfs.latestExport.listCloudBackups, () => ({
+    page: [],
+    isDone: true,
+    continueCursor: "",
+  }))
   .registerQueryFake(
     udfs.getSchemas.schemaValidationProgressByTable,
     () => null,

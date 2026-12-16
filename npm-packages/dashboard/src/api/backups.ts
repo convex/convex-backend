@@ -8,8 +8,9 @@ import {
 import { PlatformDeploymentResponse } from "@convex-dev/platform/managementApi";
 import { Id } from "system-udfs/convex/_generated/dataModel";
 import { usePaginatedQuery_experimental } from "convex/react";
-import { useEffect } from "react";
+import { useContext, useEffect } from "react";
 import { useInterval, useUpdate } from "react-use";
+import { PermissionsContext } from "@common/lib/deploymentContext";
 import udfs from "@common/udfs";
 import {
   useGetDeploymentBackupSchedule,
@@ -47,6 +48,38 @@ type DeploymentBackupResponse = Omit<
 export type BackupResponse = BigBrainBackupResponse | DeploymentBackupResponse;
 
 const backupPageSize = 50;
+
+export function useLastCloudBackupTime(
+  deployment: PlatformDeploymentResponse | undefined,
+): number | null | undefined {
+  const { useIsOperationAllowed } = useContext(PermissionsContext);
+  const canViewBackups = useIsOperationAllowed("ViewBackups");
+  const enabled = deployment?.kind === "cloud" && canViewBackups;
+  const { data, canLoadMore, loadMore, status } =
+    usePaginatedQuery_experimental({
+      query: udfs.latestExport.listCloudBackups,
+      args: enabled ? {} : "skip",
+      initialNumItems: backupPageSize,
+    });
+  const now = Date.now();
+  const backup = data?.find(
+    (candidate) =>
+      candidate.state === "completed" &&
+      (timestampMillis(candidate.expiration_ts) ?? Infinity) > now,
+  );
+  const needsMore = canLoadMore && backup === undefined;
+  useEffect(() => {
+    if (needsMore) loadMore(backupPageSize);
+  }, [needsMore, loadMore]);
+
+  const update = useUpdate();
+  // Expiration can pass while the subscription is idle.
+  useInterval(update, backup?.expiration_ts === undefined ? null : 5000);
+
+  if (deployment && deployment.kind !== "cloud") return null;
+  if (!enabled || status === "pending" || needsMore) return undefined;
+  return status === "success" ? (backup?._creationTime ?? null) : null;
+}
 
 export function useListDeploymentCloudBackups(
   deployment:

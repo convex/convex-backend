@@ -14,9 +14,8 @@ import { useScrollToHash } from "@common/lib/useScrollToHash";
 import { usePostHog } from "hooks/usePostHog";
 import { useCurrentTeam, useTeamMembers } from "api/teams";
 import { useCurrentProject } from "api/projects";
-import { useListCloudBackupsIfAvailable } from "api/backups";
-import { PermissionsContext } from "@common/lib/deploymentContext";
-import { useContext, useMemo, useRef } from "react";
+import { useLastCloudBackupTime } from "api/backups";
+import { useRef } from "react";
 import { DEPLOYMENT_SETTINGS_SECTIONS } from "lib/sectionAnchors";
 
 export { getServerSideProps } from "lib/ssr";
@@ -59,21 +58,7 @@ function DeploymentURLAndDeployKey() {
   const teamMembers = useTeamMembers(team?.id);
   const { regions } = useDeploymentRegions(team?.id);
 
-  const { useIsOperationAllowed } = useContext(PermissionsContext);
-  const canViewBackups = useIsOperationAllowed("ViewBackups");
-  const backups = useListCloudBackupsIfAvailable(
-    canViewBackups ? deployment : undefined,
-  );
-
-  // backups is null when not available (d1024, non-cloud), undefined when loading
-  const lastBackupTime = useMemo(() => {
-    if (backups === null) return null;
-    if (backups === undefined) return undefined;
-    const deploymentsBackups = backups.filter((b) => b.state === "complete");
-    return deploymentsBackups.length > 0
-      ? deploymentsBackups[0].requestedTime
-      : null;
-  }, [backups]);
+  const lastBackupTime = useLastCloudBackupTime(deployment);
 
   return (
     <div className="flex flex-col gap-4">
