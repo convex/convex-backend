@@ -229,7 +229,12 @@ export function CreateDeployKeyForm({
   const [isLoading, setIsLoading] = useState(false);
   const [name, setName] = useState("");
   const [selectedActions, setSelectedActions] = useState<Set<DeployKeyAction>>(
-    () => new Set(),
+    () =>
+      new Set(
+        deploymentType === "dev"
+          ? ACTION_GROUPS.flatMap((g) => g.actions.map((a) => a.key))
+          : [],
+      ),
   );
   const [createdKey, setCreatedKey] = useState<string | null>(null);
   const [panelClosed, setPanelClosed] = useState(false);
