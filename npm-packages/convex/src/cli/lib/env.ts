@@ -8,7 +8,7 @@ import {
   logOutput,
 } from "../../bundler/log.js";
 import { runSystemQuery } from "./run.js";
-import { typedDeploymentClient } from "./utils/utils.js";
+import { deploymentFetch, logAndHandleFetchError } from "./utils/utils.js";
 import { readFromStdin } from "./utils/stdin.js";
 import { promptSecret } from "./utils/prompts.js";
 import { detectAiAgent } from "./utils/aiAgent.js";
@@ -35,9 +35,6 @@ function formatList(items: string[]): string {
 export type EnvVarChange = {
   name: string;
   value: string | null; // null = delete
-  // Omitted: a secret or config variable stays one, and the deployment
-  // decides for a new variable or one that is neither yet.
-  secret?: boolean;
 };
 
 export type EnvVar = {
@@ -131,10 +128,15 @@ export function deploymentEnvBackend(
       })) as EnvVar[];
     },
     async update(changes) {
-      await typedDeploymentClient(ctx, deployment).POST(
-        "/update_environment_variables",
-        { body: { changes } },
-      );
+      const fetch = deploymentFetch(ctx, deployment);
+      try {
+        await fetch("/api/update_environment_variables", {
+          body: JSON.stringify({ changes }),
+          method: "POST",
+        });
+      } catch (e) {
+        return await logAndHandleFetchError(ctx, e);
+      }
     },
     notice: deployment.deploymentNotice ?? "",
   };
@@ -148,11 +150,10 @@ export async function envSet(
   options?: {
     fromFile?: string;
     force?: boolean;
-    // From `--type` or `--secret`. Undefined when neither is passed.
     secret?: boolean;
   },
 ) {
-  const { fromFile, force = false, secret } = options ?? {};
+  const { fromFile, force = false } = options ?? {};
   if (originalName) {
     let name = originalName,
       value: string;
@@ -168,10 +169,17 @@ export async function envSet(
         message: `Enter value for ${name}:`,
       });
     }
-    await backend.update([{ name, value, ...secretField(secret) }]);
-    logFinishedStep(
-      `Successfully set ${chalkStderr.bold(name)}${backend.notice}`,
-    );
+    await backend.update([{ name, value }]);
+    if (options?.secret) {
+      const formatted = /\s/.test(value) ? `"${value}"` : value;
+      logFinishedStep(
+        `Successfully set ${chalkStderr.bold(name)} to ${chalkStderr.bold(formatted)}${backend.notice}`,
+      );
+    } else {
+      logFinishedStep(
+        `Successfully set ${chalkStderr.bold(name)}${backend.notice}`,
+      );
+    }
     return true;
   }
   let content: string, source: string;
@@ -188,13 +196,8 @@ export async function envSet(
     content,
     source,
     force,
-    secret,
   });
   return true;
-}
-
-function secretField(secret: boolean | undefined): { secret?: boolean } {
-  return secret === undefined ? {} : { secret };
 }
 
 export async function envGet(
@@ -293,10 +296,9 @@ async function envSetFromContent(
     content: string;
     source: string;
     force: boolean;
-    secret: boolean | undefined;
   },
 ) {
-  const { content, source, force, secret } = options;
+  const { content, source, force } = options;
   const parsedEnv = dotenv.parse(content);
 
   // Filter out CLI-managed environment variables
@@ -382,35 +384,36 @@ async function envSetFromContent(
     });
   }
 
-  // With `--type`, unchanged variables are sent too, so that the type applies
-  // to them. Without it, sending them would overwrite any value set since
-  // `list`, which only `--force` allows.
-  const changes: EnvVarChange[] = envVarsToSet
-    .filter(
-      ([name, value]) =>
-        secret !== undefined || existingEnvMap.get(name) !== value,
-    )
-    .map(([name, value]) => ({
-      name,
-      value,
-      ...secretField(secret),
-    }));
-  if (changes.length === 0) {
-    logMessage(
-      `All ${envVarsToSet.length} environment variable${envVarsToSet.length === 1 ? "" : "s"} from ${chalkStderr.bold(source)} already set${backend.notice}`,
-    );
-    warnAboutSkippedPlaceholders(skippedPlaceholders);
-    return;
+  // Build the changes: only new vars when not replacing, new + updated when replacing
+  const varsToUpdate = force ? [...newVars, ...updatedVars] : newVars;
+  const changes: EnvVarChange[] = varsToUpdate.map(([name, value]) => ({
+    name,
+    value,
+  }));
+
+  if (changes.length > 0) {
+    await backend.update(changes);
   }
-  await backend.update(changes);
+
+  const newCount = newVars.length;
+  const updatedCount = updatedVars.length;
+  const unchangedCount = unchangedVars.length;
 
   const parts = [];
-  if (newVars.length > 0) parts.push(`${newVars.length} new`);
-  if (updatedVars.length > 0) parts.push(`${updatedVars.length} updated`);
-  if (unchangedVars.length > 0) parts.push(`${unchangedVars.length} unchanged`);
-  logFinishedStep(
-    `Successfully set ${changes.length} environment variable${changes.length === 1 ? "" : "s"} from ${chalkStderr.bold(source)} (${parts.join(", ")})${backend.notice}`,
-  );
+  if (newCount > 0) parts.push(`${newCount} new`);
+  if (updatedCount > 0) parts.push(`${updatedCount} updated`);
+  if (unchangedCount > 0) parts.push(`${unchangedCount} unchanged`);
+
+  const totalProcessed = newCount + updatedCount + unchangedCount;
+  if (changes.length === 0) {
+    logMessage(
+      `All ${totalProcessed} environment variable${totalProcessed === 1 ? "" : "s"} from ${chalkStderr.bold(source)} already set${backend.notice}`,
+    );
+  } else {
+    logFinishedStep(
+      `Successfully set ${changes.length} environment variable${changes.length === 1 ? "" : "s"} from ${chalkStderr.bold(source)} (${parts.join(", ")})${backend.notice}`,
+    );
+  }
   warnAboutSkippedPlaceholders(skippedPlaceholders);
 }
 
