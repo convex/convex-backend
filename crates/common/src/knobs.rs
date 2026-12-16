@@ -2420,6 +2420,14 @@ pub static S3_EXPORT_FOLD_CURRENT: LazyLock<bool> =
 pub static S3_EXPORT_FOLD_INTERVAL: LazyLock<Duration> =
     LazyLock::new(|| Duration::from_secs(env_config("S3_EXPORT_FOLD_INTERVAL_SECS", 300)));
 
+/// A caught-up S3 export syncs its next page once this many changes wait.
+pub static S3_EXPORT_BATCH_ROWS: LazyLock<usize> =
+    LazyLock::new(|| env_config("S3_EXPORT_BATCH_ROWS", 1000).max(1));
+
+/// Longest a caught-up S3 export waits for that many changes.
+pub static S3_EXPORT_MAX_BATCH_WAIT: LazyLock<Duration> =
+    LazyLock::new(|| Duration::from_secs(env_config("S3_EXPORT_MAX_BATCH_WAIT_SECS", 60)));
+
 /// Number of parallel Glue table writes in one S3 export page.
 pub static S3_EXPORT_GLUE_CONCURRENCY: LazyLock<usize> =
     LazyLock::new(|| env_config("S3_EXPORT_GLUE_CONCURRENCY", 8).max(1));

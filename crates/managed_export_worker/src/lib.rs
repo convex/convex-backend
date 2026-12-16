@@ -11,7 +11,11 @@ use common::{
     errors::report_error,
     execution_context::ExecutionId,
     fastrace_helpers::get_sampled_span_at_least,
-    knobs::DISABLE_S3_EXPORT,
+    knobs::{
+        DISABLE_S3_EXPORT,
+        S3_EXPORT_BATCH_ROWS,
+        S3_EXPORT_MAX_BATCH_WAIT,
+    },
     log_streaming::{
         LogEvent,
         LogSender,
@@ -27,6 +31,7 @@ use common::{
     RequestId,
 };
 use database::{
+    streaming_export_selection::StreamingExportSelection,
     Database,
     Token,
 };
@@ -89,8 +94,7 @@ const MAX_USER_ERRORS: u32 = 10;
 /// spend their time.
 const SNAPSHOT_PAGE_TRACE_RATIO: f64 = 0.05;
 
-/// A caught-up export syncs every few seconds, and customers pay log stream
-/// egress per event.
+/// Customers pay log stream egress per event.
 const STATS_INTERVAL: Duration = Duration::from_secs(60);
 
 #[derive(Debug, PartialEq, Eq)]
@@ -430,7 +434,7 @@ impl<RT: Runtime> S3ExportWorker<RT> {
         }
         // After the checkpoint commit, which reads this document.
         self.set_status(&export, IntegrationState::Active).await?;
-        if matches!(&page.status, SyncStatus::UpToDate { .. }) {
+        if let SyncStatus::UpToDate { ts } = &page.status {
             let mut tx = self.database.begin(Identity::system()).await?;
             let current = IntegrationsModel::new(&mut tx)
                 .get_by_provider(IntegrationType::S3Export)
@@ -444,13 +448,42 @@ impl<RT: Runtime> S3ExportWorker<RT> {
             if current_state.is_none_or(|current| current.checkpoint != checkpoint) {
                 return Ok(());
             }
-            let next_write_ts = (*self.database.now_ts_for_reads()).succ()?;
             let token = tx.into_token()?;
-            let invalidated = self.database.subscribe_and_wait_for_invalidation(token);
-            tokio::select! {
-                result = invalidated => { result?; },
-                _ = self.database.wait_for_write_ts(next_write_ts) => {},
-                _ = self.runtime.wait(CONTINUOUS_POLL_INTERVAL) => {},
+            let (database, runtime) = (self.database.clone(), self.runtime.clone());
+            let invalidated = database.subscribe_and_wait_for_invalidation(token);
+            tokio::pin!(invalidated);
+            // The next page syncs once `S3_EXPORT_BATCH_ROWS` changes are
+            // waiting or `S3_EXPORT_MAX_BATCH_WAIT` has passed.
+            let rows = *S3_EXPORT_BATCH_ROWS;
+            let deadline = runtime.monotonic_now() + *S3_EXPORT_MAX_BATCH_WAIT;
+            let (mut cursor, mut waiting) = (*ts, 0);
+            loop {
+                tokio::select! {
+                    // An edit to the export ends the wait.
+                    result = &mut invalidated => { result?; break; },
+                    _ = runtime.wait(CONTINUOUS_POLL_INTERVAL) => {},
+                }
+                self.send_stats(
+                    export.developer_id(),
+                    S3ExportStatus::UpToDate,
+                    Some(&checkpoint),
+                    None,
+                );
+                // Scans 4x the batch, since the log also holds other tables' writes.
+                let changes = database
+                    .document_deltas(
+                        Identity::system(),
+                        Some(cursor),
+                        StreamingExportSelection::try_from(config.selection.clone())?,
+                        4 * rows, // arbitrary headroom
+                        rows,
+                    )
+                    .await?;
+                cursor = changes.cursor;
+                waiting += changes.deltas.len();
+                if waiting >= rows || runtime.monotonic_now() >= deadline {
+                    break;
+                }
             }
         }
         Ok(())
