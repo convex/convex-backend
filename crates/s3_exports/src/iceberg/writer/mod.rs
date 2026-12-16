@@ -14,7 +14,10 @@ use anyhow::{
     Result,
 };
 use common::{
-    knobs::S3_EXPORT_TABLE_CONCURRENCY,
+    knobs::{
+        S3_EXPORT_SNAPSHOT_MIN_AGE,
+        S3_EXPORT_TABLE_CONCURRENCY,
+    },
     runtime::UnixTimestamp,
 };
 use errors::ErrorMetadata;
@@ -214,6 +217,8 @@ pub struct IcebergChangeWriter {
     /// opened on a catalog alone, until retirement reconciles.
     complete: bool,
     snapshot_properties: HashMap<String, String>,
+    /// See [`S3_EXPORT_SNAPSHOT_MIN_AGE`].
+    min_snapshot_age: Duration,
     /// Parquet bytes this writer has committed to storage. S3 exports bill
     /// these bytes to the customer as data egress.
     bytes_written: u64,
@@ -416,6 +421,7 @@ impl IcebergChangeWriter {
             unregistered: BTreeMap::new(),
             complete: false,
             snapshot_properties: HashMap::new(),
+            min_snapshot_age: *S3_EXPORT_SNAPSHOT_MIN_AGE,
             bytes_written: 0,
         })
     }
@@ -578,12 +584,22 @@ impl IcebergChangeWriter {
         // Each table commits on its own, so appends to different tables are
         // independent. A page that fails partway is retried whole, and readers
         // dedupe the rows a retry repeats.
-        let (catalog, tables, snapshot_properties) =
-            (&*self.catalog, &self.tables, &self.snapshot_properties);
+        let (catalog, tables, snapshot_properties, min_snapshot_age) = (
+            &*self.catalog,
+            &self.tables,
+            &self.snapshot_properties,
+            self.min_snapshot_age,
+        );
         let appended: Vec<(SourceTable, Table, u64)> = stream::iter(by_table)
             .map(|(source, changes)| async move {
-                let (table, bytes_written) =
-                    append(catalog, &tables[&source], &changes, snapshot_properties).await?;
+                let (table, bytes_written) = append(
+                    catalog,
+                    &tables[&source],
+                    &changes,
+                    snapshot_properties,
+                    min_snapshot_age,
+                )
+                .await?;
                 anyhow::Ok((source, table, bytes_written))
             })
             .buffer_unordered(*S3_EXPORT_TABLE_CONCURRENCY)
