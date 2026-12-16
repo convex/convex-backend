@@ -11,6 +11,17 @@ The [health page](https://dashboard.convex.dev/deployment/) is the landing page
 for your deployment. On this page, you can see some important information about
 the health of your deployment.
 
+## Summary
+
+<Screenshot
+  story="docs/components/HealthSummary"
+  alt="Deployment summary showing the deployment type, region, class, Convex version, last deploy, last backup and deployment URLs"
+/>
+
+The summary card shows the deployment's type, region, class and Convex version,
+when your functions were last deployed and by whom, when the last backup was
+created, and the deployment's Cloud and HTTP Actions URLs.
+
 ## Failure Rate
 
 <Screenshot story="docs/components/HealthFailureRate" alt="Failure Rate Card" />
@@ -43,31 +54,12 @@ The scheduler status card shows the status of the
 [scheduler](/scheduling/scheduled-functions). If the scheduler falls behind due
 to too many scheduled tasks, the status will display the lag time in minutes.
 
-## Last Deployed
-
-![Last Deployed Card](/screenshots/health_last_deployed.png)
-
-The last deployed card shows the time of the last time your functions were
-deployed.
-
-## Integrations
-
-<Admonition type="info">
-
-Integrations are only available on Convex Professional.
-
-</Admonition>
-
-![Last Deployed Card](/screenshots/health_integrations.png)
-
-The integrations card shows the status of your
-[Exception Reporting](/production/integrations/exception-reporting) and
-[Log Streams](/production/integrations/log-streams) integrations, with quick
-links to view and configure your integrations.
-
 ## Insights
 
-![Insights Card](/screenshots/insights.png)
+<Screenshot
+  story="docs/components/HealthInsights"
+  alt="Insights card listing critical and warning insights for several functions"
+/>
 
 The Health page also surfaces insights about your deployment, with suggestions
 on how to improve performance and reliability.
@@ -79,7 +71,10 @@ resolve it.
 Clicking on an Insight will open a breakdown of the issue, including a larger
 chart and a list of events that triggered the Insight.
 
-![Insight Breakdown](/screenshots/insights_breakdown.png)
+<Screenshot
+  story="docs/components/HealthInsights#Insight Breakdown"
+  alt="Insight breakdown for write conflicts retried in a table, with a chart and a table of recent events"
+/>
 
 Available insights include:
 

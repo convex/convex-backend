@@ -1327,5 +1327,44 @@ export const screenshots = [
       "width": 1020,
       "height": 332
     }
+  },
+  {
+    "storyTitle": "docs/components/HealthInsights",
+    "light": {
+      "filename": "components_health_insights_light.webp",
+      "width": 1856,
+      "height": 757
+    },
+    "dark": {
+      "filename": "components_health_insights_dark.webp",
+      "width": 1856,
+      "height": 757
+    }
+  },
+  {
+    "storyTitle": "docs/components/HealthInsights#Insight Breakdown",
+    "light": {
+      "filename": "components_health_insights_insight_breakdown_light.webp",
+      "width": 2496,
+      "height": 1568
+    },
+    "dark": {
+      "filename": "components_health_insights_insight_breakdown_dark.webp",
+      "width": 2496,
+      "height": 1568
+    }
+  },
+  {
+    "storyTitle": "docs/components/HealthSummary",
+    "light": {
+      "filename": "components_health_summary_light.webp",
+      "width": 1986,
+      "height": 308
+    },
+    "dark": {
+      "filename": "components_health_summary_dark.webp",
+      "width": 1986,
+      "height": 308
+    }
   }
 ] as const;

@@ -76,6 +76,7 @@ function OCCProblem({
         {!explain && (
           <Button
             href="https://docs.convex.dev/error#1"
+            aria-label="Learn more about write conflicts"
             tip={
               <>
                 <Link href="https://docs.convex.dev/error#1" target="_blank">
@@ -172,6 +173,7 @@ function ReadLimitProblem({
         {!explain && (
           <Button
             href="https://stack.convex.dev/queries-that-scale"
+            aria-label="Learn how to write queries that scale"
             tip={`This function has been approaching or exceeding the Convex limit on ${kind} read. When a function exceeds the limit of ${kind === "bytes" ? bytesLimitString : documentsLimitString}, it will fail.`}
             tipSide="right"
             variant="unstyled"

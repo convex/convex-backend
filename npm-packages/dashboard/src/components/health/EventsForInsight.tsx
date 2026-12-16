@@ -119,6 +119,7 @@ export function EventsForInsight({ insight }: { insight: Insight }) {
           <h5>Recent Events</h5>
           <Tooltip
             tip="Recent events matching the criteria of this Insight."
+            aria-label="Recent events matching the criteria of this Insight."
             side="right"
           >
             <QuestionMarkCircledIcon />
@@ -178,7 +179,10 @@ const eventTimestampColumn = {
   header: (
     <div className="flex items-center gap-1">
       Timestamp{" "}
-      <Tooltip tip="Events are sorted in reverse cronological order.">
+      <Tooltip
+        tip="Events are sorted in reverse cronological order."
+        aria-label="Events are sorted in reverse cronological order."
+      >
         <CaretDownIcon />
       </Tooltip>
     </div>
@@ -450,7 +454,7 @@ function EventsTable<T, I extends Insight>({
           >
             {col.header}
             {col.tooltip && (
-              <Tooltip tip={col.tooltip}>
+              <Tooltip tip={col.tooltip} aria-label={col.tooltip}>
                 <QuestionMarkCircledIcon />
               </Tooltip>
             )}
