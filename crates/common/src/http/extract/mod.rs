@@ -75,7 +75,7 @@ pub struct Query<T>(pub T);
 
 /// Wrapper type around axum::extract::Query that uses HttpResponseError instead
 /// of PathRejection to make sure we get propper logging / error reporting.
-/// Unknown parameters are counted and logged like unknown JSON body fields,
+/// Unknown parameters are counted and reported like unknown JSON body fields,
 /// see `unknown_fields`.
 impl<S, T> FromRequestParts<S> for Query<T>
 where
@@ -124,7 +124,7 @@ async fn buffer_body<S: Send + Sync>(req: Request, state: &S) -> anyhow::Result<
 
 /// Fork of axum::Json that uses HttpResponseError instead of JsonRejection to
 /// make sure we get propper logging / error reporting and integrates with our
-/// tracing framework. Unknown fields in the body are counted and logged, see
+/// tracing framework. Unknown fields in the body are counted and reported, see
 /// `unknown_fields`. Note that we also implement OptionalFromRequest below!
 impl<S, T> FromRequest<S> for Json<T>
 where

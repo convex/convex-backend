@@ -1,5 +1,5 @@
-//! Counts and logs the request arguments that a handler's argument type
-//! doesn't declare, for the `Json` and `Query` extractors.
+//! Counts and reports to Sentry the request arguments that a handler's argument
+//! type doesn't declare, for the `Json` and `Query` extractors.
 
 use axum::extract::MatchedPath;
 use http::{
@@ -75,12 +75,40 @@ impl UnknownFields {
             .as_ref()
             .and_then(|client| client.to_str().ok())
             .unwrap_or("unknown");
-        tracing::info!(
-            "{} {endpoint} (client {client}) received {} unknown {source} field(s)",
-            origin.method,
-            self.count,
-        );
+        report_to_sentry(endpoint, origin.method.as_str(), source, client);
     }
+}
+
+/// Sends one Sentry event per request so that the per-request scope tags, such
+/// as `team_id` (set by the services that serve these routes), show which teams
+/// would break if a route started rejecting unknown fields. The fingerprint
+/// groups the events into one issue per route and source. The metric's labels
+/// stay low-cardinality. `client` is the `Convex-Client` header, which most
+/// platform API handlers don't otherwise put on the scope.
+fn report_to_sentry(endpoint: &str, method: &str, source: &'static str, client: &str) {
+    let event = sentry::protocol::Event {
+        level: sentry::Level::Info,
+        message: Some(format!(
+            "{method} {endpoint} received unknown {source} fields"
+        )),
+        fingerprint: vec![
+            "unknown-request-fields".into(),
+            method.to_owned().into(),
+            endpoint.to_owned().into(),
+            source.into(),
+        ]
+        .into(),
+        tags: [
+            ("endpoint".to_owned(), endpoint.to_owned()),
+            ("method".to_owned(), method.to_owned()),
+            ("unknown_fields_source".to_owned(), source.to_owned()),
+            ("convex_client".to_owned(), client.to_owned()),
+        ]
+        .into_iter()
+        .collect(),
+        ..Default::default()
+    };
+    sentry::capture_event(event);
 }
 
 #[derive(Clone, Copy, strum::IntoStaticStr)]
