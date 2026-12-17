@@ -5,7 +5,12 @@ import { captureException } from "@sentry/nextjs";
 import { safeReturnTo } from "lib/returnTo";
 import { safeConnectionId, safeOrganizationId } from "lib/ssoLogin";
 import { encodeOAuthState } from "lib/oauthState";
-import { createOAuthNonceCookie, withWorkOSTimeout } from "server/workos";
+import {
+  createOAuthNonceCookie,
+  deleteAfterLoginCookie,
+  readAfterLoginCookie,
+  withWorkOSTimeout,
+} from "server/workos";
 
 export default async function handler(
   req: NextApiRequest,
@@ -25,14 +30,22 @@ export default async function handler(
       `https://${process.env.VERCEL_BRANCH_URL}`
     }/api/auth/callback`,
   );
-  // The nonce cookie is per host, so start login on the callback's host.
+  const afterLogin = readAfterLoginCookie(req);
+  // The nonce and after-login cookies are per host. Start login on the
+  // callback's host and carry the saved page over as `returnTo`.
   if (req.headers.host !== callbackUrl.host) {
-    return res.redirect(`${callbackUrl.origin}${req.url}`);
+    const target = new URL(req.url ?? "/", callbackUrl.origin);
+    if (afterLogin !== undefined && !target.searchParams.has("returnTo")) {
+      target.searchParams.set("returnTo", afterLogin);
+    }
+    if (afterLogin !== undefined) {
+      res.setHeader("Set-Cookie", deleteAfterLoginCookie());
+    }
+    return res.redirect(target.href);
   }
 
   try {
-    // Get the returnTo parameter from the query string
-    const returnTo = safeReturnTo(req.query.returnTo, "/");
+    const returnTo = safeReturnTo(req.query.returnTo ?? afterLogin, "/");
     const connectionId = safeConnectionId(req.query.connection_id);
     const organizationId = connectionId
       ? await connectionOrganizationId(workos, connectionId)
@@ -57,7 +70,10 @@ export default async function handler(
       }),
     });
 
-    res.setHeader("Set-Cookie", createOAuthNonceCookie(nonce));
+    res.setHeader("Set-Cookie", [
+      createOAuthNonceCookie(nonce),
+      ...(afterLogin === undefined ? [] : [deleteAfterLoginCookie()]),
+    ]);
     // Redirect the user to the AuthKit sign-in page
     res.redirect(authorizationUrl);
   } catch (error) {

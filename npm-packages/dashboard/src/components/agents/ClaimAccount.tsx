@@ -3,7 +3,7 @@ import { ChevronDownIcon, ExitIcon, PersonIcon } from "@radix-ui/react-icons";
 import { Menu, MenuItem } from "@ui/Menu";
 import { useProfile } from "api/profile";
 import { useWorkOS } from "hooks/useWorkOS";
-import { logout } from "lib/logout";
+import { LOGOUT_PATH, logout } from "lib/logout";
 
 /** The signed-in account, with a menu to sign in as someone else instead. */
 export function ClaimAccount() {
@@ -48,7 +48,13 @@ export function ClaimAccount() {
         ),
       }}
     >
-      <MenuItem action={() => logout()}>
+      <MenuItem
+        action={() =>
+          logout(
+            `${LOGOUT_PATH}&afterLogin=${encodeURIComponent("/agents/claim")}`,
+          )
+        }
+      >
         <ExitIcon className="text-content-secondary" />
         Switch accounts
       </MenuItem>

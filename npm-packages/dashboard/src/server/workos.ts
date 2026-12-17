@@ -154,6 +154,38 @@ export function deleteOAuthNonceCookie(): string {
   return expireCookie(oauthNonceCookieName());
 }
 
+// WorkOS sends a signed-out user to the fixed `/login` sign-out URI, which
+// drops any `returnTo`. This cookie carries the page to open after the next
+// login across that hop.
+const AFTER_LOGIN_MAX_AGE_SECONDS = 10 * 60;
+
+function afterLoginCookieName(): string {
+  return process.env.NODE_ENV === "production"
+    ? "__Host-convex-after-login"
+    : "convex-after-login";
+}
+
+export function createAfterLoginCookie(path: string): string {
+  const secure = process.env.NODE_ENV === "production" ? " Secure;" : "";
+  return `${afterLoginCookieName()}=${encodeURIComponent(path)}; Path=/; HttpOnly;${secure} SameSite=Lax; Max-Age=${AFTER_LOGIN_MAX_AGE_SECONDS}`;
+}
+
+export function readAfterLoginCookie(req: NextApiRequest): string | undefined {
+  const value = readCookie(req, afterLoginCookieName());
+  if (value === undefined) {
+    return undefined;
+  }
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return undefined;
+  }
+}
+
+export function deleteAfterLoginCookie(): string {
+  return expireCookie(afterLoginCookieName());
+}
+
 async function refreshCookieSession(
   session: ReturnType<
     ReturnType<typeof getWorkOS>["userManagement"]["loadSealedSession"]
