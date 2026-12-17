@@ -24,6 +24,7 @@ export type CardProps = {
   overlayed?: ReactNode;
   // Accessible label for the card's overlay link (used as sr-only text)
   linkLabel?: string;
+  onLinkClick?: () => void;
   // When true, renders without individual border/rounding for use inside a list sheet
   listItem?: boolean;
 };
@@ -36,6 +37,7 @@ export function Card({
   dropdownItems,
   overlayed,
   linkLabel,
+  onLinkClick,
   listItem,
 }: CardProps) {
   return (
@@ -51,6 +53,7 @@ export function Card({
       {href && (
         <Link
           href={href}
+          onClick={onLinkClick}
           className="absolute inset-0 z-0 rounded-[inherit] outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-border-selected focus-visible:ring-inset"
         >
           <span className="sr-only">{linkLabel ?? "Open"}</span>

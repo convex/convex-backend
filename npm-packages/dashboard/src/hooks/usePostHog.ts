@@ -83,7 +83,42 @@ export type PostHogEventMap = {
     exportName: string;
     chartName: string;
   };
+  team_landing_view_changed: {
+    view: TeamLandingView;
+  };
+  // Properties describe the list's filter state but never its values: no
+  // search text, project names, tag names, or member ids.
+  team_landing_project_opened: {
+    // "card" for the card itself, "quick_link" for one of its deployment pills.
+    via: "card" | "quick_link";
+    target: ProjectCardTarget;
+    // 1-based position in the whole list, counting earlier pages.
+    position: number;
+    layout: "grid" | "list";
+    hasSearchQuery: boolean;
+    tagFilterCount: number;
+  };
+  team_landing_deployment_opened: {
+    // 1-based position in the whole list, counting earlier pages.
+    position: number;
+    deploymentType: string;
+    sort: string;
+    typeFilter: string;
+    // "unknown" when a creator is selected before the member's profile loads.
+    creatorFilter: "all" | "me" | "other" | "unknown";
+    hasProjectFilter: boolean;
+    hasSearchQuery: boolean;
+  };
 };
+
+export type TeamLandingView = "projects" | "deployments";
+
+export type ProjectCardTarget =
+  | "production"
+  | "development"
+  | "recent"
+  | "deployments"
+  | "your_deployments";
 
 export type UsageMetricKey =
   | "deployments"

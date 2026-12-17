@@ -43,6 +43,7 @@ export function DeploymentRow({
   showProject = true,
   listItem,
   searchQuery,
+  onOpen,
 }: {
   deployment: PlatformDeploymentResponse;
   teamSlug: string;
@@ -50,6 +51,7 @@ export function DeploymentRow({
   showProject?: boolean;
   listItem?: boolean;
   searchQuery?: string;
+  onOpen?: () => void;
 }) {
   const { project } = useProjectById(deployment.projectId);
   const creator = teamMembers?.find((tm) => tm.id === deployment.creator);
@@ -68,6 +70,7 @@ export function DeploymentRow({
       contentClassName="!py-2"
       href={href}
       linkLabel={projectName}
+      onLinkClick={onOpen}
       listItem={listItem}
     >
       <div className="flex items-center gap-3 overflow-hidden">

@@ -39,6 +39,7 @@ import { permissionDeniedTip } from "elements/permissionDeniedTip";
 import { HighlightMatch } from "elements/HighlightMatch";
 import { DeleteProjectModal } from "./modals/DeleteProjectModal";
 import { ProjectTagList } from "./ProjectTagList";
+import type { ProjectCardTarget } from "hooks/usePostHog";
 
 const TOOLTIP_DELAY_MS = 500;
 
@@ -46,10 +47,12 @@ export function ProjectCard({
   project,
   listItem,
   searchQuery,
+  onOpen,
 }: {
   project: ProjectDetails;
   listItem?: boolean;
   searchQuery?: string;
+  onOpen?: (via: "card" | "quick_link", target: ProjectCardTarget) => void;
 }) {
   const { id, slug, name } = project;
   const team = useCurrentTeam();
@@ -230,6 +233,7 @@ export function ProjectCard({
         deploymentsListHref={
           fallsBackToDeploymentsList ? deploymentsListHref : undefined
         }
+        onOpen={(target) => onOpen?.("quick_link", target)}
       />
     );
 
@@ -247,6 +251,7 @@ export function ProjectCard({
   const overlayLink = href && (
     <Link
       href={href}
+      onClick={() => onOpen?.("card", cardTarget)}
       className="absolute inset-0 z-0 rounded-[inherit] outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-border-selected focus-visible:ring-inset"
     >
       <span className="sr-only">{linkLabel}</span>
@@ -322,6 +327,7 @@ function DeploymentLinks({
   myDeploymentsHref,
   showProvisionLinks,
   deploymentsListHref,
+  onOpen,
 }: {
   defaultTarget: CardTarget;
   devHref: string;
@@ -336,6 +342,7 @@ function DeploymentLinks({
   myDeploymentsHref: string | undefined;
   showProvisionLinks: boolean;
   deploymentsListHref?: string;
+  onOpen: (target: ProjectCardTarget) => void;
 }) {
   return (
     <div className="flex min-w-0 gap-1.5">
@@ -344,6 +351,7 @@ function DeploymentLinks({
           href={deploymentsListHref}
           label="All Deployments"
           isDefault={defaultTarget === "deployments"}
+          onClick={() => onOpen("deployments")}
           icon={<LayersIcon />}
         />
       )}
@@ -352,6 +360,7 @@ function DeploymentLinks({
           href={prodHref}
           label={prodDeploymentReference ?? "production"}
           isDefault={defaultTarget === "production"}
+          onClick={() => onOpen("production")}
           exists={prodDeploymentName !== null}
           icon={<DeploymentTypeIcon deploymentType="prod" />}
           tip={
@@ -371,6 +380,7 @@ function DeploymentLinks({
               : defaultDevReference)
           }
           isDefault={defaultTarget === "development"}
+          onClick={() => onOpen("development")}
           exists={devDeploymentName !== null}
           icon={<DeploymentTypeIcon deploymentType="dev" />}
           tip={
@@ -385,6 +395,7 @@ function DeploymentLinks({
           href={recentDeploymentHref}
           label={recentDeployment.reference}
           isDefault={defaultTarget === "recent"}
+          onClick={() => onOpen("recent")}
           icon={
             <DeploymentTypeIcon
               deploymentType={recentDeployment.deploymentType}
@@ -400,6 +411,7 @@ function DeploymentLinks({
       <DeploymentPill
         href={myDeploymentsHref}
         label="Your deployments"
+        onClick={() => onOpen("your_deployments")}
         iconOnly={deploymentsListHref === undefined}
         icon={<LayersIcon />}
         tip="Your deployments"
@@ -454,9 +466,11 @@ function DeploymentPill({
   exists = true,
   iconOnly = false,
   tip,
+  onClick,
 }: {
   href?: string;
   label: string;
+  onClick: () => void;
   // Sized by the pill; replaced by a "+" when the deployment doesn't exist.
   icon: ReactNode;
   isDefault?: boolean;
@@ -509,6 +523,7 @@ function DeploymentPill({
     ) : (
       <Link
         href={href}
+        onClick={onClick}
         data-deployment-pill
         aria-label={iconOnly ? label : undefined}
         className={className}

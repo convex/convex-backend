@@ -39,12 +39,14 @@ import { EmptySection } from "@common/elements/EmptySection";
 import { OpenInVercel } from "components/OpenInVercel";
 import { PaginationControls } from "elements/PaginationControls";
 import { useRouter } from "next/router";
+import { ProjectCardTarget, usePostHog } from "hooks/usePostHog";
 
 export { getServerSideProps } from "lib/ssr";
 
 export function TeamIndexPage() {
   const team = useCurrentTeam();
   const router = useRouter();
+  const { capture } = usePostHog();
 
   const viewFromQuery = (router.query.view as string | undefined) ?? "projects";
   const currentView = viewFromQuery;
@@ -54,6 +56,9 @@ export function TeamIndexPage() {
     : undefined;
 
   const handleViewChange = (view: string) => {
+    if (view === "projects" || view === "deployments") {
+      capture("team_landing_view_changed", { view });
+    }
     const query: Record<string, string> = {};
     if (view !== "projects") {
       query.view = view;
@@ -273,6 +278,7 @@ function ProjectGrid({
   showAsList: boolean;
 }) {
   const { pageSize, setPageSize } = useProjectsPageSize();
+  const { capture } = usePostHog();
 
   const debouncedQuery = debouncedProjectQuery;
   const {
@@ -295,6 +301,18 @@ function ProjectGrid({
     30000,
   );
   const hasFilters = !!debouncedQuery.trim() || selectedTags.length > 0;
+
+  const trackOpen =
+    (index: number) =>
+    (via: "card" | "quick_link", target: ProjectCardTarget) =>
+      capture("team_landing_project_opened", {
+        via,
+        target,
+        position: (currentPageNumber - 1) * pageSize + index + 1,
+        layout: showAsList ? "list" : "grid",
+        hasSearchQuery: !!debouncedQuery.trim(),
+        tagFilterCount: selectedTags.length,
+      });
 
   const projects = paginatedData?.items ?? [];
   const hasMore = paginatedData?.pagination.hasMore ?? false;
@@ -393,6 +411,7 @@ function ProjectGrid({
                   project={p}
                   listItem
                   searchQuery={debouncedQuery}
+                  onOpen={trackOpen(i)}
                 />
               </div>
             ))}
@@ -400,8 +419,13 @@ function ProjectGrid({
         )
       ) : (
         <div className="grid w-full grow grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
-          {projects.slice(0, pageSize).map((p: ProjectDetails) => (
-            <ProjectCard key={p.id} project={p} searchQuery={debouncedQuery} />
+          {projects.slice(0, pageSize).map((p: ProjectDetails, i: number) => (
+            <ProjectCard
+              key={p.id}
+              project={p}
+              searchQuery={debouncedQuery}
+              onOpen={trackOpen(i)}
+            />
           ))}
         </div>
       )}

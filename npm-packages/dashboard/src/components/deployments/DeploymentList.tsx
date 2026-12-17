@@ -24,6 +24,7 @@ import { Link } from "@ui/Link";
 import sortBy from "lodash/sortBy";
 import { DeploymentRow } from "./DeploymentRow";
 import { Loading } from "@ui/Loading";
+import { usePostHog } from "hooks/usePostHog";
 
 export function PrefixedOption({
   prefix,
@@ -441,6 +442,8 @@ export function DeploymentList({
     onPreviousPage,
     handlePageSizeChange,
   } = filters;
+  const { capture } = usePostHog();
+  const profile = useProfile();
 
   const hasActiveFilters =
     debouncedQuery.trim() !== "" ||
@@ -506,6 +509,24 @@ export function DeploymentList({
                   showProject
                   listItem
                   searchQuery={debouncedQuery}
+                  onOpen={() =>
+                    capture("team_landing_deployment_opened", {
+                      position: (currentPageNumber - 1) * pageSize + i + 1,
+                      deploymentType: d.deploymentType,
+                      sort: filters.sort,
+                      typeFilter: filters.typeFilter,
+                      creatorFilter:
+                        filters.creatorFilter === "all"
+                          ? "all"
+                          : profile === undefined
+                            ? "unknown"
+                            : filters.creatorFilter === profile.id.toString()
+                              ? "me"
+                              : "other",
+                      hasProjectFilter: filters.projectFilter !== undefined,
+                      hasSearchQuery: debouncedQuery.trim() !== "",
+                    })
+                  }
                 />
               </div>
             ))}
