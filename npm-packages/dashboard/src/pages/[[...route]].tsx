@@ -1,5 +1,7 @@
+import type { GetServerSideProps } from "next";
 import { useRouter } from "next/router";
 import Link from "next/link";
+import type { TeamResponse } from "generatedApi";
 import { useTeams, usePotentialVercelTeams } from "api/teams";
 import { useEffect, useRef, useState } from "react";
 import { Loading } from "@ui/Loading";
@@ -7,8 +9,38 @@ import { withAuthenticatedPage } from "lib/withAuthenticatedPage";
 import { useProjectById } from "api/projects";
 import { useSupportFormOpen } from "elements/SupportWidget";
 import { toast } from "@common/lib/utils";
+import { getServerSideProps as getDashboardProps } from "lib/ssr";
 
-export { getServerSideProps } from "lib/ssr";
+export const getServerSideProps: GetServerSideProps = async (context) => {
+  const { query, resolvedUrl } = context;
+  const isVercelFlow = !!(
+    query.vercelLogin ||
+    query.vercelPath ||
+    query.projectId
+  );
+  if (!isVercelFlow && query.route?.length) {
+    // Paths under /t/ that reach the catch-all route are pages we don't have.
+    const destination = resolvedUrl.startsWith("/t/")
+      ? "/404"
+      : `/t${resolvedUrl}`;
+    return { redirect: { destination, permanent: false } };
+  }
+
+  const result = await getDashboardProps(context);
+  if (isVercelFlow || !("props" in result) || result.redirect) {
+    return result;
+  }
+  // With several teams, the client picks the last viewed one from
+  // localStorage.
+  const props = await result.props;
+  const teams = props.initialData?.["/teams"] as TeamResponse[] | undefined;
+  if (teams?.length === 1) {
+    return {
+      redirect: { destination: `/t/${teams[0].slug}`, permanent: false },
+    };
+  }
+  return result;
+};
 
 function vercelPathSubpath(vercelPath: string | undefined): string {
   if (vercelPath === "billing") return "/settings/billing";
@@ -32,15 +64,7 @@ function RedirectToTeam() {
   const router = useRouter();
 
   useEffect(() => {
-    // If we reached the catch-all route on a route starting with /t/,
-    // the user tried to go to a page we don't have.
-    if (router.asPath.startsWith("/t/")) {
-      void router.replace("/404");
-      return;
-    }
-    if (router.query.route?.length) {
-      void router.replace(`/t/${router.asPath}`);
-    } else if (selectedTeamSlug) {
+    if (selectedTeamSlug) {
       void router.replace(`/t/${selectedTeamSlug}`);
     }
   }, [selectedTeamSlug, router]);
