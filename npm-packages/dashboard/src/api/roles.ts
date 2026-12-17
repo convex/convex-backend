@@ -79,7 +79,7 @@ export function useMyCustomRoles(teamId: number | undefined) {
     pathParams: {
       team_id: teamId === undefined ? "" : teamId.toString(),
     },
-    swrOptions: { refreshInterval: 5000, revalidateOnFocus: true },
+    swrOptions: { refreshInterval: 60000, revalidateOnFocus: true },
   });
   if (teamId === undefined) return undefined;
   return data;
