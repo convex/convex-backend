@@ -8,10 +8,9 @@ import { internal } from "./_generated/api";
 import { generateMessage } from "./util/message";
 import { extractVersionFromHeader } from "./util/convexClientHeader";
 import {
-  OLD_CURSOR_RULES,
-  shouldUseOldCursorRules,
-} from "./util/oldCursorRules";
-import { hashSha256 } from "./util/hash";
+  getCursorRulesForVersion,
+  LEGACY_GUIDELINES,
+} from "./util/legacyGuidance";
 import {
   AgentSkillCatalogResponse,
   AgentSkillManifestRequest,
@@ -45,8 +44,8 @@ const COMMON_HEADERS = {
 
 type VersionResponse = {
   message: string | null;
-  cursorRulesHash: string | null;
-  guidelinesHash: string | null;
+  cursorRulesHash: string;
+  guidelinesHash: string;
   agentSkillsSha: string | null;
 };
 
@@ -92,16 +91,8 @@ http.route({
     const convexClientHeader = req.headers.get("Convex-Client");
     const clientVersion = extractVersionFromHeader(convexClientHeader);
 
-    const [
-      npmVersionData,
-      cursorRulesData,
-      guidelinesData,
-      latestSnapshot,
-      advisories,
-    ] = await Promise.all([
+    const [npmVersionData, latestSnapshot, advisories] = await Promise.all([
       getCachedOrRefresh(ctx, internal.npm),
-      getCursorRulesForVersion(ctx, clientVersion),
-      getCachedOrRefresh(ctx, internal.guidelines),
       ctx.runQuery(internal.agentSkillManifest.getLatestSnapshot, {}),
       ctx.runQuery(internal.securityAdvisories.list, {}),
     ]);
@@ -113,8 +104,8 @@ http.route({
     return new Response(
       JSON.stringify({
         message,
-        cursorRulesHash: cursorRulesData?.hash ?? null,
-        guidelinesHash: guidelinesData?.hash ?? null,
+        cursorRulesHash: getCursorRulesForVersion(clientVersion).hash,
+        guidelinesHash: LEGACY_GUIDELINES.hash,
         agentSkillsSha: latestSnapshot?.repoSha ?? null,
       } satisfies VersionResponse),
       {
@@ -227,20 +218,12 @@ http.route({
 http.route({
   path: "/v1/cursor_rules",
   method: "GET",
-  handler: httpAction(async (ctx, req) => {
-    const convexClientHeader = req.headers.get("Convex-Client");
-    const clientVersion = extractVersionFromHeader(convexClientHeader);
+  handler: httpAction(async (_ctx, req) => {
+    const clientVersion = extractVersionFromHeader(
+      req.headers.get("Convex-Client"),
+    );
 
-    const cursorRulesData = await getCursorRulesForVersion(ctx, clientVersion);
-
-    if (!cursorRulesData) {
-      return new Response("Can't get the Cursor rules", {
-        status: 500,
-        headers: COMMON_HEADERS,
-      });
-    }
-
-    return new Response(cursorRulesData.content, {
+    return new Response(getCursorRulesForVersion(clientVersion).content, {
       status: 200,
       headers: {
         ...COMMON_HEADERS,
@@ -253,18 +236,9 @@ http.route({
 http.route({
   path: "/v1/guidelines",
   method: "GET",
-  handler: httpAction(async (ctx, req) => {
+  handler: httpAction(async (_ctx, req) => {
     logClientTelemetryHeaders("/v1/guidelines", req);
-    const guidelinesData = await getCachedOrRefresh(ctx, internal.guidelines);
-
-    if (!guidelinesData) {
-      return new Response("Can't get guidelines", {
-        status: 500,
-        headers: COMMON_HEADERS,
-      });
-    }
-
-    return new Response(guidelinesData.content, {
+    return new Response(LEGACY_GUIDELINES.content, {
       status: 200,
       headers: {
         ...COMMON_HEADERS,
@@ -388,23 +362,6 @@ export async function getCachedOrRefresh<Doc extends { _creationTime: number }>(
   }
 
   return cached;
-}
-
-async function getCursorRulesForVersion(
-  ctx: ActionCtx,
-  clientVersion: string | null,
-): Promise<{
-  hash: string;
-  content: string;
-} | null> {
-  if (shouldUseOldCursorRules(clientVersion)) {
-    return {
-      content: OLD_CURSOR_RULES,
-      hash: await hashSha256(OLD_CURSOR_RULES),
-    };
-  }
-
-  return await getCachedOrRefresh(ctx, internal.cursorRules);
 }
 
 export default http;

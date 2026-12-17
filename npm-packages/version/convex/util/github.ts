@@ -93,41 +93,6 @@ export async function fetchAllGitHubReleases(
 }
 
 /**
- * Find the first stable release that contains a specific asset
- */
-export function findReleaseWithAsset(
-  releases: GitHubRelease[],
-  assetName: string,
-  options: { verbose?: boolean } = {},
-): GitHubRelease | null {
-  for (const release of releases) {
-    // Only consider stable releases
-    if (!release.prerelease && !release.draft) {
-      // Check if this release has the asset
-      if (release.assets.find((asset) => asset.name === assetName)) {
-        if (options.verbose) {
-          console.log(
-            `Latest stable version with ${assetName} is ${release.tag_name}`,
-          );
-        }
-        return release;
-      } else {
-        if (options.verbose) {
-          console.log(
-            `Version ${release.tag_name} does not contain a ${assetName}, checking previous version`,
-          );
-          console.log(
-            `ASSETS: ${release.assets.map((asset) => asset.name).join(", ")}`,
-          );
-        }
-      }
-    }
-  }
-
-  return null;
-}
-
-/**
  * Find the first stable release that contains all specified assets
  */
 export function findReleaseWithAllAssets(
@@ -143,23 +108,4 @@ export function findReleaseWithAllAssets(
     }
   }
   return null;
-}
-
-/**
- * Download an asset from a GitHub release
- */
-export async function downloadAssetFromRelease(
-  repoPath: string,
-  version: string,
-  assetName: string,
-): Promise<string> {
-  const downloadUrl = `https://github.com/${repoPath}/releases/download/${version}/${assetName}`;
-
-  const response = await fetch(downloadUrl, { headers: getGitHubHeaders() });
-
-  if (!response.ok) {
-    throw new Error(`Failed to download ${assetName} from ${downloadUrl}`);
-  }
-
-  return await response.text();
 }

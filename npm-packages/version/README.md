@@ -3,8 +3,15 @@
 This Convex project powers the endpoints available at
 https://version.convex.dev.
 
-They are used by the CLI to check for updates and to get the latest version of
-the `convex` package and Cursor rules. The results are cached in the database.
+The CLI checks for updates here. The database caches the latest versions of the
+`convex` package and the local backend.
+
+Older CLIs download `/v1/guidelines` and `/v1/cursor_rules` and compare them
+with the hashes from `/v1/version`. The frozen guidelines and Cursor rules are
+in [`legacyGuidance.ts`](convex/util/legacyGuidance.ts). Clients before 1.31.0
+use database calls without table names, so they get the earlier rules from
+[`oldCursorRules.ts`](convex/util/oldCursorRules.ts). Current projects use the
+docs shipped in the `convex` package.
 
 There is no environment variable or anything else to set up.
 
