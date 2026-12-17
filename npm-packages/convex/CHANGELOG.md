@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.52.0
 
 - Components can now declare `v.function()` environment variables.
 - When a coding agent runs `npx convex dev` without a Convex login, the CLI now
