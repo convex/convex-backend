@@ -53,6 +53,7 @@ export function BackupRestoreStatus({
   switch (state.state) {
     case "in_progress":
       return <BackupRestoreOngoing progressMessage={state.progress_message} />;
+    case "uploading":
     case "uploaded":
     case "waiting_for_confirmation":
       return <BackupRestoreOngoing progressMessage="Starting the restore…" />;

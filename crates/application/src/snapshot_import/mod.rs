@@ -361,7 +361,11 @@ impl<RT: Runtime> SnapshotImportExecutor<RT> {
         )
         .await?;
 
-        let object_attributes = (match &snapshot_import.object_key {
+        let object_key = snapshot_import
+            .object_key
+            .as_ref()
+            .context("missing object key")?;
+        let object_attributes = (match object_key {
             Ok(key) => {
                 self.snapshot_imports_storage
                     .get_fq_object_attributes(key)
@@ -449,7 +453,7 @@ impl<RT: Runtime> SnapshotImportExecutor<RT> {
                 .context("import not found")?
                 .into_value()
         };
-        let fq_key = match object_key {
+        let fq_key = match object_key.context("missing object key")? {
             Ok(key) => key,
             Err(key) => self.snapshot_imports_storage.fully_qualified_key(&key),
         };
@@ -588,7 +592,9 @@ async fn wait_for_import_worker<RT: Runtime>(
                     format!("import {import_id} not found"),
                 ))?;
         match &snapshot_import.state {
-            ImportState::Uploaded | ImportState::InProgress { .. } => {
+            ImportState::Uploading { .. }
+            | ImportState::Uploaded
+            | ImportState::InProgress { .. } => {
                 let token = tx.into_token()?;
                 application
                     .subscribe_and_wait_for_invalidation(token)
@@ -645,7 +651,10 @@ pub async fn do_import_from_object_key<RT: Runtime>(
 
     let snapshot_import = wait_for_import_worker(application, identity.clone(), import_id).await?;
     match &snapshot_import.state {
-        ImportState::Uploaded | ImportState::InProgress { .. } | ImportState::Completed { .. } => {
+        ImportState::Uploading { .. }
+        | ImportState::Uploaded
+        | ImportState::InProgress { .. }
+        | ImportState::Completed { .. } => {
             anyhow::bail!("should be WaitingForConfirmation, is {snapshot_import:?}")
         },
         ImportState::WaitingForConfirmation { .. } => {},
@@ -658,7 +667,8 @@ pub async fn do_import_from_object_key<RT: Runtime>(
 
     let snapshot_import = wait_for_import_worker(application, identity.clone(), import_id).await?;
     match &snapshot_import.state {
-        ImportState::Uploaded
+        ImportState::Uploading { .. }
+        | ImportState::Uploaded
         | ImportState::WaitingForConfirmation { .. }
         | ImportState::InProgress { .. } => {
             anyhow::bail!("should be done, is {snapshot_import:?}")
@@ -1054,7 +1064,9 @@ async fn finalize_import<RT: Runtime>(
                         },
                         // Indicates a bug -- we shouldn't be finalizing an import that hasn't
                         // started yet.
-                        ImportState::Uploaded | ImportState::WaitingForConfirmation { .. } => {
+                        ImportState::Uploading { .. }
+                        | ImportState::Uploaded
+                        | ImportState::WaitingForConfirmation { .. } => {
                             anyhow::bail!("Import is not in progress")
                         },
                     }

@@ -103,6 +103,7 @@ struct ImportPlanTable {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "snake_case", tag = "state")]
 enum ImportJobState {
+    Uploading,
     Preparing,
     AwaitingConfirmation {
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -174,6 +175,7 @@ pub async fn get_import(
     .to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true);
     let import = import.into_value();
     let state = match import.state {
+        ImportState::Uploading { .. } => ImportJobState::Uploading,
         ImportState::Uploaded => ImportJobState::Preparing,
         ImportState::WaitingForConfirmation { .. } => ImportJobState::AwaitingConfirmation {
             plan: import.checkpoints.map(|checkpoints| ImportPlan {

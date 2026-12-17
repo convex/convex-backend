@@ -3067,6 +3067,20 @@
               "state": {
                 "type": "string",
                 "enum": [
+                  "uploading"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
                   "preparing"
                 ]
               }

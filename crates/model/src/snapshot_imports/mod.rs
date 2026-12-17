@@ -110,7 +110,7 @@ impl<'a, RT: Runtime> SnapshotImportModel<'a, RT> {
             format,
             mode,
             component_path,
-            object_key: Ok(object_key),
+            object_key: Some(Ok(object_key)),
             member_id: self.tx.identity().member_id(),
             checkpoints: None,
             requestor,
@@ -143,7 +143,8 @@ impl<'a, RT: Runtime> SnapshotImportModel<'a, RT> {
         let current_state = doc.state;
         let new_state = new_state(current_state.clone());
         match (&current_state, &new_state) {
-            (ImportState::Uploaded, ImportState::WaitingForConfirmation { .. })
+            (ImportState::Uploading { .. }, ImportState::Failed(..))
+            | (ImportState::Uploaded, ImportState::WaitingForConfirmation { .. })
             | (ImportState::Uploaded, ImportState::Failed(..))
             | (ImportState::WaitingForConfirmation { .. }, ImportState::InProgress { .. })
             | (ImportState::WaitingForConfirmation { .. }, ImportState::Failed { .. })
@@ -213,7 +214,8 @@ impl<'a, RT: Runtime> SnapshotImportModel<'a, RT> {
     pub async fn cancel_import(&mut self, id: DeveloperDocumentId) -> anyhow::Result<()> {
         let current_state = self.must_get(id).await?.into_value().state;
         match current_state {
-            ImportState::Uploaded
+            ImportState::Uploading { .. }
+            | ImportState::Uploaded
             | ImportState::WaitingForConfirmation { .. }
             | ImportState::InProgress { .. } => {
                 self.fail_import(id, "Import canceled".to_string()).await?

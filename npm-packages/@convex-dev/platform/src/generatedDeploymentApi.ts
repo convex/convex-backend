@@ -1206,6 +1206,9 @@ export interface components {
         };
         ImportJobState: {
             /** @enum {string} */
+            state: "uploading";
+        } | {
+            /** @enum {string} */
             state: "preparing";
         } | {
             plan?: components["schemas"]["ImportPlan"];

@@ -42,6 +42,10 @@ export const snapshotImportRequestor = v.union(
 export const snapshotImportsTable = defineTable({
   state: v.union(
     v.object({
+      state: v.literal("uploading"),
+      upload_token: v.string(),
+    }),
+    v.object({
       state: v.literal("uploaded"),
     }),
     v.object({
@@ -68,7 +72,7 @@ export const snapshotImportsTable = defineTable({
   mode: snapshotImportMode,
   // Null for the app. Missing on documents written before components.
   component_path: v.optional(v.union(v.string(), v.null())),
-  // Exactly one of these is set: older imports have `object_key`.
+  // Both keys are absent until the upload completes. Legacy imports use `object_key`.
   object_key: v.optional(v.string()),
   fq_object_key: v.optional(v.string()),
   member_id: v.optional(v.union(v.int64(), v.null())),

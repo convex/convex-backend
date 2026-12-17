@@ -91,6 +91,7 @@ function ImportStateBody({
   snapshotImport: Doc<"_snapshot_imports">;
 }) {
   switch (snapshotImport.state.state) {
+    case "uploading":
     case "uploaded":
       return (
         <div className="flex items-center gap-2">
@@ -174,10 +175,11 @@ function ImportStatePill({
           pending confirmation
         </span>
       );
+    case "uploading":
     case "in_progress":
       return (
         <span className="size-fit rounded-sm bg-blue-100 p-1 text-center text-xs text-blue-900 dark:bg-blue-900 dark:text-blue-100">
-          in progress
+          {snapshotImportState === "uploading" ? "uploading" : "in progress"}
         </span>
       );
 
