@@ -1,6 +1,6 @@
 import { Meta, StoryObj } from "@storybook/nextjs";
 import { mocked, fn } from "storybook/test";
-import { useDeleteTeam, useUpdateTeam } from "api/teams";
+import { useDeleteTeam, useUpdateTeam, useUpdateTeamSlug } from "api/teams";
 import { useDeploymentRegions } from "api/deployments";
 import { TeamSettingsPage } from "../../pages/t/[team]/settings";
 
@@ -28,6 +28,7 @@ const meta = {
   beforeEach: () => {
     mocked(useDeleteTeam).mockReturnValue(fn());
     mocked(useUpdateTeam).mockReturnValue(fn());
+    mocked(useUpdateTeamSlug).mockReturnValue(fn());
     mocked(useDeploymentRegions).mockReturnValue({
       regions: mockRegions,
       isLoading: false,

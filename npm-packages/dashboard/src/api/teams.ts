@@ -144,6 +144,16 @@ export function useUpdateTeam(teamId: number, toast: boolean = true) {
   });
 }
 
+export function useUpdateTeamSlug(teamId: number) {
+  return useBBMutation({
+    path: `/teams/{team_id}`,
+    pathParams: {
+      team_id: teamId.toString(),
+    },
+    successToast: "Team settings updated.",
+  });
+}
+
 export function useRemoveTeamMember(teamId: number) {
   const remove = useBBMutation({
     path: `/teams/{team_id}/remove_member`,

@@ -3,6 +3,7 @@ import {
   useTeamMembers,
   useDeleteTeam,
   useUpdateTeam,
+  useUpdateTeamSlug,
 } from "api/teams";
 import { usePaginatedProjects } from "api/projects";
 import { useTeamOrbSubscription } from "api/billing";
@@ -28,6 +29,7 @@ import { TEAM_SETTINGS_SECTIONS } from "lib/sectionAnchors";
 
 export function TeamSettings({ team }: { team: TeamResponse }) {
   const updateTeam = useUpdateTeam(team.id);
+  const updateTeamSlug = useUpdateTeamSlug(team.id);
   const isTeamAdmin = useIsCurrentMemberTeamAdmin();
   // `team:update`/`team:delete` are admin-only by default; custom roles need
   // explicit grants.
@@ -72,7 +74,7 @@ export function TeamSettings({ team }: { team: TeamResponse }) {
       />
       <TeamSlugForm
         team={team}
-        onUpdateTeam={updateTeam}
+        onUpdateTeam={updateTeamSlug}
         canUpdate={canUpdate}
       />
       <TeamIdSheet team={team} />
