@@ -104,6 +104,88 @@
         ]
       }
     },
+    "/environment_variables": {
+      "get": {
+        "tags": [
+          "Environment Variables",
+          "alpha"
+        ],
+        "summary": "List environment variables",
+        "description": "Get all environment variables in a deployment, secrets included.\nSecrets are listed without their value.",
+        "operationId": "list_all_environment_variables",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListAllEnvVarsResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "Environment Variables",
+          "alpha"
+        ],
+        "summary": "Update environment variables",
+        "description": "Set or unset one or many environment variables in a deployment, and report\nwhat each change did. With `dryRun`, report what the changes would do\nwithout applying them.\n\nApplying changes invalidates all subscriptions, since environment variables\nare accessible in queries but are not part of the cache key of a query\nresult.",
+        "operationId": "patch_environment_variables",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchEnvVarsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateEnvVarsResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      }
+    },
     "/update_environment_variables_dry_run": {
       "post": {
         "tags": [
@@ -2736,6 +2818,57 @@
           "custom"
         ]
       },
+      "EnvVarChangeRequest": {
+        "type": "object",
+        "description": "One change of `PATCH /environment_variables`.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secret": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the variable is a secret: functions can read it, but the\ndashboard, the CLI and this API can only overwrite or delete it.\nWhen omitted, a variable that is already a secret or a config keeps\nits visibility. A new variable, or one whose visibility is\nundecided, gets the visibility that its name and value leave no\ndoubt about, and is otherwise left undecided: readable like a config\nuntil a later update decides."
+          }
+        },
+        "additionalProperties": false
+      },
+      "EnvVarResponse": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null for a secret: its value can't be read."
+          },
+          "secret": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the variable is a secret: functions can read it, but the\ndashboard, the CLI and this API can only overwrite or delete it.\nNull while that is undecided; the value is readable until then."
+          }
+        }
+      },
       "EnvVarStateResponse": {
         "type": "object",
         "description": "A variable as it is before or after a change."
@@ -3004,6 +3137,21 @@
           },
           "pagination": {
             "$ref": "#/components/schemas/PaginationMetadata"
+          }
+        }
+      },
+      "ListAllEnvVarsResponse": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvVarResponse"
+            },
+            "description": "Every environment variable in the deployment, sorted by name."
           }
         }
       },
@@ -3363,6 +3511,26 @@
             ]
           }
         }
+      },
+      "PatchEnvVarsRequest": {
+        "type": "object",
+        "required": [
+          "changes"
+        ],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvVarChangeRequest"
+            },
+            "description": "The changes to apply, unsets first. A request may set a variable\nonly once, but may unset and set the same variable, as in swapping\ntwo variables' names."
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Report what the changes would do without applying them. A dry run\nnever compares a new value with a secret's, so it reports\n`valueChanged` as null for a variable that is a secret."
+          }
+        },
+        "additionalProperties": false
       },
       "PostHogErrorTrackingLogStreamConfig": {
         "type": "object",

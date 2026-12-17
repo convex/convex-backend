@@ -47,6 +47,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/environment_variables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List environment variables
+         * @description Get all environment variables in a deployment, secrets included.
+         *     Secrets are listed without their value.
+         */
+        get: operations["list_all_environment_variables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update environment variables
+         * @description Set or unset one or many environment variables in a deployment, and report
+         *     what each change did. With `dryRun`, report what the changes would do
+         *     without applying them.
+         *
+         *     Applying changes invalidates all subscriptions, since environment variables
+         *     are accessible in queries but are not part of the cache key of a query
+         *     result.
+         */
+        patch: operations["patch_environment_variables"];
+        trace?: never;
+    };
     "/update_environment_variables_dry_run": {
         parameters: {
             query?: never;
@@ -1104,6 +1135,28 @@ export interface components {
         };
         /** @enum {string} */
         DeploymentType: "dev" | "prod" | "preview" | "custom";
+        /** @description One change of `PATCH /environment_variables`. */
+        EnvVarChangeRequest: {
+            name: string;
+            value?: string | null;
+            /** @description Whether the variable is a secret: functions can read it, but the
+             *     dashboard, the CLI and this API can only overwrite or delete it.
+             *     When omitted, a variable that is already a secret or a config keeps
+             *     its visibility. A new variable, or one whose visibility is
+             *     undecided, gets the visibility that its name and value leave no
+             *     doubt about, and is otherwise left undecided: readable like a config
+             *     until a later update decides. */
+            secret?: boolean | null;
+        };
+        EnvVarResponse: {
+            name: string;
+            /** @description Null for a secret: its value can't be read. */
+            value?: string | null;
+            /** @description Whether the variable is a secret: functions can read it, but the
+             *     dashboard, the CLI and this API can only overwrite or delete it.
+             *     Null while that is undecided; the value is readable until then. */
+            secret?: boolean | null;
+        };
         /** @description A variable as it is before or after a change. */
         EnvVarStateResponse: Record<string, never>;
         /**
@@ -1185,6 +1238,10 @@ export interface components {
             syncs: components["schemas"]["ActiveDataSync"][];
             pagination: components["schemas"]["PaginationMetadata"];
         };
+        ListAllEnvVarsResponse: {
+            /** @description Every environment variable in the deployment, sorted by name. */
+            items: components["schemas"]["EnvVarResponse"][];
+        };
         ListDeploymentAuditLogEventsResponse: {
             /** @description The audit log events for this page, from least to most recent. */
             items: components["schemas"]["DeploymentAuditLogEventResponse"][];
@@ -1259,6 +1316,16 @@ export interface components {
         PaginationMetadata: {
             hasMore: boolean;
             nextCursor?: string | null;
+        };
+        PatchEnvVarsRequest: {
+            /** @description The changes to apply, unsets first. A request may set a variable
+             *     only once, but may unset and set the same variable, as in swapping
+             *     two variables' names. */
+            changes: components["schemas"]["EnvVarChangeRequest"][];
+            /** @description Report what the changes would do without applying them. A dry run
+             *     never compares a new value with a secret's, so it reports
+             *     `valueChanged` as null for a variable that is a secret. */
+            dryRun?: boolean;
         };
         /** PostHogErrorTrackingConfig */
         PostHogErrorTrackingLogStreamConfig: {
@@ -1587,6 +1654,8 @@ export type DeploymentAuditLogEventResponse = components['schemas']['DeploymentA
 export type DeploymentId = components['schemas']['DeploymentId'];
 export type DeploymentInfoResponse = components['schemas']['DeploymentInfoResponse'];
 export type DeploymentType = components['schemas']['DeploymentType'];
+export type EnvVarChangeRequest = components['schemas']['EnvVarChangeRequest'];
+export type EnvVarResponse = components['schemas']['EnvVarResponse'];
 export type EnvVarStateResponse = components['schemas']['EnvVarStateResponse'];
 export type ExcludedTag = components['schemas']['ExcludedTag'];
 export type GetCanonicalUrlsResponse = components['schemas']['GetCanonicalUrlsResponse'];
@@ -1600,6 +1669,7 @@ export type ImportProgress = components['schemas']['ImportProgress'];
 export type ImportResult = components['schemas']['ImportResult'];
 export type InclusionDefault = components['schemas']['InclusionDefault'];
 export type ListActiveSyncsResponse = components['schemas']['ListActiveSyncsResponse'];
+export type ListAllEnvVarsResponse = components['schemas']['ListAllEnvVarsResponse'];
 export type ListDeploymentAuditLogEventsResponse = components['schemas']['ListDeploymentAuditLogEventsResponse'];
 export type ListEnvVarsResponse = components['schemas']['ListEnvVarsResponse'];
 export type ListUsageLimitsResponse = components['schemas']['ListUsageLimitsResponse'];
@@ -1610,6 +1680,7 @@ export type MemberId = components['schemas']['MemberId'];
 export type MetricUnit = components['schemas']['MetricUnit'];
 export type MetricUsageResponse = components['schemas']['MetricUsageResponse'];
 export type PaginationMetadata = components['schemas']['PaginationMetadata'];
+export type PatchEnvVarsRequest = components['schemas']['PatchEnvVarsRequest'];
 export type PostHogErrorTrackingLogStreamConfig = components['schemas']['PostHogErrorTrackingLogStreamConfig'];
 export type PostHogLogsLogStreamConfig = components['schemas']['PostHogLogsLogStreamConfig'];
 export type ProjectId = components['schemas']['ProjectId'];
@@ -1686,6 +1757,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListEnvVarsResponse"];
+                };
+            };
+        };
+    };
+    list_all_environment_variables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListAllEnvVarsResponse"];
+                };
+            };
+        };
+    };
+    patch_environment_variables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchEnvVarsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateEnvVarsResponse"];
                 };
             };
         };
