@@ -7,10 +7,8 @@ import { useAccessToken } from "hooks/useServerSideData";
 import { useRouter } from "next/router";
 import { JSX, useEffect } from "react";
 import { usePostHog } from "hooks/usePostHog";
-import {
-  useGlobalLDContext,
-  useLDContextWithDeployment,
-} from "hooks/useLaunchDarklyContext";
+import { useGlobalLDContext } from "hooks/useLaunchDarkly";
+import { useLDContextWithDeployment } from "hooks/useLaunchDarklyContext";
 import { WaitForDeploymentApi } from "@common/lib/deploymentContext";
 import { DeploymentDashboardLayout as CommonDeploymentDashboardLayout } from "@common/layouts/DeploymentDashboardLayout";
 

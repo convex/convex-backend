@@ -1,34 +1,17 @@
-import React, { useEffect } from "react";
+import React, { useContext, useEffect } from "react";
 import { useRouter } from "next/router";
-import { useAsync } from "react-use";
-import { basicLogger, LDClient, LDFlagSet } from "launchdarkly-js-client-sdk";
 import {
-  asyncWithLDProvider,
-  withLDConsumer,
-} from "launchdarkly-react-client-sdk";
-import { LoadingLogo } from "@ui/Loading";
-import { flagDefaultsKebabCase } from "hooks/useLaunchDarkly";
-import { useGlobalLDContext, useLDContext } from "hooks/useLaunchDarklyContext";
+  basicLogger,
+  createLDReactProvider,
+  LDReactContext,
+} from "@launchdarkly/react-sdk";
+import {
+  launchDarklyContextKey,
+  useGlobalLDContext,
+  useLaunchDarklyIdentified,
+} from "hooks/useLaunchDarkly";
+import { useLDContext } from "hooks/useLaunchDarklyContext";
 import { useAccessToken } from "hooks/useServerSideData";
-
-// LaunchDarkly cleaned up their API and not longer exposes this type
-/**
- * The possible props the wrapped component can receive from the `LDConsumer` HOC.
- */
-interface LDProps {
-  /**
-   * A map of feature flags from their keys to their values.
-   * Keys are camelCased using `lodash.camelcase`.
-   */
-  flags?: LDFlagSet;
-
-  /**
-   * An instance of `LDClient` from the LaunchDarkly JS SDK (`launchdarkly-js-client-sdk`)
-   *
-   * @see https://docs.launchdarkly.com/sdk/client-side/javascript
-   */
-  ldClient?: LDClient;
-}
 
 export function LaunchDarklyProvider({
   children,
@@ -51,36 +34,26 @@ export function LaunchDarklyProvider({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [JSON.stringify(localContext), router.query.deploymentName]);
 
-  // For some reason, typing this properly still causes a type error ts(7022)
-  const { value: LDProvider }: any = useAsync<
-    () => ReturnType<typeof asyncWithLDProvider>
-  >(
-    async () =>
-      LDProvider ||
-      asyncWithLDProvider({
-        clientSideID,
-        options: {
-          fetchGoals: false,
-          logger: basicLogger({ level: "error" }),
-        },
-        flags: flagDefaultsKebabCase,
-        // If in test mode, default the user to a test user with a stable key.
-        context: process.env.NEXT_PUBLIC_TEST_MODE
-          ? { key: "test", anonymous: true, kind: "user" }
-          : // Otherwise, use an anonymous user with a stable key until we are logged in.
-            // This prevents too many users from being created in LaunchDarkly.
-            { key: "user", anonymous: true, kind: "user" },
-      }),
-    [],
-  );
+  const LDProvider = getLDProvider(clientSideID);
+  return <LDProvider>{children}</LDProvider>;
+}
 
-  return LDProvider ? (
-    <LDProvider>{children}</LDProvider>
-  ) : (
-    <div className="flex h-screen w-full items-center justify-center">
-      <LoadingLogo />
-    </div>
+// Created outside React so Strict Mode's double render doesn't start a second
+// client. The SDK caches each context's flags in local storage, so a returning
+// member's flags are available before the network responds.
+let ldProvider: ReturnType<typeof createLDReactProvider> | undefined;
+function getLDProvider(clientSideID: string) {
+  ldProvider ??= createLDReactProvider(
+    clientSideID,
+    // If in test mode, default the user to a test user with a stable key.
+    process.env.NEXT_PUBLIC_TEST_MODE
+      ? { key: "test", anonymous: true, kind: "user" }
+      : // Otherwise, use an anonymous user with a stable key until we are logged in.
+        // This prevents too many users from being created in LaunchDarkly.
+        { key: "user", anonymous: true, kind: "user" },
+    { ldOptions: { logger: basicLogger({ level: "error" }) } },
   );
+  return ldProvider;
 }
 
 export function MaybeLaunchDarklyProvider({
@@ -97,22 +70,40 @@ export function MaybeLaunchDarklyProvider({
   );
 }
 
-export const LaunchDarklyConsumer = withLDConsumer({ clientOnly: true })(
-  function LaunchDarklyConsumer({
-    ldClient,
-    children,
-  }: LDProps & { children: React.ReactElement }) {
-    const [context] = useGlobalLDContext();
-    useEffect(() => {
-      // Don't identify users in test mode
-      if (process.env.NEXT_PUBLIC_TEST_MODE) {
-        return;
+export function LaunchDarklyConsumer({
+  children,
+}: {
+  children: React.ReactElement;
+}) {
+  // Null outside the provider, such as on unauthenticated pages.
+  const client = useContext(LDReactContext)?.client;
+  const [context] = useGlobalLDContext();
+  const [, setIdentified] = useLaunchDarklyIdentified();
+  useEffect(() => {
+    if (!client) {
+      setIdentified(undefined);
+      return;
+    }
+    // Don't identify users in test mode
+    if (process.env.NEXT_PUBLIC_TEST_MODE) {
+      setIdentified(launchDarklyContextKey(context));
+      return;
+    }
+    if (!context) {
+      return;
+    }
+    let isCurrent = true;
+    // Resolves with a status instead of rejecting, so failures and timeouts
+    // also end the wait.
+    void client.identify(context, { sheddable: true }).then(() => {
+      if (isCurrent) {
+        setIdentified(launchDarklyContextKey(context));
       }
-      if (context) {
-        void ldClient?.identify(context);
-      }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [JSON.stringify(context)]);
-    return children;
-  },
-);
+    });
+    return () => {
+      isCurrent = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, JSON.stringify(context)]);
+  return children;
+}

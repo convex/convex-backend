@@ -1,7 +1,6 @@
 import { useRouter } from "next/router";
-import { LDMultiKindContext } from "launchdarkly-js-sdk-common";
+import { LDMultiKindContext } from "@launchdarkly/react-sdk";
 import { useContext, useMemo } from "react";
-import { createGlobalState } from "react-use";
 import { useQuery } from "convex/react";
 import udfs from "@common/udfs";
 import { useProfile } from "api/profile";
@@ -10,10 +9,6 @@ import { useTeamOrbSubscription } from "api/billing";
 import { useCurrentProject } from "api/projects";
 import { useCurrentDeployment } from "api/deployments";
 import { DeploymentInfoContext } from "@common/lib/deploymentContext";
-
-export const useGlobalLDContext = createGlobalState<
-  LDMultiKindContext | undefined
->();
 
 export const useLDContext = () => {
   const router = useRouter();

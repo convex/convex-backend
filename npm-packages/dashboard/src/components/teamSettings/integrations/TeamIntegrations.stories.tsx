@@ -14,7 +14,11 @@ import {
   useWorkOSTeamHealth,
 } from "api/workos";
 import { TeamResponse } from "generatedApi";
-import { flagDefaults, useLaunchDarkly } from "hooks/useLaunchDarkly";
+import {
+  flagDefaults,
+  useLaunchDarkly,
+  useLaunchDarklyReady,
+} from "hooks/useLaunchDarkly";
 import { TeamIntegrations } from "./TeamIntegrations";
 
 const team: TeamResponse = {
@@ -35,6 +39,7 @@ const meta = {
       ...flagDefaults,
       teamIntegrationsPage: true,
     });
+    mocked(useLaunchDarklyReady).mockReturnValue(true);
     mocked(useIsCurrentMemberTeamAdmin).mockReturnValue(true);
     mocked(useHasCustomRolePermission).mockReturnValue(false);
     mocked(useTeamWorkOSIntegration).mockReturnValue({

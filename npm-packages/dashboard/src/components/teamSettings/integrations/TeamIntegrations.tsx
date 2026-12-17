@@ -1,3 +1,4 @@
+import { Loading } from "@ui/Loading";
 import { TextInput } from "@ui/TextInput";
 import {
   integrationCategory,
@@ -8,7 +9,7 @@ import {
   useIsCurrentMemberTeamAdmin,
 } from "api/roles";
 import { TeamResponse } from "generatedApi";
-import { useLaunchDarkly } from "hooks/useLaunchDarkly";
+import { useLaunchDarkly, useLaunchDarklyReady } from "hooks/useLaunchDarkly";
 import { INTEGRATION_RESOURCE } from "lib/permissions";
 import { ReactNode, useState } from "react";
 import { IntegrationType } from "system-udfs/convex/_system/frontend/common";
@@ -27,6 +28,7 @@ import {
 export function TeamIntegrations({ team }: { team: TeamResponse }) {
   const [search, setSearch] = useState("");
   const { teamIntegrationsPage } = useLaunchDarkly();
+  const flagsReady = useLaunchDarklyReady();
   const isTeamAdmin = useIsCurrentMemberTeamAdmin();
   const canConnectCustom = useHasCustomRolePermission(
     team.id,
@@ -42,6 +44,10 @@ export function TeamIntegrations({ team }: { team: TeamResponse }) {
   );
   const enabledIntegrationLinks = useEnabledIntegrationLinks();
 
+  // Until flags are evaluated for this member, the flag reads its default.
+  if (!flagsReady) {
+    return <Loading />;
+  }
   if (!teamIntegrationsPage) {
     return null;
   }
