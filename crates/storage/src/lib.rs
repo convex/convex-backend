@@ -11,7 +11,6 @@ use std::{
     fs::{
         self,
         File,
-        OpenOptions,
     },
     io::{
         self,
@@ -76,7 +75,10 @@ use serde_json::{
     json,
     Value as JsonValue,
 };
-use tempfile::TempDir;
+use tempfile::{
+    NamedTempFile,
+    TempDir,
+};
 use tokio::{
     io::AsyncWrite,
     sync::mpsc,
@@ -891,52 +893,43 @@ impl<RT: Runtime> LocalDirStorage<RT> {
         let storage = LocalDirStorage::new_at_path(rt, PathBuf::from(dir).join(use_case_str))?;
         Ok(storage)
     }
-}
 
-struct ClientDrivenUpload {
-    object_key: ObjectKey,
-    filepath: PathBuf,
-}
-
-impl TryFrom<ClientDrivenUpload> for ClientDrivenUploadToken {
-    type Error = anyhow::Error;
-
-    fn try_from(value: ClientDrivenUpload) -> Result<Self, Self::Error> {
-        let v = json!({
-            "objectKey": value.object_key.to_string(),
-            "filepath": value.filepath.to_str(),
-        });
-        Ok(ClientDrivenUploadToken(serde_json::to_string(&v)?))
-    }
-}
-
-impl<RT: Runtime> LocalDirStorage<RT> {
-    fn validate_upload_token(
+    fn client_driven_upload_paths(
         &self,
         token: ClientDrivenUploadToken,
-    ) -> anyhow::Result<ClientDrivenUpload> {
+    ) -> anyhow::Result<(ObjectKey, PathBuf, PathBuf)> {
         let v: JsonValue = serde_json::from_str(&token.0)?;
         let key = v
             .get("objectKey")
             .context("missing objectKey")?
             .as_str()
             .context("objectKey should be str")?;
-        // Local uploads are single files directly under the storage root.
-        anyhow::ensure!(!key.contains(['/', '\\']) && key != "..");
+        anyhow::ensure!(
+            !key.contains(['/', '\\']) && key != "..",
+            "Invalid upload object key"
+        );
         let object_key = ObjectKey::try_from(key)?;
-        let token_path = v
-            .get("filepath")
-            .context("missing filepath")?
-            .as_str()
-            .context("filepath should be str")?;
         let filepath = self.dir.join(self.filename_for_key(object_key.clone()));
-        anyhow::ensure!(filepath.as_os_str() == token_path);
-        anyhow::ensure!(filepath.symlink_metadata()?.is_file());
-        Ok(ClientDrivenUpload {
-            object_key,
-            filepath,
-        })
+        let parts_dir = filepath.with_extension("parts");
+        anyhow::ensure!(
+            parts_dir
+                .symlink_metadata()
+                .context("Local upload parts directory is unavailable. Start a new upload.")?
+                .is_dir(),
+            "Invalid local upload parts directory"
+        );
+        validate_local_upload_file(&filepath)?;
+        Ok((object_key, filepath, parts_dir))
     }
+}
+
+fn validate_local_upload_file(path: &Path) -> anyhow::Result<()> {
+    match path.symlink_metadata() {
+        Ok(metadata) => anyhow::ensure!(metadata.is_file(), "Invalid local upload file"),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {},
+        Err(error) => return Err(error.into()),
+    }
+    Ok(())
 }
 
 /// Removes the file backing a `LocalDirStorage` object. An already-absent file
@@ -983,56 +976,64 @@ impl<RT: Runtime> Storage for LocalDirStorage<RT> {
 
     async fn start_client_driven_upload(&self) -> anyhow::Result<ClientDrivenUploadToken> {
         let object_key: ObjectKey = self.rt.new_uuid_v4().to_string().try_into()?;
-        let key = self.filename_for_key(object_key.clone());
-        let filepath = self.dir.join(key);
+        let parts_dir = self
+            .dir
+            .join(self.filename_for_key(object_key.clone()))
+            .with_extension("parts");
+        fs::create_dir_all(&self.dir)?;
+        fs::create_dir(parts_dir)?;
 
-        // The filename constraints on the local file system are a bit stricter than S3,
-        // so these might fail. If it fails, let's think about what kinds of paths we're
-        // passing in and figure out if we want to expand LocalDirStorage, or constrain
-        // the keys.
-        //
-        // Note that "/" (forward slash) is allowed in the key and is reinterpreted onto
-        // the local file system as a directory.
-        fs::create_dir_all(filepath.parent().expect("Must have parent")).context(
-            "LocalDirStorage file creation failed. Perhaps the storage object key isn't valid?",
-        )?;
-        let _file = File::create(filepath.clone()).context(
-            "LocalDirStorage file creation failed. Perhaps the storage object key isn't valid?",
-        )?;
-
-        ClientDrivenUpload {
-            object_key,
-            filepath,
-        }
-        .try_into()
+        let token = json!({
+            "objectKey": object_key.to_string(),
+        });
+        Ok(ClientDrivenUploadToken(serde_json::to_string(&token)?))
     }
 
     async fn upload_part(
         &self,
         token: ClientDrivenUploadToken,
-        _part_number: u16,
+        part_number: u16,
         part: Bytes,
     ) -> anyhow::Result<ClientDrivenUploadPartToken> {
-        let ClientDrivenUpload {
-            object_key,
-            filepath,
-        } = self.validate_upload_token(token)?;
-        let file = OpenOptions::new().append(true).open(filepath)?;
-        let mut upload = LocalDirUpload {
-            object_key,
-            file: Some(file),
-            num_parts: 0, // unused
-        };
-        upload.write(part).await?;
-        Ok(ClientDrivenUploadPartToken(String::new()))
+        anyhow::ensure!(
+            (1..=MAX_NUM_PARTS).contains(&usize::from(part_number)),
+            "Part number must be between 1 and {MAX_NUM_PARTS}"
+        );
+        let (_, _, parts_dir) = self.client_driven_upload_paths(token)?;
+        anyhow::ensure!(part.len() <= LOCAL_DIR_MAX_PART_SIZE);
+        let part_number = part_number.to_string();
+        let path = parts_dir.join(&part_number);
+        validate_local_upload_file(&path)?;
+        let mut staged = NamedTempFile::new_in(&parts_dir)?;
+        staged.write_all(&part)?;
+        staged.persist(path)?;
+        Ok(ClientDrivenUploadPartToken(part_number))
     }
 
     async fn finish_client_driven_upload(
         &self,
         token: ClientDrivenUploadToken,
-        _part_tokens: Vec<ClientDrivenUploadPartToken>,
+        part_tokens: Vec<ClientDrivenUploadPartToken>,
     ) -> anyhow::Result<ObjectKey> {
-        Ok(self.validate_upload_token(token)?.object_key)
+        let (object_key, filepath, parts_dir) = self.client_driven_upload_paths(token)?;
+        let mut part_numbers = part_tokens
+            .into_iter()
+            .map(|token| token.0.parse::<u16>())
+            .collect::<Result<Vec<_>, _>>()?;
+        part_numbers.sort_unstable();
+        part_numbers.dedup();
+
+        let mut staged = NamedTempFile::new_in(&parts_dir)?;
+        for number in part_numbers {
+            let path = parts_dir.join(number.to_string());
+            validate_local_upload_file(&path)?;
+            io::copy(&mut File::open(path)?, &mut staged)?;
+        }
+        staged.persist(filepath)?;
+        if let Err(error) = fs::remove_dir_all(&parts_dir) {
+            tracing::warn!(?error, "Failed to clean up local upload parts");
+        }
+        Ok(object_key)
     }
 
     async fn signed_url(&self, key: ObjectKey, _expires_in: Duration) -> anyhow::Result<String> {
