@@ -9,6 +9,7 @@ import {
 } from "server/workos";
 import { isLoginUrl } from "lib/returnTo";
 import { parseOAuthState } from "lib/oauthState";
+import { loginErrorPath } from "lib/loginError";
 
 export default async function handler(
   req: NextApiRequest,
@@ -31,6 +32,24 @@ export default async function handler(
     oauthState !== null && nonceCookie === oauthState.nonce;
 
   const { resource_id, path, url } = req.query;
+
+  const restartOrFail = () => {
+    if (oauthState?.restarted) {
+      captureMessage(
+        "Auth callback state does not match the browser's nonce cookie after restarting sign-in",
+        "warning",
+      );
+      return res.redirect(loginErrorPath(stateReturnTo, "state_mismatch"));
+    }
+    const params = new URLSearchParams({
+      returnTo: stateReturnTo,
+      ...(oauthState?.organizationId
+        ? { organizationId: oauthState.organizationId }
+        : {}),
+      restarted: "1",
+    });
+    return res.redirect(`/api/auth/login?${params}`);
+  };
 
   if (!code) {
     return res.status(400).send("No code provided");
@@ -64,13 +83,7 @@ export default async function handler(
       // @ts-expect-error VercelMarketplaceOAuth is a real authentication method
       authenticationMethod !== "VercelMarketplaceOAuth"
     ) {
-      captureMessage(
-        "Auth callback state does not match the browser's nonce cookie",
-        "warning",
-      );
-      return res.redirect(
-        `/login-error?returnTo=${encodeURIComponent(stateReturnTo)}`,
-      );
+      return restartOrFail();
     }
 
     res.setHeader("Set-Cookie", [
@@ -119,10 +132,15 @@ export default async function handler(
       );
       return;
     }
+    // A duplicate callback fails the code exchange after the first request
+    // already used the code and deleted the nonce cookie.
+    if (oauthState !== null && !stateMatchesBrowser) {
+      return restartOrFail();
+    }
     captureException(error);
     // Show the friendly retry page. Without this the handler would fall through
     // without sending a response, hanging the function until Vercel times out.
-    res.redirect(`/login-error?returnTo=${encodeURIComponent(stateReturnTo)}`);
+    res.redirect(loginErrorPath(stateReturnTo, "callback_failed"));
   }
 }
 

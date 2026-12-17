@@ -1,5 +1,6 @@
 import { NextApiRequest, GetServerSidePropsContext } from "next";
 import { WorkOS } from "@workos-inc/node";
+import { loginErrorPath } from "lib/loginError";
 
 let instance: WorkOS | undefined;
 
@@ -287,9 +288,10 @@ export function withPageAuthRequired(
       if (error instanceof WorkOSUnavailableError) {
         return {
           redirect: {
-            destination: `/login-error?returnTo=${encodeURIComponent(
+            destination: loginErrorPath(
               context.resolvedUrl,
-            )}`,
+              "auth_service_unavailable",
+            ),
             permanent: false,
           },
         };

@@ -6,6 +6,7 @@ import React, {
   useMemo,
 } from "react";
 import { WorkOSSession } from "server/workos";
+import { loginErrorPath } from "lib/loginError";
 import { User } from "@workos-inc/node";
 import { AuthContext, AuthContextType } from "./AuthContext";
 
@@ -38,9 +39,10 @@ export function AuthProvider({ children, initialUser }: AuthProviderProps) {
       ) {
         redirecting = true;
         window.location.assign(
-          `/login-error?returnTo=${encodeURIComponent(
+          loginErrorPath(
             window.location.pathname + window.location.search,
-          )}`,
+            "auth_service_unavailable",
+          ),
         );
         return;
       } else {

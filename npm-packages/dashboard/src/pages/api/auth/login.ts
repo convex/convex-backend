@@ -49,7 +49,12 @@ export default async function handler(
       // The callback endpoint that WorkOS will redirect to after a user authenticates
       redirectUri: callbackUrl.href,
       clientId: process.env.WORKOS_CLIENT_ID || "",
-      state: encodeOAuthState({ nonce, returnTo }),
+      state: encodeOAuthState({
+        nonce,
+        returnTo,
+        ...(organizationId ? { organizationId } : {}),
+        ...(req.query.restarted === "1" ? { restarted: true } : {}),
+      }),
     });
 
     res.setHeader("Set-Cookie", createOAuthNonceCookie(nonce));

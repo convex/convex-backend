@@ -1,11 +1,17 @@
 import { z } from "zod";
 import { safeReturnTo } from "lib/returnTo";
 
-// The OAuth `state` round-trips through AuthKit. `nonce` matches the
-// browser's nonce cookie, which proves this browser started the login.
+// The OAuth `state` round-trips through AuthKit.
 const OAuthStateSchema = z.object({
+  // Matches the browser's nonce cookie, which proves this browser started the
+  // login.
   nonce: z.string().min(1),
   returnTo: z.string().transform((value) => safeReturnTo(value, "/")),
+  // Lets a restarted login keep an SSO login pinned to its organization.
+  organizationId: z.string().optional(),
+  // Marks a login that the callback started after a nonce mismatch, so the
+  // callback restarts each sign-in at most once.
+  restarted: z.literal(true).optional(),
 });
 
 const EncodedOAuthStateSchema = z

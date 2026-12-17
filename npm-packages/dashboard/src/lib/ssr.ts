@@ -5,6 +5,7 @@ import {
   WorkOSUnavailableError,
 } from "server/workos";
 import groupBy from "lodash/groupBy";
+import { loginErrorPath } from "lib/loginError";
 import { PlatformDeploymentResponse } from "@convex-dev/platform/managementApi";
 import { TeamResponse, ProjectDetails, MemberPreferences } from "generatedApi";
 import fetchRetryFactory from "fetch-retry";
@@ -41,7 +42,7 @@ const getProps: GetServerSideProps<{
     if (error instanceof WorkOSUnavailableError) {
       // WorkOS is unreachable. Send the user to the retry pagerather
       res.writeHead(307, {
-        Location: `/login-error?returnTo=${encodeURIComponent(req.url || "/")}`,
+        Location: loginErrorPath(req.url || "/", "auth_service_unavailable"),
       });
       res.end();
       return { props: {} };
