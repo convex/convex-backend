@@ -23,6 +23,12 @@ import { useDeploymentsPageSize } from "hooks/useDeploymentsPageSize";
 
 function useDeploymentsQuery(projectId?: number) {
   const [initialData] = useInitialData();
+  // The server-rendered snapshot only holds the lists of the first page of
+  // projects. SWR treats a key that turns non-null as an initial mount, so a
+  // project without a snapshot list has to fetch on mount or it waits for the
+  // next refresh.
+  const hasInitialList =
+    initialData?.[`/projects/${projectId}/list_deployments`] !== undefined;
   return useManagementApiQuery({
     path: "/projects/{project_id}/list_deployments",
     pathParams: {
@@ -32,7 +38,7 @@ function useDeploymentsQuery(projectId?: number) {
       includeLocal: true,
     },
     swrOptions: {
-      revalidateOnMount: initialData === undefined,
+      revalidateOnMount: !hasInitialList,
       refreshInterval: 30 * 1000,
       keepPreviousData: false,
     },
