@@ -64,10 +64,18 @@ export const bigBrainAuth: Middleware =
 
       // For fallback data that contains parameters,
       // we need to interpolate the parameters into the key.
-      // Currently, we only SSR data that has the team id and project id in parameters.
+      // Currently, we only SSR data keyed by team id, project id, and project slug.
       if (typeof fallbackKey === "string" && params) {
         fallbackKey = fallbackKey.replace("{team_id}", params.team_id);
         fallbackKey = fallbackKey.replace("{project_id}", params.project_id);
+        fallbackKey = fallbackKey.replace(
+          "{team_id_or_slug}",
+          params.team_id_or_slug,
+        );
+        fallbackKey = fallbackKey.replace(
+          "{project_slug}",
+          params.project_slug,
+        );
       }
     }
 

@@ -180,11 +180,20 @@ const getProps: GetServerSideProps<{
       ]),
     );
 
+    const teamSlugsById = new Map(teams.map((t) => [t.id, t.slug]));
+    const projectResponses = projects.flatMap((p: ProjectDetails) => {
+      const teamSlug = teamSlugsById.get(p.teamId);
+      return teamSlug === undefined ? [] : [{ ...p, teamSlug }];
+    });
+
     const initialIndividualProjects = Object.fromEntries(
-      projects.map(({ id: projectId }) => [
-        `/projects/${projectId}`,
-        projects.find((p: ProjectDetails) => p.id === projectId),
-      ]),
+      projectResponses.map((p) => [`/projects/${p.id}`, p]),
+    );
+
+    // Seeds `useProjectBySlug`, which gates connecting to the deployment on
+    // deployment pages.
+    const initialProjectsBySlug = Object.fromEntries(
+      projectResponses.map((p) => [`/teams/${p.teamId}/projects/${p.slug}`, p]),
     );
 
     const deploymentsByProject = groupBy(
@@ -202,6 +211,7 @@ const getProps: GetServerSideProps<{
       "/teams": teams,
       ...initialProjectsByTeam,
       ...initialIndividualProjects,
+      ...initialProjectsBySlug,
       ...initialDeployments,
       "/preferences": { preferences: preferences ?? {} },
     };
