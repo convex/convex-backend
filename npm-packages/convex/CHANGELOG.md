@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fixed `api` and `internal` turning into `never` in projects with more than
+  about 1,400 modules, which made every reference fail with "Property 'x' does
+  not exist on type 'never'". Type checking is also faster in large projects.
+
 ## 1.52.0
 
 - Components can now declare `v.function()` environment variables.

@@ -6,7 +6,7 @@ import {
   RegisteredMutation,
   RegisteredQuery,
 } from "./registration.js";
-import { Expand, UnionToIntersection } from "../type_utils.js";
+import { Expand } from "../type_utils.js";
 import { PaginationOptions, PaginationResult } from "./pagination.js";
 import { functionName } from "./functionName.js";
 import { getFunctionAddress } from "./components/paths.js";
@@ -404,20 +404,6 @@ type FunctionReferencesInModule<Module extends Record<string, any>> = {
 };
 
 /**
- * Given a path to a module and it's type, generate an API type for this module.
- *
- * This is a nested object according to the module's path.
- */
-type ApiForModule<
-  ModulePath extends string,
-  Module extends object,
-> = ModulePath extends `${infer First}/${infer Second}`
-  ? {
-      [_ in First]: ApiForModule<Second, Module>;
-    }
-  : { [_ in ModulePath]: FunctionReferencesInModule<Module> };
-
-/**
  * Given the types of all modules in the `convex/` directory, construct the type
  * of `api`.
  *
@@ -434,16 +420,39 @@ export type ApiFromModules<AllModules extends Record<string, object>> =
   >;
 
 type ApiFromModulesAllowEmptyNodes<AllModules extends Record<string, object>> =
-  ExpandModulesAndDirs<
-    UnionToIntersection<
-      {
-        [ModulePath in keyof AllModules]: ApiForModule<
-          ModulePath & string,
-          AllModules[ModulePath]
-        >;
-      }[keyof AllModules]
-    >
-  >;
+  ExpandModulesAndDirs<ApiTreeFromModules<AllModules>>;
+
+// Comparing every pair of modules exceeds TypeScript's comparison limit at about
+// 1,400 modules, which turns `api` into `never`.
+type ApiTreeFromModules<AllModules extends Record<string, object>> = {
+  // Paths with the same first segment share a key, and `ModulePath` in the value
+  // is the union of those paths.
+  [ModulePath in keyof AllModules &
+    string as ModulePath extends `${infer First}/${string}`
+    ? First
+    : ModulePath]: ApiForFile<AllModules, Exclude<ModulePath, NestedPath>> &
+    ApiForDir<AllModules, Extract<ModulePath, NestedPath>>;
+};
+
+type NestedPath = `${string}/${string}`;
+
+type ApiForFile<
+  AllModules extends Record<string, object>,
+  ModulePath extends keyof AllModules,
+> = [ModulePath] extends [never]
+  ? unknown
+  : FunctionReferencesInModule<AllModules[ModulePath]>;
+
+type ApiForDir<
+  AllModules extends Record<string, object>,
+  ModulePath extends keyof AllModules,
+> = [ModulePath] extends [never]
+  ? unknown
+  : ApiTreeFromModules<{
+      [Path in ModulePath as Path extends `${string}/${infer Rest}`
+        ? Rest
+        : never]: AllModules[Path];
+    }>;
 
 type FilterKeysInApi<key, API, Predicate> = API extends Predicate
   ? key
