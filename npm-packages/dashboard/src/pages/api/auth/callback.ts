@@ -80,7 +80,6 @@ export default async function handler(
     // arrives without our state or nonce cookie.
     if (
       !stateMatchesBrowser &&
-      // @ts-expect-error VercelMarketplaceOAuth is a real authentication method
       authenticationMethod !== "VercelMarketplaceOAuth"
     ) {
       return restartOrFail();
@@ -104,9 +103,7 @@ export default async function handler(
       const value = typeof path === "string" ? path : resource_id;
       returnTo = addQueryParam(returnTo, key, value as string);
     } else if (
-      // @ts-expect-error VercelOAuth is a real authentication method
       authenticationMethod === "VercelOAuth" ||
-      // @ts-expect-error VercelMarketplaceOAuth is a real authentication method
       authenticationMethod === "VercelMarketplaceOAuth"
     ) {
       returnTo = addQueryParam(returnTo, "vercelLogin", "true");
