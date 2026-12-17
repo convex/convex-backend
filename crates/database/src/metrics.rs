@@ -1,5 +1,6 @@
 use std::{
     collections::BTreeMap,
+    sync::LazyLock,
     time::Duration,
 };
 
@@ -25,6 +26,7 @@ use metrics::{
     log_distribution,
     log_distribution_with_labels,
     register_convex_counter,
+    register_convex_float_counter,
     register_convex_gauge,
     register_convex_histogram,
     register_convex_int_gauge,
@@ -36,12 +38,15 @@ use metrics::{
     STATUS_LABEL,
 };
 use prometheus::{
+    Counter,
+    CounterVec,
     VMHistogram,
     VMHistogramVec,
 };
 
 use crate::{
     transaction::FinalTransaction,
+    write_log::WriteLogAppendTimings,
     IndexRetentionSource,
     RetentionType,
     Transaction,
@@ -337,6 +342,45 @@ pub fn log_commit_dequeued(time_in_queue: Duration) {
     log_distribution(&DATABASE_COMMIT_QUEUE_SECONDS, time_in_queue.as_secs_f64());
 }
 
+/// A stage of a commit's time in `DATABASE_COMMIT_QUEUE_SECONDS`.
+#[derive(Clone, Copy, strum::IntoStaticStr, strum::EnumIter)]
+#[strum(serialize_all = "snake_case")]
+pub enum CommitQueueStage {
+    /// Includes admission pauses and time the committer spends on other work.
+    Channel,
+    AwaitingPreValidation,
+    PreValidation,
+}
+
+/// `vec`'s counter for each variant of `E`, indexed by discriminant, so `E`
+/// must keep the default discriminants. `vec` needs a `Duration::MAX` TTL:
+/// an evicted counter stops exporting even while its handle increments it.
+fn counter_per_variant<E>(vec: &CounterVec) -> Vec<Counter>
+where
+    E: strum::IntoEnumIterator + Into<&'static str>,
+{
+    E::iter()
+        .map(|variant| vec.with_label_values(&[variant.into()]))
+        .collect()
+}
+
+// Counters, not histograms: a histogram exports a series per non-empty bucket.
+register_convex_float_counter!(
+    DATABASE_COMMIT_QUEUE_STAGE_SECONDS_TOTAL,
+    "Total time commits spent in each stage of database_commit_queue_seconds: in the committer's \
+     channel (`channel`), waiting for a pre-validation lane (`awaiting_pre_validation`), and from \
+     the start of their pre-validation batch until the committer takes the result back \
+     (`pre_validation`). Divide by database_commit_queue_seconds_count for the mean per commit",
+    &["stage"],
+    Duration::MAX,
+);
+static COMMIT_QUEUE_STAGE_SECONDS: LazyLock<Vec<Counter>> = LazyLock::new(|| {
+    counter_per_variant::<CommitQueueStage>(&DATABASE_COMMIT_QUEUE_STAGE_SECONDS_TOTAL)
+});
+pub fn log_commit_queue_stage(stage: CommitQueueStage, duration: Duration) {
+    COMMIT_QUEUE_STAGE_SECONDS[stage as usize].inc_by(duration.as_secs_f64());
+}
+
 register_convex_histogram!(
     DATABASE_COMMIT_SECONDS,
     "Time taken for a database commit",
@@ -364,6 +408,31 @@ register_convex_histogram!(
 pub fn log_commit_publish_wait(wait: Duration) {
     let histogram = &*DATABASE_COMMIT_PUBLISH_WAIT_SECONDS;
     log_distribution(histogram, wait.as_secs_f64());
+}
+
+/// A cause of `DATABASE_COMMIT_PUBLISH_WAIT_SECONDS`.
+#[derive(Clone, Copy, strum::IntoStaticStr, strum::EnumIter)]
+#[strum(serialize_all = "snake_case")]
+pub enum CommitPublishWaitCause {
+    EarlierWrites,
+    /// The committer was publishing earlier commits or doing other work.
+    Committer,
+}
+
+register_convex_float_counter!(
+    DATABASE_COMMIT_PUBLISH_WAIT_CAUSE_SECONDS_TOTAL,
+    "Total database_commit_publish_wait_seconds split by cause: until every earlier persistence \
+     write had finished, since commits publish in timestamp order (`earlier_writes`), then until \
+     the committer started publishing the commit (`committer`). Divide by \
+     database_commit_publish_wait_seconds_count for the mean per commit",
+    &["cause"],
+    Duration::MAX,
+);
+static COMMIT_PUBLISH_WAIT_CAUSE_SECONDS: LazyLock<Vec<Counter>> = LazyLock::new(|| {
+    counter_per_variant::<CommitPublishWaitCause>(&DATABASE_COMMIT_PUBLISH_WAIT_CAUSE_SECONDS_TOTAL)
+});
+pub fn log_commit_publish_wait_cause(cause: CommitPublishWaitCause, wait: Duration) {
+    COMMIT_PUBLISH_WAIT_CAUSE_SECONDS[cause as usize].inc_by(wait.as_secs_f64());
 }
 
 register_convex_histogram!(
@@ -474,6 +543,52 @@ register_convex_histogram!(
 );
 pub fn write_log_append_timer() -> Timer<VMHistogram> {
     Timer::new(&DATABASE_APPLY_DOCUMENT_STORE_APPEND_SECONDS)
+}
+
+/// A step of `DATABASE_APPLY_DOCUMENT_STORE_APPEND_SECONDS`.
+#[derive(Clone, Copy, strum::IntoStaticStr, strum::EnumIter)]
+#[strum(serialize_all = "snake_case")]
+enum WriteLogAppendStep {
+    LockWait,
+    Append,
+    NotifyWaiters,
+    IndexCacheApply,
+}
+
+register_convex_float_counter!(
+    DATABASE_APPLY_DOCUMENT_STORE_APPEND_STEP_SECONDS_TOTAL,
+    "Total time in each step of database_apply_document_store_append_seconds: waiting for the \
+     write log's lock (`lock_wait`), appending the commit's index writes (`append`), waking \
+     readers waiting for the log to advance and releasing the lock (`notify_waiters`), and \
+     applying the writes to the index cache (`index_cache_apply`). Divide by \
+     database_apply_document_store_append_seconds_count for the mean per commit",
+    &["step"],
+    Duration::MAX,
+);
+static WRITE_LOG_APPEND_STEP_SECONDS: LazyLock<Vec<Counter>> = LazyLock::new(|| {
+    counter_per_variant::<WriteLogAppendStep>(
+        &DATABASE_APPLY_DOCUMENT_STORE_APPEND_STEP_SECONDS_TOTAL,
+    )
+});
+register_convex_counter!(
+    DATABASE_WRITE_LOG_APPEND_WAITERS_TOTAL,
+    "Readers waiting for the write log to advance when commits are appended, each checked while \
+     the write log's lock is held. Divide by database_apply_document_store_append_seconds_count \
+     for the mean per commit"
+);
+pub fn log_write_log_append(append: &WriteLogAppendTimings, index_cache_apply: Duration) {
+    for (step, duration) in [
+        (WriteLogAppendStep::LockWait, append.lock_wait),
+        (WriteLogAppendStep::Append, append.append),
+        (WriteLogAppendStep::NotifyWaiters, append.notify_waiters),
+        (WriteLogAppendStep::IndexCacheApply, index_cache_apply),
+    ] {
+        WRITE_LOG_APPEND_STEP_SECONDS[step as usize].inc_by(duration.as_secs_f64());
+    }
+    log_counter(
+        &DATABASE_WRITE_LOG_APPEND_WAITERS_TOTAL,
+        append.waiters as u64,
+    );
 }
 
 register_convex_histogram!(

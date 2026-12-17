@@ -17,6 +17,7 @@ use std::{
         Deref,
     },
     sync::Arc,
+    time::Duration,
 };
 
 use common::{
@@ -62,7 +63,10 @@ use indexing::{
 use itertools::Itertools;
 use parking_lot::Mutex;
 use search::query::tokenize;
-use tokio::sync::oneshot;
+use tokio::{
+    sync::oneshot,
+    time::Instant,
+};
 use value::{
     heap_size::{
         ElementsHeapSize,
@@ -344,7 +348,7 @@ impl WriteLogManager {
         }
     }
 
-    fn append(&mut self, ts: Timestamp, writes: IndexKeyWrites) {
+    fn append_writes(&mut self, ts: Timestamp, writes: IndexKeyWrites) {
         assert!(self.log.max_ts() < ts, "{:?} >= {}", self.log.max_ts(), ts);
 
         for (index, updates) in writes.database {
@@ -368,8 +372,6 @@ impl WriteLogManager {
             );
         }
         self.log.max_ts = ts;
-
-        self.notify_waiters();
     }
 
     /// Returns a future that blocks until the log has advanced past the given
@@ -895,6 +897,14 @@ impl WriteLogIndexReader for LogReader {
     }
 }
 
+pub struct WriteLogAppendTimings {
+    pub lock_wait: Duration,
+    pub append: Duration,
+    pub notify_waiters: Duration,
+    /// Readers waiting for the log to advance when the append took the lock.
+    pub waiters: usize,
+}
+
 /// LogWriter can append to the log.
 pub struct LogWriter {
     inner: Arc<Mutex<WriteLogManager>>,
@@ -913,9 +923,26 @@ impl LogWriter {
         ts: Timestamp,
         writes: IndexKeyWrites,
         apply_writes_callback: impl FnOnce(),
-    ) {
-        block_in_place(|| self.inner.lock().append(ts, writes));
+    ) -> WriteLogAppendTimings {
+        let timings = block_in_place(|| {
+            let start = Instant::now();
+            let mut inner = self.inner.lock();
+            let locked = Instant::now();
+            inner.append_writes(ts, writes);
+            let appended = Instant::now();
+            let waiters = inner.waiters.len();
+            inner.notify_waiters();
+            // Unlocking first keeps the last clock read out of the critical section.
+            drop(inner);
+            WriteLogAppendTimings {
+                lock_wait: locked - start,
+                append: appended - locked,
+                notify_waiters: appended.elapsed(),
+                waiters,
+            }
+        });
         apply_writes_callback();
+        timings
     }
 
     pub fn is_stale(

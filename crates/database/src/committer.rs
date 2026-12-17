@@ -6,6 +6,7 @@ use std::{
     },
     ops::Bound,
     sync::Arc,
+    time::Duration,
 };
 
 use ::metrics::{
@@ -137,6 +138,8 @@ use crate::{
         next_commit_ts_seconds,
         table_summary_finish_bootstrap_timer,
         user_documents_size_subgauge,
+        CommitPublishWaitCause,
+        CommitQueueStage,
     },
     reads::ReadSet,
     search_flusher_wake::SearchFlusherWakeSignals,
@@ -187,6 +190,7 @@ enum PersistenceWrite {
         timer: Timer<VMHistogram>,
         result: oneshot::Sender<Timestamp>,
         commit_id: usize,
+        persisted_at: Instant,
     },
 }
 
@@ -213,10 +217,42 @@ pub const AFTER_COMMIT_PRE_VALIDATE: &str = "after_commit_pre_validate";
 /// conflict-checked yet.
 struct CommitRequest {
     submitted_at: Instant,
+    received_at: Instant,
+    pre_validation_started_at: Instant,
     transaction: FinalTransaction,
     result: oneshot::Sender<anyhow::Result<Timestamp>>,
     write_source: WriteSource,
     parent_trace: Option<SpanContext>,
+}
+
+struct QueueTimes {
+    total: Duration,
+    channel: Duration,
+    awaiting_pre_validation: Duration,
+    pre_validation: Duration,
+}
+
+impl CommitRequest {
+    fn log_dequeued(&self, now: Instant) -> QueueTimes {
+        let times = QueueTimes {
+            total: now.saturating_duration_since(self.submitted_at),
+            channel: self
+                .received_at
+                .saturating_duration_since(self.submitted_at),
+            awaiting_pre_validation: self
+                .pre_validation_started_at
+                .saturating_duration_since(self.received_at),
+            pre_validation: now.saturating_duration_since(self.pre_validation_started_at),
+        };
+        metrics::log_commit_dequeued(times.total);
+        metrics::log_commit_queue_stage(CommitQueueStage::Channel, times.channel);
+        metrics::log_commit_queue_stage(
+            CommitQueueStage::AwaitingPreValidation,
+            times.awaiting_pre_validation,
+        );
+        metrics::log_commit_queue_stage(CommitQueueStage::PreValidation, times.pre_validation);
+        times
+    }
 }
 
 /// What the off-thread conflict check decided about a commit request.
@@ -396,6 +432,9 @@ impl<RT: Runtime> Committer<RT> {
         // When admission last paused, if it is still paused. A pause is
         // recorded once, when it ends.
         let mut admission_paused_since = None;
+        // Latest finish time of the writes taken back so far. Commits publish in
+        // order, so each waits for every earlier write.
+        let mut latest_persisted_at: Option<Instant> = None;
         loop {
             while !awaiting_pre_validation.is_empty()
                 && pre_validations.len() < *COMMITTER_MAX_CONCURRENT_PRE_VALIDATIONS
@@ -403,7 +442,14 @@ impl<RT: Runtime> Committer<RT> {
                 let take = awaiting_pre_validation
                     .len()
                     .min(*COMMITTER_MAX_PRE_VALIDATE_BATCH_SIZE);
-                let batch: Vec<_> = awaiting_pre_validation.drain(..take).collect();
+                let pre_validation_started_at = self.runtime.monotonic_now();
+                let batch: Vec<_> = awaiting_pre_validation
+                    .drain(..take)
+                    .map(|request| CommitRequest {
+                        pre_validation_started_at,
+                        ..request
+                    })
+                    .collect();
                 pre_validating += batch.len();
                 pre_validations.push(self.start_pre_validation(batch));
             }
@@ -465,21 +511,37 @@ impl<RT: Runtime> Committer<RT> {
                             persisted_at,
                             ..
                         } => {
-                            let publish_wait = persisted_at.elapsed();
+                            let now = Instant::now();
+                            let publish_wait = now.saturating_duration_since(persisted_at);
+                            let publishable_at = latest_persisted_at
+                                .map_or(persisted_at, |latest| latest.max(persisted_at));
+                            latest_persisted_at = Some(publishable_at);
+                            let earlier_writes_wait =
+                                publishable_at.saturating_duration_since(persisted_at);
+                            let committer_wait = now.saturating_duration_since(publishable_at);
                             let publish_commit_span = make_committer_span(
                                 "Committer::publish_commit",
                                 committer_span.as_ref(),
                                 parent_trace,
-                            ).with_property(|| {
-                                (
-                                    "publish_wait_ms",
-                                    (publish_wait.as_secs_f64() * 1000.0).to_string(),
-                                )
+                            ).with_properties(|| {
+                                [
+                                    ("publish_wait_ms", millis(publish_wait)),
+                                    ("publish_wait_earlier_writes_ms", millis(earlier_writes_wait)),
+                                    ("publish_wait_committer_ms", millis(committer_wait)),
+                                ]
                             });
                             let _guard = publish_commit_span.set_local_parent();
                             let commit_ts = pending_write.must_commit_ts();
                             self.publish_commit(pending_write, write_volume, index_key_writes);
                             metrics::log_commit_publish_wait(publish_wait);
+                            metrics::log_commit_publish_wait_cause(
+                                CommitPublishWaitCause::EarlierWrites,
+                                earlier_writes_wait,
+                            );
+                            metrics::log_commit_publish_wait_cause(
+                                CommitPublishWaitCause::Committer,
+                                committer_wait,
+                            );
                             let _ = result.send(Ok(commit_ts));
 
                             // When we next get free cycles and there is no ongoing bump,
@@ -495,8 +557,13 @@ impl<RT: Runtime> Committer<RT> {
                             new_max_repeatable,
                             timer,
                             result,
+                            persisted_at,
                             ..
                         } => {
+                            latest_persisted_at = Some(
+                                latest_persisted_at
+                                    .map_or(persisted_at, |latest| latest.max(persisted_at)),
+                            );
                             let span = committer_span
                                 .as_ref()
                                 .map(|root| {
@@ -534,19 +601,18 @@ impl<RT: Runtime> Committer<RT> {
                                 (request, validated_through)
                             },
                             PreValidation::Failed { request, error } => {
-                                let CommitRequest {
-                                    submitted_at,
-                                    transaction,
-                                    result,
-                                    ..
-                                } = request;
                                 // A commit failed off-thread never reaches
                                 // `start_commit`, which is where a commit records these.
                                 // `commit_timer` is labeled `status=error` unless
                                 // `finish()` is called, so dropping it records the
                                 // failure.
                                 let _commit_timer = metrics::commit_timer();
-                                metrics::log_commit_dequeued(submitted_at.elapsed());
+                                request.log_dequeued(self.runtime.monotonic_now());
+                                let CommitRequest {
+                                    transaction,
+                                    result,
+                                    ..
+                                } = request;
                                 metrics::log_write_tx(&transaction);
                                 // Release the read set before replying. See
                                 // `CommitterClient::_commit`.
@@ -555,30 +621,35 @@ impl<RT: Runtime> Committer<RT> {
                                 continue;
                             },
                         };
+                        let queue_times = request.log_dequeued(self.runtime.monotonic_now());
                         let CommitRequest {
                             submitted_at,
                             transaction,
                             result,
                             write_source,
                             parent_trace,
+                            ..
                         } = request;
                         let committer_span_ref = committer_span.get_or_insert_with(|| {
                             span_commit_id = Some(commit_id);
                             get_sampled_span(&self.deployment_name, "commit", &mut self.runtime.rng())
                         });
-                        let time_in_queue = submitted_at.elapsed();
                         let start_commit_span = make_committer_span(
                             "handle_commit_message",
                             Some(committer_span_ref),
                             parent_trace,
-                        ).with_property(|| {
-                            (
-                                "time_in_queue_ms",
-                                format!("{}", time_in_queue.as_secs_f64() * 1000.0),
-                            )
+                        ).with_properties(|| {
+                            [
+                                ("time_in_queue_ms", millis(queue_times.total)),
+                                ("queue_channel_ms", millis(queue_times.channel)),
+                                (
+                                    "queue_awaiting_pre_validation_ms",
+                                    millis(queue_times.awaiting_pre_validation),
+                                ),
+                                ("queue_pre_validation_ms", millis(queue_times.pre_validation)),
+                            ]
                         });
                         let _guard = start_commit_span.set_local_parent();
-                        metrics::log_commit_dequeued(time_in_queue);
                         if let Some(persistence_write_future) = self.start_commit(
                             transaction,
                             result,
@@ -620,8 +691,11 @@ impl<RT: Runtime> Committer<RT> {
                             write_source,
                             parent_trace,
                         }) => {
+                            let received_at = self.runtime.monotonic_now();
                             awaiting_pre_validation.push_back(CommitRequest {
                                 submitted_at,
+                                received_at,
+                                pre_validation_started_at: received_at,
                                 transaction,
                                 result,
                                 write_source,
@@ -869,7 +943,7 @@ impl<RT: Runtime> Committer<RT> {
                     *INITIAL_PERSISTENCE_WRITES_BACKOFF,
                     *MAX_PERSISTENCE_WRITES_BACKOFF,
                 );
-                loop {
+                let persisted_at = loop {
                     match persistence
                         .write_persistence_global(
                             PersistenceGlobalKey::MaxRepeatableTimestamp,
@@ -878,12 +952,13 @@ impl<RT: Runtime> Committer<RT> {
                         .await
                     {
                         Ok(()) => {
+                            let persisted_at = Instant::now();
                             backoff.reset();
                             runtime
                                 .pause_client()
                                 .wait(AFTER_MAX_REPEATABLE_TIMESTAMP_PERSISTENCE)
                                 .await;
-                            break;
+                            break persisted_at;
                         },
                         Err(mut e) => {
                             let delay = backoff.fail(&mut runtime.rng());
@@ -896,12 +971,13 @@ impl<RT: Runtime> Committer<RT> {
                             continue;
                         },
                     }
-                }
+                };
                 Ok(PersistenceWrite::MaxRepeatableTimestamp {
                     new_max_repeatable,
                     timer,
                     result,
                     commit_id,
+                    persisted_at,
                 })
             }
             .in_span(span)
@@ -1174,7 +1250,10 @@ impl<RT: Runtime> Committer<RT> {
         let timer = metrics::write_log_append_timer();
         let index_registry = &new_snapshot.index_registry;
         let database_writes = writes.database.clone();
+        let mut index_cache_apply = Duration::ZERO;
         let apply_writes_callback = || {
+            let _span = LocalSpan::enter_with_local_parent("IndexCache::apply_writes");
+            let start = Instant::now();
             self.index_cache_handle.apply_writes(
                 database_writes.iter().map(|(index_name, writes_in_index)| {
                     (index_name, writes_in_index.index_updates.iter())
@@ -1184,10 +1263,21 @@ impl<RT: Runtime> Committer<RT> {
                         .get_enabled(index_name)
                         .map(|index| index.id())
                 },
-            )
+            );
+            index_cache_apply = start.elapsed();
         };
-        self.log.append(commit_ts, writes, apply_writes_callback);
+        let append = self.log.append(commit_ts, writes, apply_writes_callback);
         drop(timer);
+        metrics::log_write_log_append(&append, index_cache_apply);
+        LocalSpan::add_properties(|| {
+            [
+                ("write_log_lock_wait_ms", millis(append.lock_wait)),
+                ("write_log_append_ms", millis(append.append)),
+                ("write_log_notify_waiters_ms", millis(append.notify_waiters)),
+                ("write_log_waiters", append.waiters.to_string()),
+                ("index_cache_apply_ms", millis(index_cache_apply)),
+            ]
+        });
 
         if let Some(table_counts) = new_snapshot.table_counts.as_ref() {
             metrics::log_num_keys(table_counts.num_user_documents);
@@ -1479,6 +1569,10 @@ impl<RT: Runtime> Committer<RT> {
             self.next_commit_ts()
         }
     }
+}
+
+fn millis(duration: Duration) -> String {
+    (duration.as_secs_f64() * 1000.0).to_string()
 }
 
 /// `root_span` is the cross-commit span maintained by the committer, while

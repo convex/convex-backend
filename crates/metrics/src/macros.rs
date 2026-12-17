@@ -163,6 +163,77 @@ macro_rules! register_convex_counter_owned {
     }};
 }
 
+/// Register a floating-point counter with the Convex metrics registry and
+/// store in a static variable. Takes the same arguments as
+/// [`register_convex_counter`], and labelled counters are likewise
+/// registered for inactivity eviction.
+#[macro_export]
+macro_rules! register_convex_float_counter {
+    ($VIS:vis $NAME:ident, $HELP:literal $(,)?) => {
+        $VIS static $NAME: std::sync::LazyLock<$crate::prometheus::Counter> =
+            std::sync::LazyLock::new(|| $crate::register_convex_float_counter_owned!(
+                $NAME,
+                $HELP,
+            ));
+    };
+    ($VIS:vis $NAME:ident, $HELP:literal, $LABELS:expr $(,)?) => {
+        $VIS static $NAME: std::sync::LazyLock<$crate::prometheus::CounterVec> =
+            std::sync::LazyLock::new(|| $crate::register_convex_float_counter_owned!(
+                $NAME,
+                $HELP,
+                $LABELS,
+            ));
+    };
+    ($VIS:vis $NAME:ident, $HELP:literal, $LABELS:expr, $TTL:expr $(,)?) => {
+        $VIS static $NAME: std::sync::LazyLock<$crate::prometheus::CounterVec> =
+            std::sync::LazyLock::new(|| $crate::register_convex_float_counter_owned!(
+                $NAME,
+                $HELP,
+                $LABELS,
+                $TTL,
+            ));
+    };
+}
+
+/// Register a floating-point counter with the Convex metrics registry and
+/// return as an expression. Takes the same arguments as
+/// [`register_convex_counter_owned`].
+#[macro_export]
+macro_rules! register_convex_float_counter_owned {
+    ($NAME:ident, $HELP:literal $(,)?) => {{
+        $crate::paste! {
+            let name = $crate::metric_name!(stringify!([<$NAME:lower>]));
+        }
+        let help = $crate::metric_help!($HELP);
+        #[allow(clippy::disallowed_macros)]
+        $crate::prometheus::register_counter_with_registry!(
+            &*name,
+            &*help,
+            $crate::CONVEX_METRICS_REGISTRY,
+        )
+        .expect("Metric initialization failed")
+    }};
+    ($NAME:ident, $HELP:literal, $LABELS:expr $(,)?) => {{
+        $crate::register_convex_float_counter_owned!($NAME, $HELP, $LABELS, $crate::ttl_from_env())
+    }};
+    ($NAME:ident, $HELP:literal, $LABELS:expr, $TTL:expr $(,)?) => {{
+        $crate::paste! {
+            let name = $crate::metric_name!(stringify!([<$NAME:lower>]));
+        }
+        let help = $crate::metric_help!($HELP);
+        #[allow(clippy::disallowed_macros)]
+        let vec = $crate::prometheus::register_counter_vec_with_registry!(
+            &*name,
+            &*help,
+            $LABELS,
+            $crate::CONVEX_METRICS_REGISTRY,
+        )
+        .expect("Metric initialization failed");
+        $crate::register_evictable(&*name, std::sync::Arc::new(vec.clone()), $TTL);
+        vec
+    }};
+}
+
 /// Register a floating-point gauge with the Convex metrics registry and
 /// store in a static variable.
 /// An optional third argument allows specifying labels for this metric.
