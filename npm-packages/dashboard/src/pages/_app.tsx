@@ -50,8 +50,11 @@ if (typeof window !== "undefined") {
   (window as any).isConsole = true;
 }
 
-const UNAUTHED_ROUTES = [
+// Rendered without the dashboard header and layout. `/accept` requires a
+// session, which its page checks.
+const STANDALONE_ROUTES = [
   "/404",
+  "/accept",
   "/login",
   "/login-error",
   "/signup",
@@ -92,7 +95,7 @@ function AppInner({ Component, pageProps }: Omit<AppProps, "router">) {
 
   const pathWithoutQueryString = router.asPath.split("?")[0].split("#")[0];
 
-  const inUnauthedRoute = UNAUTHED_ROUTES.some((r) =>
+  const inStandaloneRoute = STANDALONE_ROUTES.some((r) =>
     typeof r === "string" ? r === router.pathname : r.test(router.pathname),
   );
   // To share state across page transitions we load deployment data in this
@@ -117,7 +120,7 @@ function AppInner({ Component, pageProps }: Omit<AppProps, "router">) {
           >
             <ToastContainer />
 
-            {inUnauthedRoute ? (
+            {inStandaloneRoute ? (
               <Component {...pageProps} />
             ) : (
               <AuthedApp

@@ -7,8 +7,14 @@ import {
 import groupBy from "lodash/groupBy";
 import { loginErrorPath } from "lib/loginError";
 import { PlatformDeploymentResponse } from "@convex-dev/platform/managementApi";
-import { TeamResponse, ProjectDetails, MemberPreferences } from "generatedApi";
+import {
+  TeamResponse,
+  ProjectDetails,
+  MemberPreferences,
+  OptInToAccept,
+} from "generatedApi";
 import fetchRetryFactory from "fetch-retry";
+import { createOptInsCookie } from "lib/optInsCookie";
 import { getGoogleAnalyticsClientId } from "hooks/fetching";
 
 const getProps: GetServerSideProps<{
@@ -126,10 +132,7 @@ const getProps: GetServerSideProps<{
       teams: TeamResponse[];
       projects: ProjectDetails[];
       deployments: PlatformDeploymentResponse[];
-      optInsToAccept?: {
-        optIn: string;
-        message: string;
-      }[];
+      optInsToAccept?: OptInToAccept[];
       preferences?: MemberPreferences;
     } = await resp.json();
     const { team, project, deploymentName } = query;
@@ -220,20 +223,25 @@ const getProps: GetServerSideProps<{
       initialData["/optins"] = { optInsToAccept };
     }
 
+    const redirectToAccept =
+      optInsToAccept &&
+      optInsToAccept.length > 0 &&
+      !resolvedUrl.startsWith("/accept");
+    if (redirectToAccept) {
+      res.appendHeader("Set-Cookie", createOptInsCookie(optInsToAccept));
+    }
+
     return {
       props: {
         accessToken: token.accessToken,
         initialData,
       },
-      redirect:
-        optInsToAccept &&
-        optInsToAccept.length > 0 &&
-        !resolvedUrl.startsWith("/accept")
-          ? {
-              destination: `/accept${resolvedUrl ? `?from=${encodeURIComponent(resolvedUrl)}` : ""}`,
-              permanent: false,
-            }
-          : undefined,
+      redirect: redirectToAccept
+        ? {
+            destination: `/accept${resolvedUrl ? `?from=${encodeURIComponent(resolvedUrl)}` : ""}`,
+            permanent: false,
+          }
+        : undefined,
     };
   } catch (e: unknown) {
     const isFetchError = e instanceof FetchError;

@@ -14,7 +14,7 @@ export function LoginLayout({ children }: LayoutProps) {
       <div className="flex h-full flex-col items-center">
         <div className="z-20 flex flex-1 flex-col items-center justify-center px-4 sm:px-12">
           <div className="mb-8">
-            <ConvexLogo />
+            <ConvexLogo preload />
           </div>
           {children}
         </div>

@@ -5,6 +5,7 @@ import { useAcceptOptIns, useHasOptedIn } from "api/optins";
 import { useRouter } from "next/router";
 import { ChangeEvent, useEffect, useState } from "react";
 import { Link } from "@ui/Link";
+import type { OptInToAccept } from "generatedApi";
 
 // TODO get these from the server once there are more of them
 const OPT_IN_MESSAGES: Record<
@@ -61,9 +62,16 @@ export function CheckboxLine({
   );
 }
 
-export function LoginTerms() {
+export function LoginTerms({
+  optInsToAccept,
+}: {
+  /** The opt-ins from server rendering, shown until the client loads them. */
+  optInsToAccept?: OptInToAccept[];
+}) {
   const router = useRouter();
-  const { optInsWithMessageToAccept, hasOptedIn } = useHasOptedIn();
+  const { optInsWithMessageToAccept: loadedOptIns, hasOptedIn } =
+    useHasOptedIn();
+  const optInsWithMessageToAccept = loadedOptIns ?? optInsToAccept;
   const acceptOptIns = useAcceptOptIns();
   const [newOptIns, setNewOptIns] = useState<Set<OptInName>>(new Set());
 
@@ -86,7 +94,9 @@ export function LoginTerms() {
         from = new URL(current.toString());
         from.pathname = "/";
       }
-      void router.push(from);
+      // A full page load, since this page's server-rendered data only covers
+      // the opt-ins.
+      window.location.assign(from);
     }
   }, [hasOptedIn, router]);
 

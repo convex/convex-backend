@@ -77,7 +77,19 @@ const defaultOnError = (error: Error) => (
 export const withAuthenticatedPage = (Page: NextPage) =>
   withPageAuthRequired(withSWRFallback(Page));
 
-function withSWRFallback(Page: NextPage) {
+/**
+ * For pages that render from their server-side props alone, so they render on
+ * the server instead of waiting for the access token on the client. The page
+ * receives `initialData` as a prop.
+ */
+export const withServerRenderedAuthenticatedPage = (
+  Page: NextPage<{ initialData?: Record<string, any> }>,
+) => withPageAuthRequired(withSWRFallback(Page, { serverRender: true }));
+
+function withSWRFallback(
+  Page: NextPage<{ initialData?: Record<string, any> }>,
+  { serverRender = false }: { serverRender?: boolean } = {},
+) {
   return function WithAuthenticatedPage({
     accessToken,
     initialData,
@@ -154,6 +166,9 @@ function withSWRFallback(Page: NextPage) {
           </div>
         </div>
       );
+    }
+    if (serverRender) {
+      return <Page initialData={initialData} />;
     }
     return globalAccessToken ? (
       <OptinRedirect>

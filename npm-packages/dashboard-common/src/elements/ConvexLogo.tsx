@@ -1,28 +1,32 @@
 "use client";
 
 import Image from "next/image";
-import { useState, useEffect } from "react";
-import { useCurrentTheme } from "../lib/useCurrentTheme";
 
 type LogoProps = {
   width?: number;
   height?: number;
+  /** Preload the logo when it's the page's largest element. */
+  preload?: boolean;
 };
 
-export function ConvexLogo({ width, height }: LogoProps) {
-  const currentTheme = useCurrentTheme();
-  const prefersDark = currentTheme === "dark";
-
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  if (!mounted) return null;
-
+export function ConvexLogo({ width, height, preload }: LogoProps) {
+  const size = { height: height ?? 76, width: width ?? 228 };
   return (
-    <Image
-      src={prefersDark ? "/convex-dark.svg" : "/convex-light.svg"}
-      height={height ?? 76}
-      width={width ?? 228}
-      alt="Convex Logo"
-    />
+    <>
+      <Image
+        src="/convex-light.svg"
+        alt="Convex Logo"
+        className="dark:hidden"
+        preload={preload}
+        {...size}
+      />
+      <Image
+        src="/convex-dark.svg"
+        alt="Convex Logo"
+        className="hidden dark:inline"
+        preload={preload}
+        {...size}
+      />
+    </>
   );
 }
