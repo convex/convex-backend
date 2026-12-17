@@ -301,6 +301,7 @@ export const NavigatingRowsAreLinks: Story = {
       "command_palette_item_selected",
       {
         kind: "navigate:Schema",
+        via: null,
       },
     );
 
@@ -363,7 +364,7 @@ export const ModifiedEnterOpensInNewTab: Story = {
       );
       await expect(capture).toHaveBeenCalledWith(
         "command_palette_item_selected",
-        { kind: "navigate:Schema" },
+        { kind: "navigate:Schema", via: null },
       );
       await expect(getRouter().push).not.toHaveBeenCalled();
       await expect(input).toHaveFocus();

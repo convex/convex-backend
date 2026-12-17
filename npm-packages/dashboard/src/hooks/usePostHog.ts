@@ -44,6 +44,8 @@ export type PostHogEventMap = {
   };
   command_palette_item_selected: {
     kind: string;
+    // `null` when the palette was opened without going through `trackOpened`.
+    via: PostHogEventMap["command_palette_opened"]["via"] | null;
   };
   data_filters_applied: FiltersAppliedProperties;
   usage_function_breakdown_metric_changed: {
