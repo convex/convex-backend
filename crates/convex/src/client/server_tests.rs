@@ -1,7 +1,14 @@
 //! Tests of [`ConvexClient`] against a WebSocket server in the same process,
 //! so they exercise the real WebSocket worker along with the client worker.
 use std::{
-    sync::Arc,
+    pin::pin,
+    sync::{
+        atomic::{
+            AtomicBool,
+            Ordering,
+        },
+        Arc,
+    },
     time::Duration,
 };
 
@@ -18,6 +25,7 @@ use convex_sync_types::{
     Timestamp,
 };
 use futures::{
+    FutureExt,
     SinkExt,
     StreamExt,
 };
@@ -62,12 +70,14 @@ impl FakeServer {
 
     /// Waits for the client's next connection.
     async fn accept(&self) -> anyhow::Result<FakeConnection> {
+        FakeConnection::handshake(self.accept_tcp().await?).await
+    }
+
+    async fn accept_tcp(&self) -> anyhow::Result<TcpStream> {
         let (stream, _) = tokio::time::timeout(TIMEOUT, self.listener.accept())
             .await
             .context("the client didn't connect")??;
-        Ok(FakeConnection {
-            ws: accept_async(stream).await?,
-        })
+        Ok(stream)
     }
 
     /// Whether the client connects again within `duration`.
@@ -83,6 +93,12 @@ struct FakeConnection {
 }
 
 impl FakeConnection {
+    async fn handshake(stream: TcpStream) -> anyhow::Result<Self> {
+        Ok(Self {
+            ws: accept_async(stream).await?,
+        })
+    }
+
     async fn receive(&mut self) -> anyhow::Result<ClientMessage> {
         loop {
             let message = tokio::time::timeout(TIMEOUT, self.ws.next())
@@ -123,6 +139,11 @@ impl FakeConnection {
                 return Ok(token);
             }
         }
+    }
+
+    async fn receive_mutation(&mut self) -> anyhow::Result<()> {
+        while !matches!(self.receive().await?, ClientMessage::Mutation { .. }) {}
+        Ok(())
     }
 
     async fn send(&mut self, message: ServerMessage) -> anyhow::Result<()> {
@@ -255,5 +276,67 @@ async fn test_messages_from_the_previous_connection_are_ignored() -> anyhow::Res
     );
     // The stale transition didn't make the client reconnect again.
     assert!(!server.connects_within(Duration::from_secs(1)).await);
+    Ok(())
+}
+
+#[tokio::test]
+async fn test_mutation_made_offline_before_a_sign_out_is_sent() -> anyhow::Result<()> {
+    let server = FakeServer::start().await?;
+    let mut client = ConvexClient::new(&server.url()?).await?;
+    client.set_auth(Some("alice".into())).await;
+    let mut connection = server.accept().await?;
+    connection.receive_authenticate().await?;
+    drop(connection);
+
+    let stalled_connection = server.accept_tcp().await?;
+    let mut mutation_client = client.clone();
+    let mut mutation = pin!(mutation_client.mutation("messages:send", btreemap! {}));
+    assert!(mutation.as_mut().now_or_never().is_none());
+    client.set_auth(None).await;
+    drop(stalled_connection);
+
+    let mut connection = server.accept().await?;
+    assert_eq!(
+        connection.receive_authenticate().await?,
+        AuthenticationToken::User("alice".into())
+    );
+    connection.receive_mutation().await?;
+    assert_eq!(
+        connection.receive_authenticate().await?,
+        AuthenticationToken::None
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn test_auth_callback_set_offline_runs_once_connected() -> anyhow::Result<()> {
+    let server = FakeServer::start().await?;
+    let mut client = ConvexClient::new(&server.url()?).await?;
+    drop(server.accept().await?);
+
+    let stalled_connection = server.accept_tcp().await?;
+    let online = Arc::new(AtomicBool::new(false));
+    let callback_online = online.clone();
+    client
+        .set_auth_callback(Some(Box::new(move |_force_refresh| {
+            let online = callback_online.load(Ordering::SeqCst);
+            Box::pin(async move {
+                anyhow::ensure!(online, "the network is down");
+                Ok(AuthenticationToken::User("alice".into()))
+            })
+        })))
+        .await;
+    let mut mutation = pin!(client.mutation("messages:send", btreemap! {}));
+    assert!(mutation.as_mut().now_or_never().is_none());
+    drop(stalled_connection);
+
+    let stream = server.accept_tcp().await?;
+    online.store(true, Ordering::SeqCst);
+    let mut connection = FakeConnection::handshake(stream).await?;
+    assert_eq!(
+        connection.receive_authenticate().await?,
+        AuthenticationToken::User("alice".into())
+    );
+    connection.receive_mutation().await?;
     Ok(())
 }

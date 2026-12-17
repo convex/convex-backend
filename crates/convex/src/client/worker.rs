@@ -1,6 +1,8 @@
 use std::{
     collections::BTreeMap,
     convert::Infallible,
+    future::Future,
+    pin::Pin,
     time::Duration,
 };
 
@@ -9,12 +11,19 @@ use convex_sync_types::{
     ClientMessage,
     UdfPath,
 };
+use futures::{
+    stream::Peekable,
+    StreamExt,
+};
 use tokio::sync::{
     broadcast,
     mpsc,
     oneshot,
 };
-use tokio_stream::wrappers::BroadcastStream;
+use tokio_stream::wrappers::{
+    BroadcastStream,
+    UnboundedReceiverStream,
+};
 
 use crate::{
     base_client::{
@@ -82,13 +91,17 @@ pub struct UnsubscribeRequest {
     pub subscriber_id: SubscriberId,
 }
 
+type ClientRequestReceiver = Peekable<UnboundedReceiverStream<ClientRequest>>;
+
 pub async fn worker<T: SyncProtocol>(
     mut protocol_response_receiver: mpsc::UnboundedReceiver<ProtocolResponse>,
-    mut client_request_receiver: mpsc::UnboundedReceiver<ClientRequest>,
+    client_request_receiver: mpsc::UnboundedReceiver<ClientRequest>,
     mut watch_sender: broadcast::Sender<QueryResults>,
     mut base_client: BaseConvexClient,
     mut protocol_manager: T,
 ) -> Infallible {
+    let mut client_request_receiver =
+        UnboundedReceiverStream::new(client_request_receiver).peekable();
     let mut backoff = Backoff::new(INITIAL_BACKOFF, MAX_BACKOFF);
     loop {
         let e = loop {
@@ -110,12 +123,22 @@ pub async fn worker<T: SyncProtocol>(
         tracing::error!(
             "Convex Client Worker failed: {e:?}. Backing off for {delay:?} and retrying."
         );
-        tokio::time::sleep(delay).await;
+        // Keep answering requests during the backoff. Their messages are sent
+        // after the reconnect.
+        answer_requests_until(
+            tokio::time::sleep(delay),
+            &mut client_request_receiver,
+            &mut base_client,
+            &mut watch_sender,
+        )
+        .await;
 
-        // Tell the sync protocol to reconnect followed by an immediate resend of
-        // ongoing queries/mutations. It's important these happen together to
-        // ensure mutation ordering. If an auth token fetcher is stored,
-        // resend_ongoing_queries_mutations will refresh the token first.
+        // Requests are answered between here and
+        // `resend_ongoing_queries_mutations` below, and their
+        // messages queue up in `base_client`. Mutations still reach the server
+        // in the order they were made, because the resend clears that queue
+        // and rebuilds it from `RequestManager::restart`, which returns the
+        // ongoing requests in request-id order.
         protocol_manager
             .reconnect(ReconnectRequest {
                 reason: e,
@@ -124,15 +147,23 @@ pub async fn worker<T: SyncProtocol>(
             .await;
         // Drop responses from the old connection, which would otherwise be
         // applied to the state reset for the new one.
-        while let Some(protocol_response) = protocol_response_receiver.recv().await {
-            if matches!(protocol_response, ProtocolResponse::ReconnectStarted) {
-                break;
+        let reconnect_started = async {
+            while let Some(protocol_response) = protocol_response_receiver.recv().await {
+                if matches!(protocol_response, ProtocolResponse::ReconnectStarted) {
+                    break;
+                }
             }
-        }
+        };
+        answer_requests_until(
+            reconnect_started,
+            &mut client_request_receiver,
+            &mut base_client,
+            &mut watch_sender,
+        )
+        .await;
         // Notify watchers of rolled back optimistic updates.
-        if let Some(results) = base_client.resend_ongoing_queries_mutations().await {
-            let _ = watch_sender.send(results);
-        }
+        let results = base_client.resend_ongoing_queries_mutations().await;
+        publish(results, &mut watch_sender);
         // We'll flush messages from base_client inside the next call to
         // `_worker_once`.
     }
@@ -140,16 +171,17 @@ pub async fn worker<T: SyncProtocol>(
 
 async fn _worker_once<T: SyncProtocol>(
     protocol_response_receiver: &mut mpsc::UnboundedReceiver<ProtocolResponse>,
-    client_request_receiver: &mut mpsc::UnboundedReceiver<ClientRequest>,
+    client_request_receiver: &mut ClientRequestReceiver,
     watch_sender: &mut broadcast::Sender<QueryResults>,
     base_client: &mut BaseConvexClient,
     protocol_manager: &mut T,
 ) -> Result<(), ReconnectProtocolReason> {
-    // If there are any outgoing messages to flush (e.g. from an outer reconnect),
-    // do so first.
+    // Flush outgoing messages, e.g. from an outer reconnect or the last
+    // request.
     communicate(
         base_client,
         protocol_response_receiver,
+        client_request_receiver,
         watch_sender,
         protocol_manager,
     )
@@ -159,15 +191,13 @@ async fn _worker_once<T: SyncProtocol>(
         Some(protocol_response) = protocol_response_receiver.recv() => {
             handle_protocol_response(base_client, watch_sender, protocol_response)?;
         }
-        Some(client_request) = client_request_receiver.recv() => {
+        Some(client_request) = client_request_receiver.next() => {
             handle_client_request(
                 base_client,
-                protocol_response_receiver,
                 watch_sender,
-                protocol_manager,
                 client_request,
             )
-            .await?;
+            .await;
         },
         // TODO: this else branch will lead to an infinite loop if both channels
         // are closed
@@ -176,33 +206,26 @@ async fn _worker_once<T: SyncProtocol>(
     Ok(())
 }
 
-/// Applies a request to `base_client`, sends the messages it queued, and then
-/// replies to the caller.
-async fn handle_client_request<T: SyncProtocol>(
+/// Applies a request to `base_client` and replies without waiting for its
+/// messages to be sent, so requests are answered while the WebSocket is
+/// disconnected. The messages are sent in order by the next [`communicate`].
+///
+/// The exception is setting an auth fetcher, which returns once the fetcher
+/// has returned the first token.
+async fn handle_client_request(
     base_client: &mut BaseConvexClient,
-    protocol_response_receiver: &mut mpsc::UnboundedReceiver<ProtocolResponse>,
     watch_sender: &mut broadcast::Sender<QueryResults>,
-    protocol_manager: &mut T,
     client_request: ClientRequest,
-) -> Result<(), ReconnectProtocolReason> {
+) {
     match client_request {
         ClientRequest::Subscribe(query, tx, request_sender) => {
             let watch = watch_sender.subscribe();
             let SubscribeRequest { udf_path, args } = query;
             let subscriber_id = base_client.subscribe(udf_path, args);
-            communicate(
-                base_client,
-                protocol_response_receiver,
-                watch_sender,
-                protocol_manager,
-            )
-            .await?;
-
-            let watch = BroadcastStream::new(watch);
             let subscription = QuerySubscription {
                 subscriber_id,
                 request_sender,
-                watch,
+                watch: BroadcastStream::new(watch),
                 current: base_client.latest_results().get(&subscriber_id).cloned(),
                 yield_initial: true,
             };
@@ -214,72 +237,73 @@ async fn handle_client_request<T: SyncProtocol>(
                 args,
                 optimistic_update,
             } = mutation;
-            let StartedMutation {
-                result_receiver,
-                optimistic_results,
-            } = match base_client.start_mutation(udf_path, args, optimistic_update) {
-                Ok(started) => started,
-                Err(e) => {
-                    let _ = tx.send(Err(e));
-                    return Ok(());
+            let result = base_client.start_mutation(udf_path, args, optimistic_update);
+            let result_receiver = match result {
+                Ok(StartedMutation {
+                    result_receiver,
+                    optimistic_results,
+                }) => {
+                    if let Some(optimistic_results) = optimistic_results {
+                        // Notify watchers of the optimistic query results
+                        let _ = watch_sender.send(optimistic_results);
+                    }
+                    Ok(result_receiver)
                 },
+                Err(e) => Err(e),
             };
-            if let Some(optimistic_results) = optimistic_results {
-                // Notify watchers of the optimistic query results
-                let _ = watch_sender.send(optimistic_results);
-            }
-            communicate(
-                base_client,
-                protocol_response_receiver,
-                watch_sender,
-                protocol_manager,
-            )
-            .await?;
-            let _ = tx.send(Ok(result_receiver));
+            let _ = tx.send(result_receiver);
         },
         ClientRequest::Action(action, tx) => {
             let ActionRequest { udf_path, args } = action;
             let result_receiver = base_client.action(udf_path, args);
-            communicate(
-                base_client,
-                protocol_response_receiver,
-                watch_sender,
-                protocol_manager,
-            )
-            .await?;
             let _ = tx.send(result_receiver);
         },
         ClientRequest::Unsubscribe(unsubscribe) => {
             let UnsubscribeRequest { subscriber_id } = unsubscribe;
-            if let Some(results) = base_client.unsubscribe(subscriber_id) {
-                let _ = watch_sender.send(results);
-            }
-            communicate(
-                base_client,
-                protocol_response_receiver,
-                watch_sender,
-                protocol_manager,
-            )
-            .await?;
+            let results = base_client.unsubscribe(subscriber_id);
+            publish(results, watch_sender);
         },
         ClientRequest::Authenticate(fetcher) => {
             base_client.set_auth_fetcher(fetcher).await;
-            communicate(
-                base_client,
-                protocol_response_receiver,
-                watch_sender,
-                protocol_manager,
-            )
-            .await?;
         },
     }
-    Ok(())
 }
 
-/// Flush all messages to the protocol while processing server mesages.
+/// Sends `results` to watchers, if the call that returned them changed any.
+fn publish(results: Option<QueryResults>, watch_sender: &mut broadcast::Sender<QueryResults>) {
+    if let Some(results) = results {
+        let _ = watch_sender.send(results);
+    }
+}
+
+/// Awaits `future` while answering client requests, and returns its output.
+async fn answer_requests_until<F: Future>(
+    future: F,
+    client_request_receiver: &mut ClientRequestReceiver,
+    base_client: &mut BaseConvexClient,
+    watch_sender: &mut broadcast::Sender<QueryResults>,
+) -> F::Output {
+    tokio::pin!(future);
+    loop {
+        // Auth changes wait for the connection: a reconnect fails the requests
+        // made before one, and an auth callback may need the network.
+        let request_before_auth_change = Pin::new(&mut *client_request_receiver)
+            .next_if(|request| !matches!(request, ClientRequest::Authenticate(_)));
+        tokio::select! {
+            output = &mut future => return output,
+            Some(client_request) = request_before_auth_change => {
+                handle_client_request(base_client, watch_sender, client_request).await;
+            },
+        }
+    }
+}
+
+/// Flush all messages to the protocol while processing server messages and
+/// client requests.
 async fn communicate<P: SyncProtocol>(
     base_client: &mut BaseConvexClient,
     protocol_response_receiver: &mut mpsc::UnboundedReceiver<ProtocolResponse>,
+    client_request_receiver: &mut ClientRequestReceiver,
     watch_sender: &mut broadcast::Sender<QueryResults>,
     protocol: &mut P,
 ) -> Result<(), ReconnectProtocolReason> {
@@ -299,9 +323,19 @@ async fn communicate<P: SyncProtocol>(
             _ => None,
         };
         // The send never waits on this worker, since responses are forwarded
-        // on an unbounded channel. A message whose send failed was dropped
-        // without being written.
-        if let (Ok(()), Some(request_id)) = (protocol.send(modification).await, request_id) {
+        // on an unbounded channel.
+        // Sends wait while the WebSocket is disconnected; keep answering
+        // requests so callers aren't blocked until it reconnects. Their
+        // messages queue up behind this one.
+        let result = answer_requests_until(
+            protocol.send(modification),
+            client_request_receiver,
+            base_client,
+            watch_sender,
+        )
+        .await;
+        // A message whose send failed was dropped without being written.
+        if let (Ok(()), Some(request_id)) = (result, request_id) {
             base_client.mark_request_sent(request_id);
         }
     }

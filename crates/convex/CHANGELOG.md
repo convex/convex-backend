@@ -18,6 +18,13 @@
   results to publish.
 - `BaseConvexClient::unsubscribe` and `resend_ongoing_queries_mutations` return
   `Option<QueryResults>`: the results to publish if the call changed them.
+- `ConvexClient` accepts `subscribe`, `mutation` and `action` requests while the
+  WebSocket is disconnected, instead of failing some of them with "channel
+  closed". It sends them, in order, once it connects. `subscribe` returns right
+  away instead of blocking until the client reconnects. `mutation` and `action`
+  still block until the server returns their result. `set_auth` and
+  `set_auth_callback` still take effect only once the client has reconnected,
+  and requests made after them wait until then.
 
 # 0.11.1
 
