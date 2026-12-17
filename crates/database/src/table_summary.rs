@@ -49,11 +49,15 @@ use common::{
         TabletId,
     },
 };
-use errors::ErrorMetadata;
+use errors::{
+    ErrorMetadata,
+    ErrorMetadataAnyhowExt,
+};
 use futures::{
     Stream,
     TryStreamExt,
 };
+use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::Value as JsonValue;
 use shape_inference::{
@@ -424,6 +428,8 @@ pub struct TableSummaryWriter<RT: Runtime> {
     persistence: Arc<dyn Persistence>,
     database: Database<RT>,
     retention_validator: Arc<dyn RetentionValidator>,
+    /// Base for the next `checkpoint` call after a failed write.
+    unpersisted: Mutex<Option<TableSummarySnapshot>>,
 }
 
 impl<RT: Runtime> TableSummaryWriter<RT> {
@@ -446,6 +452,7 @@ impl<RT: Runtime> TableSummaryWriter<RT> {
             persistence,
             database,
             retention_validator,
+            unpersisted: Mutex::new(None),
         }
     }
 
@@ -488,16 +495,54 @@ impl<RT: Runtime> TableSummaryWriter<RT> {
         Ok(summary)
     }
 
-    /// Compute a fresh table summary from the last persisted checkpoint,
-    /// persist it as the new checkpoint, and publish its shapes to the
-    /// [`Database`]'s in-memory store. Returns the checkpoint's timestamp.
+    /// Compute, persist, and publish a table summary. Rebuild from a current
+    /// snapshot if the document history needed for replay has expired.
+    /// Returns the checkpoint's timestamp.
     pub async fn checkpoint(&self) -> anyhow::Result<Timestamp> {
-        let snapshot = self.compute_from_last_checkpoint().await?;
+        let unpersisted = self.unpersisted.lock().take();
+        let snapshot = match unpersisted {
+            Some(base) => match self.compute_from(base.clone()).await {
+                Ok(snapshot) => snapshot,
+                Err(e) => {
+                    // With an expired base dropped, the stored checkpoint is
+                    // used next, and rebuilt if it has expired too.
+                    if !e.is_out_of_retention() {
+                        *self.unpersisted.lock() = Some(base);
+                    }
+                    return Err(e);
+                },
+            },
+            None => {
+                self.compute(BootstrapKind::FromCheckpointOrRecompute)
+                    .await?
+            },
+        };
         let ts = snapshot.ts;
         tracing::info!("Writing table summary checkpoint at ts {ts}");
-        write_snapshot(self.persistence.as_ref(), &snapshot).await?;
+        if let Err(e) = write_snapshot(self.persistence.as_ref(), &snapshot).await {
+            *self.unpersisted.lock() = Some(snapshot);
+            return Err(e);
+        }
         self.database.publish_table_shapes(snapshot.into());
         Ok(ts)
+    }
+
+    async fn compute_from(
+        &self,
+        base: TableSummarySnapshot,
+    ) -> anyhow::Result<TableSummarySnapshot> {
+        let base_ts =
+            RepeatableTimestamp::new_validated(base.ts, RepeatableReason::TableSummarySnapshot);
+        let (new_snapshot, _) = bootstrap_from(
+            self.database.runtime().clone(),
+            self.persistence.reader(),
+            self.retention_validator.clone(),
+            self.database.now_ts_for_reads(),
+            Some((base, base_ts)),
+            IndexScanCaller::TableSummaryCheckpoint,
+        )
+        .await?;
+        Ok(new_snapshot)
     }
 
     pub async fn compute_from_last_checkpoint(&self) -> anyhow::Result<TableSummarySnapshot> {
@@ -542,6 +587,7 @@ pub async fn write_snapshot(
 pub enum BootstrapKind {
     FromScratch,
     FromCheckpoint,
+    FromCheckpointOrRecompute,
 }
 
 pub fn table_summary_bootstrapping_error(msg: Option<&'static str>) -> anyhow::Error {
@@ -552,8 +598,8 @@ pub fn table_summary_bootstrapping_error(msg: Option<&'static str>) -> anyhow::E
 }
 
 /// Compute a `TableSummarySnapshot` at a given timestamp.
-/// If there is no stored snapshot or `from_scratch` is true, we recompute
-/// by walking by_id indexes using TableIterator.
+/// Recompute from the by_id indexes for `FromScratch`, for a missing
+/// checkpoint, or for `FromCheckpointOrRecompute` with an expired checkpoint.
 /// If the snapshot is <target_ts, we walk the documents log forwards and add
 /// the documents to the snapshot.
 /// If the snapshot is >target_ts, we walk the documents log backwards and
@@ -571,10 +617,47 @@ pub async fn bootstrap<RT: Runtime>(
     caller: IndexScanCaller,
 ) -> anyhow::Result<(TableSummarySnapshot, usize)> {
     let _timer = metrics::bootstrap_table_summaries_timer();
-    let stored_snapshot = match bootstrap_kind {
+    let mut stored_snapshot = match bootstrap_kind {
         BootstrapKind::FromScratch => None,
-        BootstrapKind::FromCheckpoint => TableSummarySnapshot::load(persistence.as_ref()).await?,
+        BootstrapKind::FromCheckpoint | BootstrapKind::FromCheckpointOrRecompute => {
+            TableSummarySnapshot::load(persistence.as_ref()).await?
+        },
     };
+    if bootstrap_kind == BootstrapKind::FromCheckpointOrRecompute
+        && let Some((_, checkpoint_ts)) = &stored_snapshot
+        && *checkpoint_ts < target_ts
+    {
+        let min_document_snapshot_ts = retention_validator.min_document_snapshot_ts().await?;
+        if checkpoint_ts.succ()? < *min_document_snapshot_ts {
+            tracing::warn!(
+                %checkpoint_ts,
+                %min_document_snapshot_ts,
+                "Recomputing table summary from scratch because checkpoint replay is out of document retention"
+            );
+            stored_snapshot = None;
+        }
+    }
+    bootstrap_from(
+        runtime,
+        persistence,
+        retention_validator,
+        target_ts,
+        stored_snapshot,
+        caller,
+    )
+    .await
+}
+
+/// Replays from `base` to `target_ts`, or recomputes from the by_id indexes
+/// when `base` is `None`.
+async fn bootstrap_from<RT: Runtime>(
+    runtime: RT,
+    persistence: Arc<dyn PersistenceReader>,
+    retention_validator: Arc<dyn RetentionValidator>,
+    target_ts: RepeatableTimestamp,
+    base: Option<(TableSummarySnapshot, RepeatableTimestamp)>,
+    caller: IndexScanCaller,
+) -> anyhow::Result<(TableSummarySnapshot, usize)> {
     let recent_ts = new_static_repeatable_recent(persistence.as_ref()).await?;
     let (table_mapping, _, index_registry, ..) =
         DatabaseSnapshot::<RT>::load_table_and_index_metadata(
@@ -587,7 +670,7 @@ pub async fn bootstrap<RT: Runtime>(
             caller,
         )
         .await?;
-    let (base_snapshot, base_snapshot_ts) = match stored_snapshot {
+    let (base_snapshot, base_snapshot_ts) = match base {
         Some(base) => base,
         None => {
             let by_id_indexes = index_registry.by_id_indexes()?;
