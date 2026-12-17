@@ -138,7 +138,6 @@ function renderPage() {
                 unitPrices: UNIT_PRICES,
                 isLoading: false,
               }),
-              estimateUsageLimitsCost: true,
               deploymentsURI: "/t/acme/my-amazing-app/happy-capybara-123",
               projectsURI: "/t/acme/my-amazing-app",
               teamsURI: "/t/acme",

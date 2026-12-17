@@ -56,13 +56,12 @@ function UsageLimitsContent({
     useTeamPlanType,
     useCurrentDeploymentUnitPrices,
     teamsURI,
-    estimateUsageLimitsCost,
   } = useContext(DeploymentInfoContext);
   const deployment = useCurrentDeployment();
   const team = useCurrentTeam();
   const planType = useTeamPlanType(team?.id ?? null);
   const { unitPrices, isLoading: isLoadingUnitPrices } =
-    useCurrentDeploymentUnitPrices(estimateUsageLimitsCost);
+    useCurrentDeploymentUnitPrices();
   // Business and Enterprise share the "CONVEX_BUSINESS" plan type.
   const isBusinessPlan = planType === "CONVEX_BUSINESS";
   // Dedicated (DXXXX) deployment classes start with "d" (e.g. "d1024").

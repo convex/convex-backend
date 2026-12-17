@@ -9,12 +9,10 @@ export const flagDefaults: {
   connectionStateCheckIntervalMs: number;
   ephemeralZipExportToken: boolean;
   dashboardShowCashUsage: boolean;
-  healthDeployProgress: boolean;
   environmentVariableSecrets: boolean;
   preAuthorizeStarterPlan: boolean;
   preAuthorizeProPlan: boolean;
   preAuthorizePaymentMethodChange: boolean;
-  estimateUsageLimitsCost: boolean;
   teamIntegrationsPage: boolean;
   deploymentRecovery: boolean;
   selfServiceTaxId: boolean;
@@ -34,12 +32,10 @@ export const flagDefaults: {
   connectionStateCheckIntervalMs: 2500,
   ephemeralZipExportToken: false,
   dashboardShowCashUsage: false,
-  healthDeployProgress: false,
   environmentVariableSecrets: false,
   preAuthorizeStarterPlan: false,
   preAuthorizeProPlan: false,
   preAuthorizePaymentMethodChange: false,
-  estimateUsageLimitsCost: false,
   teamIntegrationsPage: false,
   deploymentRecovery: false,
   selfServiceTaxId: false,

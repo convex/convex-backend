@@ -10,9 +10,9 @@ import { getDeploymentUnitPrices } from "components/billing/lib/usageSpend";
 import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 
 // The current cloud deployment's undiscounted price per unit of each metric,
-// keyed by metric name, fetched only when `enabled`. `unitPrices` is undefined
-// while loading (`isLoading`) and whenever prices aren't available.
-export function useCurrentDeploymentUnitPrices(enabled: boolean): {
+// keyed by metric name. `unitPrices` is undefined while loading (`isLoading`)
+// and whenever prices aren't available.
+export function useCurrentDeploymentUnitPrices(): {
   unitPrices: Record<string, UnitPrice> | undefined;
   isLoading: boolean;
 } {
@@ -21,13 +21,9 @@ export function useCurrentDeploymentUnitPrices(enabled: boolean): {
   const deployment = useCurrentDeployment();
   const isCloud = deployment?.kind === "cloud";
   const today = new Date().toISOString().slice(0, 10);
-  const range = enabled && isCloud ? { from: today, to: today } : null;
+  const range = isCloud ? { from: today, to: today } : null;
   const prices = useTeamPrices(team?.id, range, { omitConsumedUnits: true });
-  if (
-    !enabled ||
-    !dashboardShowCashUsage ||
-    (deployment !== undefined && !isCloud)
-  ) {
+  if (!dashboardShowCashUsage || (deployment !== undefined && !isCloud)) {
     return { unitPrices: undefined, isLoading: false };
   }
   if (!isCloud) {

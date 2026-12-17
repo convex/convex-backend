@@ -112,9 +112,8 @@ export type DeploymentInfo = (
   // The current deployment's undiscounted price per unit of each billable
   // metric, keyed by metric name (e.g. "functionCalls"). `unitPrices` is
   // undefined while loading (`isLoading`) or when prices aren't available
-  // (disabled, self-hosted, local deployments, or members without billing
-  // access). Prices are only fetched when `enabled`.
-  useCurrentDeploymentUnitPrices(enabled: boolean): {
+  // (self-hosted, local deployments, or members without billing access).
+  useCurrentDeploymentUnitPrices(): {
     unitPrices: Record<string, UnitPrice> | undefined;
     isLoading: boolean;
   };
@@ -364,8 +363,6 @@ export type DeploymentInfo = (
   connectionStateCheckIntervalMs: number;
   /** Lets environment variables be created as secrets or turned into one. */
   environmentVariableSecretsEnabled: boolean;
-  /** Shows the approximate cost of each usage limit. */
-  estimateUsageLimitsCost: boolean;
   /** Clears tables with one backend request that swaps in an empty table. */
   fastClearTableEnabled: boolean;
   /** Opens the feedback sheet. Absent where there is nowhere to send it,

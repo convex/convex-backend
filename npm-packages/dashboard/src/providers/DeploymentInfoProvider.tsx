@@ -156,9 +156,7 @@ export function DeploymentInfoProvider({
   }, [accessToken]);
   const {
     connectionStateCheckIntervalMs,
-    healthDeployProgress,
     environmentVariableSecrets,
-    estimateUsageLimitsCost,
     fastClearTable,
   } = useLaunchDarkly();
   const [, openFeedbackForm] = useFeedbackFormOpen();
@@ -341,10 +339,9 @@ export function DeploymentInfoProvider({
         deploymentsURI,
         isSelfHosted: false,
         workosIntegrationEnabled: true,
-        healthDeployProgressEnabled: healthDeployProgress,
+        healthDeployProgressEnabled: true,
         connectionStateCheckIntervalMs,
         environmentVariableSecretsEnabled: environmentVariableSecrets,
-        estimateUsageLimitsCost,
         fastClearTableEnabled: fastClearTable,
       });
     };
@@ -364,9 +361,7 @@ export function DeploymentInfoProvider({
     isMissing,
     cloudDeploymentUrl,
     authRefreshKey,
-    healthDeployProgress,
     environmentVariableSecrets,
-    estimateUsageLimitsCost,
     fastClearTable,
   ]);
 

@@ -339,7 +339,6 @@ const deploymentInfo: Omit<DeploymentInfo, "deploymentUrl" | "adminKey"> = {
   healthDeployProgressEnabled: false,
   connectionStateCheckIntervalMs: 2500,
   environmentVariableSecretsEnabled: false,
-  estimateUsageLimitsCost: false,
   fastClearTableEnabled: false,
 };
 
