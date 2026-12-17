@@ -133,7 +133,7 @@ const count = await estimateTokens(ctx, args.threadId, args.question);
 // Check token usage, but don't consume the tokens yet.
 await rateLimiter.check(ctx, "tokenUsage", {
   key: userId,
-  count: estimateTokens(args.question),
+  count,
   throws: true,
 });
 // Also check global limit.
@@ -171,7 +171,7 @@ When using the Agent component, we can do this in the "usageHandler", which is
 called after the AI generates a response.
 
 ```ts
-import { Agent, type Config } from "@convex-dev/rate-limiter";
+import { Agent, type Config } from "@convex-dev/agent";
 
 const sharedConfig = {
   usageHandler: async (ctx, { usage, userId }) => {
@@ -194,7 +194,7 @@ const sharedConfig = {
 
 // use it in your agent definitions
 const agent = new Agent(components.agent, {
-  name,
+  name: "My Agent",
   languageModel,
   ...sharedConfig,
 });
@@ -207,6 +207,43 @@ limit.
 
 This balances pragmatism of trying to prevent requests ahead of time with an
 estimate, while also rate limiting the actual usage.
+
+### Step 3: Checking before each step
+
+A tool loop makes one model call per step. The `usageHandler` runs when a step
+ends, before the next one starts, so a check in `prepareStep` sees the usage of
+every step before it:
+
+```ts
+const result = await rateLimitedAgent.streamText(
+  ctx,
+  { threadId, userId },
+  {
+    promptMessageId,
+    prepareStep: async () => {
+      await rateLimiter.check(ctx, "tokenUsagePerUser", {
+        key: userId,
+        throws: true,
+      });
+      return undefined;
+    },
+  },
+  { saveStreamDeltas: true },
+);
+```
+
+When the check throws, that model call doesn't happen. The steps that finished
+stay saved, and the pending reply is marked failed with the error, which for a
+rate limit error is its data, e.g.
+`{"kind":"RateLimited","name":"tokenUsagePerUser","retryAfter":…}`.
+`generateText` rethrows the error. `streamText` passes it to `onError`, as the
+AI SDK does for any failed step, and `text` rejects only if no step finished.
+
+To run a check on every model call, including `generateObject`, pass a `model`
+wrapped with the AI SDK's `wrapLanguageModel` and throw from `wrapGenerate` and
+`wrapStream`. Both close over `ctx` and `userId`, so they belong in the action
+that calls the agent, not in the `Agent` config. To refuse without saving
+anything, check before calling the agent, as in Step 1.
 
 ## Client-side Handling
 
@@ -275,6 +312,7 @@ The example includes a simple token estimation function:
 import { QueryCtx } from "./_generated/server";
 import { fetchContextMessages } from "@convex-dev/agent";
 import { components } from "./_generated/api";
+import { getAuthUserId } from "./utils";
 
 // This is a rough estimate of the tokens that will be used.
 // It's not perfect, but it's a good enough estimate for a pre-generation check.
@@ -288,6 +326,7 @@ export async function estimateTokens(
   // Assume a longer non-zero reply
   const estimatedOutputTokens = promptTokens * 3 + 1;
   const latestMessages = await fetchContextMessages(ctx, components.agent, {
+    userId: await getAuthUserId(ctx),
     threadId,
     searchText: question,
     contextOptions: { recentMessages: 2 },

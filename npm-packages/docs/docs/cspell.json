@@ -8,6 +8,8 @@
     "jsonencode",
     "timestamptz",
     "workpools",
+    "retryable",
+    "resends",
     "snapshotting",
     "treemap",
     "agentic",

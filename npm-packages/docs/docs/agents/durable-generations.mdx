@@ -1,0 +1,353 @@
+---
+title: Durable Generations
+sidebar_label: "Durable Generations"
+sidebar_position: 350
+description:
+  "Replies that survive a crashed action, with retry, stop and approvals"
+---
+
+A reply generated in an action is lost if the action crashes, and a mutation
+that schedules the action can't tell whether it ran. A durable generation is
+scheduled in the same transaction as the prompt it answers. The component keeps
+a **turn** for it: whether it is running, answered, failed or stopped, and what
+its generation already did, so a retry continues instead of starting over.
+
+## Generating a reply durably
+
+Make the job with `agent.generateAction()`, then pass it as `generate` when you
+save the prompt:
+
+```ts
+// convex/chat/durable.ts
+import { internal } from "../_generated/api";
+import { mutation } from "../_generated/server";
+import { v } from "convex/values";
+import { agent } from "../agents/simple";
+import { authorizeThreadAccess } from "../threads";
+
+export const respond = agent.generateAction();
+
+export const sendMessage = mutation({
+  args: { prompt: v.string(), threadId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { prompt, threadId }): Promise<null> => {
+    await authorizeThreadAccess(ctx, threadId);
+    await agent.saveMessage(ctx, {
+      threadId,
+      prompt,
+      skipEmbeddings: true,
+      generate: internal.chat.durable.respond,
+    });
+    return null;
+  },
+});
+```
+
+The job calls `streamText` with the Agent's config, as the send's `userId` (else
+the thread's), saves stream deltas, and answers the prompt. Clients see the
+reply stream in as usual. For a full example, see
+[chat/durable.ts](https://github.com/convex/agent/blob/main/example/convex/chat/durable.ts).
+
+`generateAction` takes `streamText`'s args, such as `model`, `tools`,
+`instructions` or `stopWhen`, over the Agent's config:
+
+```ts
+export const research = agent.generateAction({
+  model: openai.chat("gpt-5"),
+  tools: { search },
+  stopWhen: stepCountIs(10),
+});
+```
+
+For args that need `ctx`, such as tools or a step limit that depend on the user,
+pass `prepareCall`. Its args override the others. It runs on each of the job's
+attempts:
+
+```ts
+export const respond = agent.generateAction({
+  prepareCall: async (ctx, { userId }) => {
+    const plan = await ctx.runQuery(internal.users.plan, { userId });
+    const pro = plan === "pro";
+    return {
+      tools: { search: searchTool({ maxResults: pro ? 20 : 5 }) },
+      stopWhen: stepCountIs(pro ? 20 : 5),
+    };
+  },
+});
+```
+
+Keep the names of the tools a saved step used across attempts: a retry answers
+its saved tool calls with their recorded results, without running them again.
+
+To pick each step's model or instructions with `ctx`, use the Agent's
+`prepareStep(ctx, step)`.
+
+An Agent with a custom ctx type passes `customCtx`, as with `asTextAction`:
+
+```ts
+export const respond = agent.generateAction({
+  customCtx: (ctx, { threadId }) => ({ orgId: orgIdFor(threadId) }),
+});
+```
+
+`generate` only accepts an action made with `generateAction`: the job records
+its own return, which is how the component tells a job that returned from one
+that crashed.
+
+## Automatic retries
+
+A turn whose generation failed, such as a model stream that broke partway or a
+context read that threw, or whose job threw before its generation began, runs
+again by itself after 2 seconds, then after 10. A reply it left shows as failed
+until then. These are left to `retryGeneration` instead:
+
+- a `ConvexError`, such as a rate limit's or a spending limit's
+- a step cut off after one of its `execute` tools started, which a retry runs
+  again, whether the job threw or crashed
+
+A job that crashed without recording its return, as one that ran out of memory
+does, is noticed by a check of the job's state: 10 seconds after the job was due
+to start, at 30 and 60 seconds, then each minute while the job waits to start or
+runs. The thread's next send with `generate` notices it too, and so does its
+reply's stream timing out, about 10 minutes after the stream's last heartbeat.
+Only some crashes then run again by themselves: one after an `execute` tool in
+its step started, an approved `execute` call's included, or in a job that set
+`retryFailures: false`, waits for `retryGeneration`. A crash before any tool ran
+calls the model again but runs no tool twice, since no tool runs before the
+model streams its call.
+
+The delays count every time the turn ran again, `retryGeneration`'s included: a
+first failure waits 2 seconds, one after the turn ran again once waits 10, and
+one after it ran again twice waits for `retryGeneration`.
+
+To leave every failure to `retryGeneration`, pass `retryFailures: false`:
+
+```ts
+export const respond = agent.generateAction({ retryFailures: false });
+```
+
+## Retrying and stopping
+
+From a mutation:
+
+```ts
+import { abortStream } from "@convex-dev/agent";
+import { components } from "./_generated/api";
+
+await agent.retryGeneration(ctx, { threadId });
+await abortStream(ctx, components.agent, {
+  threadId,
+  order,
+  reason: "Stopped by user",
+});
+```
+
+`retryGeneration` runs the thread's newest turn again if its job crashed, threw,
+or returned with its step still open, like a retry whose `stopWhen` stops before
+the step it left off at. A turn runs again at most four times, counting
+automatic retries, and four more for each continuation after an approval. Called
+while an automatic retry waits, it runs that retry at once. It returns true when
+the turn's job runs after the call, scheduled again or still running, and false
+when the turn is answered, waiting on an approval, stopped or out of retries.
+Pass `promptMessageId` to retry a specific prompt's turn.
+
+On a retry, the steps the generation finished are replayed from what was saved,
+with no model call and no tool run again. A step that was cut off runs again on
+the same reply message. A model error the provider marks as not retryable (for
+example a 400) ends the turn instead of being retried. On a retry,
+`prepareStep`'s `steps` holds the replayed steps rebuilt from saved messages and
+records: the same content, except that a tool with `toModelOutput` has its
+formatted output as its result, no request bodies, and zero usage for a step
+rebuilt from records.
+
+`abortStream` with the prompt's `order` stops the turn: its queued job never
+starts, and its reply ends failed with the reason, keeping what it streamed. A
+running job's next save ends the reply instead of adding to it, so nothing the
+job does after the stop continues the turn. It stops a turn with no stream too,
+like one waiting on an approval. Aborting the reply's stream by its `streamId`
+stops the turn while the stream is still streaming. Deleting the prompt, or the
+thread, ends the turn, including a failed one, which can then no longer be
+retried. Deleting any row of a running turn's reply, like a failed one waiting
+to run again by itself, ends the turn too.
+
+To generate a new reply to a prompt that was already answered, start a new turn
+at it:
+
+```ts
+await agent.saveMessages(ctx, {
+  threadId,
+  promptMessageId,
+  messages: [],
+  generate: internal.chat.durable.respond,
+});
+```
+
+Like the AI SDK's regenerate, the new turn replaces the prompt's answer. The
+earlier turn stops if it is still running, and the rows it wrote, the rows
+answering those, and their streams are deleted, reported to `onSaveMessages` as
+deletes. Later turns no longer read the replaced answer. A new turn at an
+approval decision replaces only that decision's continuation. A finished reply
+saved by a plain generation at the prompt is replaced too. Later prompts and
+their answers stay: delete them first to start over from the prompt.
+
+There is no query for a turn's status yet: the reply's message and stream show
+how it is going, as they do without durability. The Agent's `onSaveMessages`
+hears each time a turn ends, scheduled in the transaction that ends it: a call
+with `messages: []` and `ended`, which holds the turn's `promptMessageId`, a
+`reason`, and its `outcome`. That is `"answered"`, `"failed"` (`retryGeneration`
+can run it again), `"exhausted"` (it failed and no retry may run it again: out
+of retries, or a model error that isn't retryable), `"stopped"` (by a stop, or
+by decisions without `generate`), `"replaced"` or `"deleted"`. A turn waiting on
+an approval hasn't ended; a turn that was saved without the hook sends nothing.
+
+## Tools with side effects
+
+A tool whose effect is a mutation should take that mutation as `mutation`
+instead of `execute`. A call runs it with `mutationArgs`, or with the call's
+input if you leave `mutationArgs` out, and its return is the call's output. Make
+every write the call needs in that one mutation. It runs once per call,
+whichever attempt runs the call, and its result is recorded in the same
+transaction:
+
+```ts
+const placeOrder = createTool({
+  inputSchema: z.object({ item: z.string() }),
+  mutation: internal.orders.place,
+  mutationArgs: ({ item }, { userId }) => ({ item, userId }),
+});
+```
+
+A durable job runs without the caller's `ctx.auth`, and so do its tools'
+mutations: pass the turn's `userId` to the mutation in `mutationArgs`, as above.
+
+A retry whose deploy changed the tool's mutation gets the result the first one
+recorded: the call's effect already ran. A retry whose deploy or `prepareCall`
+removed a tool, or left one of its name without `execute`, still gives the model
+each replayed call's saved result, and a cut-off step's mutation call the result
+its mutation recorded. A new call to a removed tool is one to a tool the call
+doesn't have.
+
+An `execute` tool runs again on a retry if its step was cut off, even after its
+call finished: only `mutation` tools record their runs. For an API that takes an
+idempotency key, like a payment, pass it the call's key:
+
+```ts
+const charge = createTool({
+  inputSchema: z.object({ amount: z.number() }),
+  execute: async (ctx, { amount }, { idempotencyKey }) => {
+    const payment = await stripe.paymentIntents.create(
+      { amount, currency: "usd" },
+      { idempotencyKey: await idempotencyKey() },
+    );
+    return payment.id;
+  },
+});
+```
+
+`idempotencyKey()` saves the model's tool calls before it returns. A retry runs
+the same call with the same key and input, so the API ignores the repeat. It
+throws in a plain generation, where a retry asks the model for new calls, except
+in an approved call: its key is its approval's.
+
+For an API with no such key, have a `mutation` tool schedule the action that
+calls it. The mutation runs once, so the action is scheduled once:
+
+```ts
+const postToSlack = createTool({
+  inputSchema: z.object({ text: z.string() }),
+  mutation: internal.slack.schedulePost,
+});
+```
+
+## Approvals
+
+When a durable generation's step asks for a tool approval, the turn waits on
+that request. Pass `generate` with a decision to continue the turn durably. Once
+every call the step asked about has its answer, the turn continues if any of the
+step's decisions carried `generate`, and ends otherwise. `approveToolCall`,
+`denyToolCall` and `respondToToolCallApprovals` all take it:
+
+```ts
+await agent.approveToolCall(ctx, {
+  threadId,
+  approvalId,
+  generate: internal.chat.durable.respond,
+});
+```
+
+The continuation's job gets the step's last decision as its `promptMessageId`.
+Approved `mutation` tools run once, and their result is saved once, even if the
+continuation crashes and is retried, or if the app answers the decision with a
+plain generation instead. A turn whose decisions carried no `generate` ends, and
+you continue it as you would without durability. With `generate`, a decision on
+a stopped turn's request throws.
+
+A plain (not durable) step with several approvals has no turn to remember
+`generate`: pass it with the step's last decision. A waiting durable turn
+continues if any of its decisions carried it.
+
+A step that ends with a client tool's call (a tool with no `execute`), like an
+answer tool with `stopWhen: hasToolCall`, answers the turn. `addToolOutput` with
+`generate` starts a new turn at the output.
+
+See [Tool Approval](./tool-approval.mdx) for defining tools that need approval.
+
+## Limits
+
+- `generate` is typed to take only an action made with `generateAction`. Cast to
+  `any`, another action gets past that check. It never records its return, so
+  the next check of its job's state ends its turn as a retry would, or runs it
+  again if the action failed.
+- A crashed job is noticed at the next check of its state, up to a minute after
+  it died, or at the thread's next send with `generate`. Each job adds at least
+  one scheduled mutation for these checks, and one more per minute it waits to
+  start or runs.
+- A step's tool results are all in the action's memory before they are saved. In
+  Convex's default runtime an action has 64 MB: a step with 10 MB of results
+  saves, and one with 17.5 MB runs out of memory. Its turn then runs again and
+  fails the same way, and ends failed with that error.
+- A retry replays a saved step's tool results as the model saw them. For a tool
+  with `toModelOutput`, `onStepEnd`, `prepareStep` and `stopWhen` get the
+  formatted output on a replayed step, not the value `execute` returned.
+- Deleting a finished step in the middle of a failed turn shifts the turn's
+  replay: a retry replays the steps after it in its place. A call whose saved
+  result alone was deleted gives the model an error on a retry, and doesn't run
+  again.
+- Mutation calls committed in the step a turn ends with unsaved (out of retries,
+  stopped or refused) stay out of the thread's history.
+- The mutation that begins each attempt of a turn, its first and every retry,
+  reads every message at its prompt's order, plain messages saved there
+  included, to replay the turn's saved steps. The model's context is read in
+  pages and isn't limited this way, but this one read is: once those messages
+  pass Convex's 16 MiB read limit, about four steps with 4 MiB of tool results
+  inline each, every retry of the turn fails with "Read too much data".
+- A tool result saved from an action keeps its value in file storage when its
+  message's files and tool result values together would keep more than 512 KiB
+  inline, or its step's files and tool result values more than 4 MiB: a text or
+  JSON result's whole value, an error result's too, and each long text part of a
+  `content` result. Model text doesn't count toward either budget. Sizes are the
+  bytes Convex counts for a document, so a number is 9 bytes and non-ASCII text
+  is more than one byte a character. A stored text, JSON or error result's saved
+  output has an empty value, `null` for JSON and empty text for the others, and
+  the file's URL in `providerOptions.convexAgent.storedValue`. A `content`
+  result keeps its parts, and each stored text part has an empty `text` and the
+  file's URL in its own `providerOptions.convexAgent.storedValue`. The model
+  receives the full value, and so does `fetchContextMessages` called from an
+  action. A query or mutation reads the saved message as it is, with the empty
+  value and the URL. A result saved from a mutation or a workflow step, such as
+  one passed to `saveMessages` there, stays inline and must fit Convex's 1 MiB
+  document limit.
+- A step with several tool results saves each result as a tool message of its
+  own, so the results together are not held to one document's 1 MiB.
+- While a step streams, its tool results keep at most 128 KiB inline across its
+  stream deltas, and the rest stream with their value in file storage.
+- A UI tool part for a text, JSON or error result kept in file storage has an
+  empty `output`, or an empty `errorText` for a failed call whether its error is
+  text or JSON, and the URL in `resultProviderMetadata.convexAgent.storedValue`,
+  while it streams and after it is saved. A UI tool part for a `content` result
+  keeps its parts in `output`, and each stored text part has an empty `text` and
+  the URL in its own `providerOptions.convexAgent.storedValue`.
+- A mutation tool's record keeps its mutation's result in file storage when the
+  result is over 32 KiB. The record also holds its step's model output so far,
+  generated files included, in one document, which must fit Convex's 1 MiB
+  document limit.

@@ -35,7 +35,7 @@ const result = await agent.generateText(
     // Values shown are the defaults.
     contextOptions: {
       // Whether to exclude tool messages in the context.
-      excludeToolMessages: true,
+      excludeToolMessages: false,
       // How many recent messages to include. These are added after the search
       // messages, and do not count against the search limit.
       // If the limit splits an order, more messages are included to complete it.
@@ -94,7 +94,7 @@ const myAgent = new Agent(components.agent, {
     // Equivalent to:
     return args.allMessages;
   },
-);
+});
 ```
 
 With this callback, you can:
@@ -198,28 +198,25 @@ const messages: MessageDoc[] = await agent.fetchContextMessages(ctx, {
 ```
 
 Note: you can also search for messages without an agent. The main difference is
-that in order to do vector search, you need to create the embeddings yourself,
-and it will not run your usage handler.
+that in order to do vector search, you need to create the embeddings yourself
+(`getEmbedding`), and it will not run your usage handler. It returns the search
+results followed by the recent messages.
 
 ```ts
-import { fetchRecentAndSearchMessages } from "@convex-dev/agent";
+import { fetchContextMessages } from "@convex-dev/agent";
 import { embed } from "ai";
 
-const { recentMessages, searchMessages } = await fetchRecentAndSearchMessages(
-  ctx,
-  components.agent,
-  {
-    userId,
-    threadId,
-    searchText: prompt, // Optional unless you want text/vector search.
-    targetMessageId: promptMessageId, // Optionally target the search.
-    contextOptions,
-    getEmbedding: async (text) => {
-      const { embedding } = await embed({ model: embeddingModel, value: text });
-      return { embedding, embeddingModel };
-    },
+const messages = await fetchContextMessages(ctx, components.agent, {
+  userId,
+  threadId,
+  searchText: prompt, // Optional unless you want text/vector search.
+  targetMessageId: promptMessageId, // Optionally target the search.
+  contextOptions,
+  getEmbedding: async (text) => {
+    const { embedding } = await embed({ model: embeddingModel, value: text });
+    return { embedding, embeddingModel };
   },
-);
+});
 ```
 
 ## Searching other threads
@@ -283,7 +280,6 @@ Get and update embeddings, e.g. for a migration to a new model.
 const messages = await ctx.runQuery(components.agent.vector.index.paginate, {
   vectorDimension: 1536,
   targetModel: "gpt-4o-mini",
-  cursor: null,
   limit: 10,
 });
 ```
@@ -291,7 +287,7 @@ const messages = await ctx.runQuery(components.agent.vector.index.paginate, {
 Updating the embedding by ID.
 
 ```ts
-const messages = await ctx.runQuery(components.agent.vector.index.updateBatch, {
+await ctx.runMutation(components.agent.vector.index.updateBatch, {
   vectors: [{ model: "gpt-4o-mini", vector: embedding, id: msg.embeddingId }],
 });
 ```

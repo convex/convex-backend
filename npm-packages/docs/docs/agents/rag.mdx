@@ -156,10 +156,12 @@ file around once you've retrieved it via searching.
 
 ```ts
 const description = await thread.generateText({
-  message: {
-    role: "user",
-    content: [{ type: "image", image: url, mediaType: blob.type }],
-  },
+  prompt: [
+    {
+      role: "user",
+      content: [{ type: "file", data: url, mediaType: blob.type }],
+    },
+  ],
 });
 ```
 

@@ -56,12 +56,30 @@ deltas to prevent excessive bandwidth usage. You can pass more options to
 
 - `chunking` can be "word", "line", a regex, or a custom function.
 - `sendSources` includes source parts emitted by the model. It defaults to
-  `false`.
+  `false`. Citations on text parts are streamed either way.
 - `throttleMs` is how frequently the deltas are saved. This will send multiple
   chunks per delta, writes sequentially, and will not write faster than the
   throttleMs
   ([single-flighted](https://stack.convex.dev/throttling-requests-by-single-flighting)
   ).
+
+### When a reply's writer is gone
+
+A streamed reply still ends when its writer never finishes it. If its stream
+times out, is deleted, or is stopped with no writer left to save, or a retry
+replaces it, the reply ends `failed` at once. What it streamed is written into
+it shortly after, in a transaction of its own, and `onSaveMessages` hears the
+reply once, with that text. If your app writes to the reply before that, for
+example with `updateMessage`, the reply keeps what your app wrote, the streamed
+text is not added, and the ending is heard only through the `onSaveMessages`
+handle given to that write, or not at all if it has none.
+
+The AI SDK waits for each step's save before it streams the next step, so what
+follows the last save is normally the reply's own row. The reply ends with no
+streamed text when what follows its last save is more than its own row, as when
+a step's save threw or in the one round trip between a tool's result and its
+step's save, or when that text is more than one transaction can read and write.
+It is still heard once.
 
 ## Retrieving streamed deltas
 
@@ -71,8 +89,13 @@ stream deltas. This is very similar to
 
 ```ts
 import { paginationOptsValidator } from "convex/server";
-// highlight-next-line
-import { vStreamArgs, listUIMessages, syncStreams } from "@convex-dev/agent";
+import {
+  listUIMessages,
+  syncStreams,
+  // highlight-next-line
+  vStreamArgs,
+  vStreamUIMessagesReturnValue,
+} from "@convex-dev/agent";
 import { components } from "./_generated/api";
 
 export const listThreadMessages = query({
@@ -83,6 +106,7 @@ export const listThreadMessages = query({
     // highlight-next-line
     streamArgs: vStreamArgs,
   },
+  returns: vStreamUIMessagesReturnValue,
   handler: async (ctx, args) => {
     await authorizeThreadAccess(ctx, threadId);
 
@@ -150,6 +174,100 @@ import { SmoothText } from "@convex-dev/agent/react";
 <SmoothText text={message.text} />;
 ```
 
+### Clients on other frameworks
+
+`deriveUIMessagesFromDeltas` from `@convex-dev/agent` turns stream deltas into
+UIMessages without React, so a client on another framework can show the same
+streams. This one reads them from the `listThreadMessages` query above with a
+[`ConvexClient`](https://docs.convex.dev/api/classes/browser.ConvexClient):
+
+```ts
+import { ConvexClient } from "convex/browser";
+import { deriveUIMessagesFromDeltas, type UIMessage } from "@convex-dev/agent";
+import type { StreamDelta, StreamMessage } from "@convex-dev/agent/validators";
+import { api } from "../convex/_generated/api";
+
+const convex = new ConvexClient(import.meta.env.VITE_CONVEX_URL);
+
+function watchStreams(
+  threadId: string,
+  onMessages: (messages: UIMessage[]) => void,
+  onError: (error: Error) => void,
+) {
+  // Only the streams are read here, so the query pages no saved messages.
+  const args = { threadId, paginationOpts: { cursor: null, numItems: 0 } };
+  let streams: StreamMessage[] = [];
+  // The deltas read so far, by stream.
+  let deltas: Record<string, StreamDelta[]> = {};
+  let stopDeltas = () => {};
+
+  function show() {
+    deriveUIMessagesFromDeltas(
+      threadId,
+      streams,
+      Object.values(deltas).flat(),
+    ).then(onMessages, onError);
+  }
+
+  // One result holds a limited number of deltas, so each result that brings
+  // some is followed by a subscription that starts where they end.
+  function readDeltas() {
+    stopDeltas();
+    stopDeltas = convex.onUpdate(
+      api.chat.streaming.listThreadMessages,
+      {
+        ...args,
+        streamArgs: {
+          kind: "deltas",
+          cursors: streams.map(({ streamId }) => ({
+            streamId,
+            cursor: deltas[streamId]?.at(-1)?.end ?? 0,
+          })),
+        },
+      },
+      (result) => {
+        if (result.streams?.kind !== "deltas") return;
+        if (result.streams.deltas.length === 0) return;
+        for (const delta of result.streams.deltas) {
+          deltas[delta.streamId]?.push(delta);
+        }
+        show();
+        readDeltas();
+      },
+      onError,
+    );
+  }
+
+  const stopList = convex.onUpdate(
+    api.chat.streaming.listThreadMessages,
+    { ...args, streamArgs: { kind: "list" } },
+    (result) => {
+      if (result.streams?.kind !== "list") return;
+      streams = result.streams.messages;
+      // Keep the deltas of the streams that are still listed.
+      deltas = Object.fromEntries(
+        streams.map(({ streamId }) => [streamId, deltas[streamId] ?? []]),
+      );
+      show();
+      readDeltas();
+    },
+    onError,
+  );
+  return () => {
+    stopList();
+    stopDeltas();
+  };
+}
+```
+
+The example shows the messages that are still streaming. A stream leaves the
+list when it finishes, and its message is then one of the saved messages, which
+the same query returns in `page`.
+
+The example keeps the deltas it has read and asks for the ones after them, as
+the hooks do, so a stream of any length arrives whole. It builds each message
+again from all of its deltas on every update.
+
 ## Consuming the stream yourself with the Agent
 
 You can consume the stream in all the ways you can with the underlying AI SDK -
@@ -166,10 +284,8 @@ for await (const textPart of result.textStream) {
 }
 ```
 
-`agent.streamObject` saves the object from the AI SDK's `onFinish`, which only
-runs once the stream has been read to the end. Read `result.partialObjectStream`
-to the end before the action returns: awaiting `result.object` alone does not
-read the stream.
+With an `output`, such as `Output.object({ schema })`, read partial objects from
+`result.partialOutputStream`.
 
 If you want to both iterate as the stream is happening, as well as save the
 deltas, you can pass `{ saveStreamDeltas: { returnImmediately: true } }` to
@@ -322,7 +438,7 @@ see [Getting Started](./getting-started.mdx) for installation and requirements.
 import { components } from "./_generated/api";
 import { type ActionCtx } from "./_generated/server";
 import { DeltaStreamer, compressUIMessageChunks } from "@convex-dev/agent";
-import { streamText } from "ai";
+import { streamText, toUIMessageStream } from "ai";
 import { convexGateway } from "@convex-dev/ai-sdk-provider";
 
 async function stream(ctx: ActionCtx, threadId: string, order: number) {
@@ -350,16 +466,12 @@ async function stream(ctx: ActionCtx, threadId: string, order: number) {
     model: convexGateway("openai/gpt-5-mini"),
     prompt: "Tell me a joke",
     abortSignal: streamer.abortController.signal,
-    onError: (error) => {
-      console.error(error);
-      streamer.fail(errorToString(error.error));
-    },
   });
 
   // We could await here if we wanted to wait for the stream to finish,
   // but instead we have it process asynchronously so we can return a streaming
   // http Response.
-  void streamer.consumeStream(response.toUIMessageStream());
+  void streamer.consumeStream(toUIMessageStream({ stream: response.stream }));
 
   return {
     // e.g. to do `response.toTextStreamResponse()` for HTTP streaming.
@@ -371,6 +483,11 @@ async function stream(ctx: ActionCtx, threadId: string, order: number) {
   };
 }
 ```
+
+When the stream has an error part, `consumeStream` saves every part it reads,
+then ends the stream as aborted. Don't call `streamer.fail` from `onError`: the
+AI SDK calls `onError` before the parts ahead of the error reach
+`consumeStream`, and failing the stream there drops them.
 
 To fetch the deltas for the client, you can use the `syncStreams` function, as
 you would with normal Agent streaming. If you don't want to fetch the
@@ -411,3 +528,10 @@ const messages = useStreamingUIMessages(api.example.listStreams, { threadId });
 
 You can pass in another parameter to either skip certain `streamId`s or to start
 at some `order` to ignore previous streams.
+
+A stream whose reply has been saved is left out, as the saved reply shows
+instead, even when a stop or timeout ended the stream before the save. If your
+query lists only some statuses of messages, like
+`listMessages(ctx, components.agent, { ...args, statuses: ["success"] })`, pass
+the same `statuses` to `useUIMessages`, `useThreadMessages` or
+`useStreamingUIMessages`, so a reply whose save failed keeps its stream shown.

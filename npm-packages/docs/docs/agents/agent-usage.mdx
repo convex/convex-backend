@@ -47,7 +47,7 @@ allows dynamically choosing a model or other options for the Agent.
 
 ```ts
 import { Agent, stepCountIs } from "@convex-dev/agent";
-import { type LanguageModel } from "ai";
+import type { LanguageModelV4 } from "@ai-sdk/provider";
 import type { ActionCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { components } from "./_generated/api";
@@ -55,7 +55,7 @@ import { components } from "./_generated/api";
 function createAuthorAgent(
   ctx: ActionCtx,
   bookId: Id<"books">,
-  model: LanguageModel,
+  model: LanguageModelV4,
 ) {
   return new Agent(components.agent, {
     name: "Author",
@@ -75,7 +75,7 @@ function createAuthorAgent(
 
 To generate a message, you provide a prompt (as a string or a list of messages)
 to be used as context to generate one or more messages via an LLM, using calls
-like `agent.streamText` or `agent.generateObject`.
+like `agent.streamText` or `agent.generateText`.
 
 The arguments to `generateText` and others are the same as the AI SDK, except
 you don't have to provide a model. By default it will use the agent's language
@@ -133,9 +133,13 @@ a few benefits:
 - You can save the message in the same mutation (transaction) as other writes to
   the database. This message can then be used and re-used in an action with
   retries, without duplicating the prompt message in the history. If the
-  `promptMessageId` is used for multiple generations, any previous responses
-  will automatically be included as context, so the LLM can continue where it
-  left off. See [workflows](./workflows.mdx) for more details.
+  `promptMessageId` is used for multiple generations, a previous response that
+  stopped partway, at a tool call or its result, is included as context, so the
+  LLM can continue where it left off. See [workflows](./workflows.mdx) for more
+  details.
+- An action that runs again after it answered returns the reply it saved,
+  without calling the model. See
+  [Retrying a generation](#retrying-a-generation).
 - Thanks to the idempotent guarantees of mutations, the client can safely retry
   mutations for days until they run exactly once. Actions can transiently fail.
 
@@ -179,40 +183,80 @@ Note that the action doesn't need to return anything. All messages are saved by
 default, so any client subscribed to the thread messages will receive the new
 message as it is generated asynchronously.
 
-### Generating an object
+### Retrying a generation
 
-Similar to the AI SDK, you can generate or stream an object. The same arguments
-apply, except you don't have to provide a model. It will use the agent's default
-language model.
+A call with `promptMessageId` is safe to retry, for example from a Workpool job
+with `retry: true`. If an earlier run failed, the call continues after the steps
+that run saved. If it answered, the call returns the saved reply. It doesn't
+call the model or save a second reply.
+
+To replace the reply with a new one, for example for a "Try again" button, pass
+`regenerate: true`. The old reply's messages are deleted, and reported to
+`onSaveMessages` as deletes:
 
 ```ts
+await agent.generateText(
+  ctx,
+  { threadId },
+  { promptMessageId, regenerate: true },
+);
+```
+
+Another agent's reply to the message is separate, and so is a reply to a new
+`prompt` there:
+
+```ts
+await agent.generateText(ctx, { threadId }, { promptMessageId });
+await agent.generateText(
+  ctx,
+  { threadId },
+  { promptMessageId, prompt: "Make it shorter" },
+);
+```
+
+If the same agent replies twice without a new `prompt`, for example with other
+`instructions`, give the second reply a `replyKey`. Without it, the second call
+returns the first reply. Run the calls one after the other: two at once for the
+same message cancel each other.
+
+A tool in a step that was cut off before it was saved runs again. If that isn't
+safe, use a [durable generation](./durable-generations.mdx) with a `mutation`
+tool. A call that stops right after a tool result, at its step limit, hasn't
+answered yet, so running it again continues from there.
+
+### Generating an object
+
+As with the AI SDK, pass an `output` to `generateText` or `streamText` to get
+structured data. The object's JSON is saved as the assistant message.
+
+```ts
+import { Output } from "ai";
 import { z } from "zod/v3";
 
-const result = await thread.generateObject({
+const { output } = await thread.generateText({
   prompt: "Generate a plan based on the conversation so far",
-  schema: z.object({...}),
+  output: Output.object({ schema: z.object({...}) }),
 });
 ```
 
-Unfortunately, object generation doesn't support using tools. One, however, is
-to structure your object as arguments to a tool call that returns the object.
-You can use a custom `stopWhen` to stop the generation when the tool call
-produces the result and use `toolChoice: "required"` to prevent the LLM from
-returning a text response.
+With `streamText`, read partial objects from `result.partialOutputStream`.
+`Output.array`, `Output.choice` and `Output.json` replace the `array`, `enum`
+and `no-schema` modes. `asTextAction({ output })` replaces `asObjectAction`.
+`generateObject`, `streamObject`, `saveObject` and `asObjectAction` are
+deprecated, as the AI SDK deprecated `generateObject` and `streamObject`.
 
 ## Customizing the agent
 
-The agent by default only needs a `languageModel` to be configured. However, for
-vector search, you'll need an `embeddingModel`. A `name` is helpful to attribute
-each message to a specific agent. Other options are defaults that can be
-over-ridden at each LLM call-site.
+An agent needs a `name`, which is saved on each message it writes, and a
+`languageModel`. For vector search, you'll also need an `embeddingModel`. Other
+options are defaults that can be overridden at each LLM call site.
 
 ```ts
 import { tool, stepCountIs } from "ai";
 import { convexGateway } from "@convex-dev/ai-sdk-provider";
 import { z } from "zod/v3";
 import { Agent, createTool, type Config } from "@convex-dev/agent";
-import { components } from "./_generated/api";
+import { components, internal } from "./_generated/api";
 
 const sharedDefaults = {
   // The language model to use for the agent.
@@ -230,19 +274,22 @@ const sharedDefaults = {
   },
   // Used for filtering, modifying, or enriching the context messages. See https://docs.convex.dev/agents/context
   contextHandler: async (ctx, args) => {
-    return [...customMessages, args.allMessages];
+    return [...customMessages, ...args.allMessages];
   },
   // Useful if you want to log or record every request and response.
-  rawResponseHandler: async (ctx, args) => {
+  rawRequestResponseHandler: async (ctx, args) => {
     const { request, response, agentName, threadId, userId } = args;
     // ... log, save request/response to your database, etc.
   },
-  // Used for limiting the number of retries when a tool call fails. Default: 3.
+  // An internal mutation run after each save of a thread's messages. See https://docs.convex.dev/agents/messages
+  onSaveMessages: internal.myModule.onSaveMessages,
+  // Retries of a failed model call (the AI SDK's maxRetries). Default: 2.
   callSettings: { maxRetries: 3, temperature: 1.0 },
 } satisfies Config;
 
 
 const supportAgent = new Agent(components.agent, {
+  name: "Support Agent",
   // The default system prompt if not over-ridden.
   instructions: "You are a helpful assistant.",
   tools: {
@@ -262,6 +309,15 @@ const supportAgent = new Agent(components.agent, {
   // NOTE: if you want tool calls to happen automatically with a single call,
   // you need to set this to something greater than 1 (the default).
   stopWhen: stepCountIs(5),
+  // Called before each step of generateText and streamText, like the AI SDK's
+  // prepareStep, with the ctx tools get (threadId, userId, promptMessageId).
+  // A prepareStep passed to the call replaces it.
+  prepareStep: async (ctx) => {
+    const plan = await ctx.runQuery(internal.users.plan, {
+      userId: ctx.userId,
+    });
+    return plan === "free" ? { activeTools: ["myTool"] } : undefined;
+  },
   ...sharedDefaults,
 });
 ```

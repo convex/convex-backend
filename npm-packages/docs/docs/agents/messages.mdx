@@ -26,11 +26,15 @@ for the streaming example.
 ```ts
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
-import { listUIMessages } from "@convex-dev/agent";
+import {
+  listUIMessages,
+  vStreamUIMessagesReturnValue,
+} from "@convex-dev/agent";
 import { components } from "./_generated/api";
 
 export const listThreadMessages = query({
   args: { threadId: v.string(), paginationOpts: paginationOptsValidator },
+  returns: vStreamUIMessagesReturnValue,
   handler: async (ctx, args) => {
     await authorizeThreadAccess(ctx, threadId);
 
@@ -117,6 +121,9 @@ The helper adds these additional fields:
 To reference these, ensure you're importing `UIMessage` from
 `@convex-dev/agent`.
 
+Text parts keep the `citations` a provider attaches, such as Anthropic's, while
+streaming and after a reload. Citations need `ai` 7.0.138 or later.
+
 #### `toUIMessages` helper
 
 `toUIMessages` is a helper function that transforms MessageDocs into AI SDK
@@ -161,7 +168,7 @@ const sendMessage = useMutation(
 ).withOptimisticUpdate(
   (store, args) => {
     optimisticallySendMessage(api.chatStreaming.listThreadMessages)(store, {
-      threadId:
+      threadId: args.threadId,
       prompt: /* change your args into the user prompt. */,
     })
   }
@@ -212,7 +219,7 @@ const { messageId } = await saveMessage(ctx, components.agent, {
   threadId,
   userId,
   message: { role: "assistant", content: result },
-  metadata: [{ reasoning, usage, ... }] // See MessageWithMetadata type
+  metadata: { reasoning, usage }, // See MessageWithMetadata type
   agentName: "my-agent",
   embedding: { vector: [0.1, 0.2, ...], model: "text-embedding-3-small" },
 });
@@ -243,6 +250,31 @@ generated lazily if the message is used as a prompt. Or you can provide an
 embedding upfront if it's available, or later explicitly generate them using
 `agent.generateEmbeddings`.
 
+### Saving a message once
+
+A webhook can deliver the same event twice. Pass its ID as `idempotencyKey`, so
+the second delivery adds no message and starts no reply:
+
+```ts
+const { messageId, repeated } = await agent.saveMessage(ctx, {
+  threadId,
+  prompt: event.text,
+  idempotencyKey: event.id,
+  generate: internal.chat.respond,
+});
+```
+
+The second call returns the first `messageId`, with `repeated: true`. If you
+schedule the reply yourself rather than with `generate`, skip that when
+`repeated` is true. A key applies to one thread and the `userId` the save
+passes. A save passing a `userId` also repeats a save with the key that passed
+none, unless its messages belong to another user. A key is remembered for as
+long as its thread exists. Once every message it saved is deleted, the same key
+saves them again.
+
+Mutations called from a Convex client don't need a key: Convex runs each one
+once.
+
 ## Configuring the storage of messages
 
 Generally the defaults are fine, but if you want to pass in multiple messages
@@ -257,11 +289,14 @@ is the user's actual request. e.g.
 prompt and all output messages.
 
 ```ts
-const result = await thread.generateText({ messages }, {
-  storageOptions: {
-    saveMessages: "all" | "none" | "promptAndOutput";
+const result = await thread.generateText(
+  { messages },
+  {
+    storageOptions: {
+      saveMessages: "promptAndOutput", // or "all" | "none"
+    },
   },
-});
+);
 ```
 
 ## Message ordering
@@ -290,6 +325,26 @@ safe integers less than `Number.MAX_SAFE_INTEGER`.
 Note: if the `promptMessageId` is not the latest message in the thread, the
 context for the message generation will not include any messages following the
 `promptMessageId`.
+
+## Updating messages
+
+`agent.updateMessage` replaces a finished message and sets its status. It throws
+for a message that is still pending, such as a reply that is streaming: end it
+first with `finalizeMessage`.
+
+```ts
+await agent.finalizeMessage(ctx, {
+  messageId,
+  result: { status: "failed", error: "Stopped" },
+});
+await agent.updateMessage(ctx, {
+  messageId,
+  patch: {
+    message: { role: "assistant", content: "Edited" },
+    status: "success",
+  },
+});
+```
 
 ## Deleting messages
 
@@ -322,6 +377,54 @@ await agent.deleteMessageRange(ctx, {
   startStepOrder: 2,
   endOrder: 2,
   endStepOrder: 5,
+});
+```
+
+Each call deletes up to 64 messages or about 1 MiB of them. Call it again until
+`isDone` is true:
+
+```ts
+let isDone = false;
+while (!isDone) {
+  ({ isDone } = await agent.deleteMessageRange(ctx, {
+    threadId,
+    startOrder: 1,
+    endOrder: 3,
+  }));
+}
+```
+
+## Reacting to saved messages
+
+Pass an internal mutation as `onSaveMessages` to run it after each save the
+Agent makes to a thread's messages, with each message's id, `order`,
+`stepOrder`, `status` and whether it was an `insert`, `update` or `delete`. It
+is scheduled atomically with the save and runs in its own transaction per
+thread. Reports can arrive out of order, so re-read messages that still exist by
+id. A `delete` entry's message is already gone, and the report carries its
+`order`, `stepOrder` and `status`. If the Agent can't resolve the mutation, for
+example after a deploy removed it, the call fails before it saves. Writes made
+without the Agent aren't reported. When a
+[durable turn](./durable-generations.mdx) ends, the hook also gets a call with
+`messages: []` and `ended`.
+
+```ts
+import { Agent, vOnSaveMessagesArgs } from "@convex-dev/agent";
+import { convexGateway } from "@convex-dev/ai-sdk-provider";
+import { components, internal } from "./_generated/api";
+import { internalMutation } from "./_generated/server";
+
+export const onSaveMessages = internalMutation({
+  args: vOnSaveMessagesArgs,
+  handler: async (ctx, { threadId, messages }) => {
+    // Keep your own tables in step with the thread.
+  },
+});
+
+const agent = new Agent(components.agent, {
+  name: "My Agent",
+  languageModel: convexGateway("openai/gpt-5-mini"),
+  onSaveMessages: internal.myModule.onSaveMessages,
 });
 ```
 

@@ -75,15 +75,12 @@ const { fileId, url, storageId } = file;
 
 ```ts
 // in your mutation
-const { filePart, imagePart } = await getFile(ctx, components.agent, fileId);
+const { filePart } = await getFile(ctx, components.agent, fileId);
 const { messageId } = await fileAgent.saveMessage(ctx, {
   threadId,
   message: {
     role: "user",
-    content: [
-      imagePart ?? filePart, // if it's an image, prefer that kind.
-      { type: "text", text: "What is this image?" },
-    ],
+    content: [filePart, { type: "text", text: "What is this image?" }],
   },
   metadata: { fileIds: [fileId] }, // IMPORTANT: this tracks the file usage.
 });
@@ -118,7 +115,7 @@ await thread.generateText({
     {
       role: "user",
       content: [
-        { type: "image", image: imageBytes, mediaType: "image/png" },
+        { type: "file", data: imageBytes, mediaType: "image/png" },
         { type: "text", text: "What is this image?" },
       ],
     },
@@ -136,6 +133,12 @@ Saving to the files has 3 components:
    automatically keep track of how many messages are referencing the file, so
    you can vacuum files that are no longer used (see
    [files/vacuum.ts](https://github.com/convex/agent/blob/main/example/convex/files/vacuum.ts)).
+   Files are kept for 24 hours after they were last used. To clean up sooner,
+   e.g. in a development reset, pass the same past `lastTouchedBefore` timestamp
+   to `getFilesToDelete` and `deleteFiles`, without an age filter of your own
+   like the one in `vacuum.ts`. Files used after it are kept, but unreferenced
+   files from before it are deleted, including uploads and generated files not
+   yet saved in a message, so stop those first.
 3. Inserting a URL in place of the data in the message sent to the LLM, along
    with the media type and other metadata provided. It will be inferred if not
    provided in
@@ -154,7 +157,7 @@ await thread.generateText({
     {
       role: "user",
       content: [
-        { type: "image", image: url, mediaType: blob.type },
+        { type: "file", data: url, mediaType: blob.type },
         { type: "text", text: "What is this image?" },
       ],
     },
@@ -209,7 +212,7 @@ export const ask = internalAction({
         {
           role: "user",
           content: [
-            { type: "image", image, mediaType },
+            { type: "file", data: image, mediaType },
             { type: "text", text: prompt },
           ],
         },

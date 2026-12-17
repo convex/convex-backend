@@ -50,6 +50,20 @@ const transferMoneyTool = createTool({
 Tools without `needsApproval` (or with `needsApproval` returning `false`)
 execute immediately as usual.
 
+An approved tool written as an `async function*` streams preliminary outputs as
+the AI SDK does; a plain function that returns an async iterable gets only its
+final output.
+
+An AI SDK call on `agent.start`'s args claims its approved calls only while
+`messages` is the array `agent.start` returned; with a copy, they run as plain
+calls, unclaimed. Only the first AI SDK call on the args runs the approved calls
+that had no saved result when `agent.start` ran: a later one throws, or, when
+your own `prepareStep` replaces the one in the args, gets that error as each
+such call's result. A later step whose `prepareStep` returns the AI SDK's
+`initialMessages` array itself, and whose model reuses the id of an approved
+call that had no saved result, gets that error as the new call's result instead
+of running it.
+
 ## Server-side flow
 
 The typical approval flow involves four server functions:
@@ -58,7 +72,7 @@ The typical approval flow involves four server functions:
 2. **Generate a response.** If the model calls a tool that needs approval,
    generation pauses and the `tool-approval-request` is persisted in the thread.
 3. **Submit an approval or denial** for each pending tool call.
-   `approveToolCall` and `denyToolCall` work from both mutations and actions.
+   `approveToolCall` and `denyToolCall` take a mutation's `ctx`.
 4. **Continue generation** by running the same action with the returned message
    ID as the prompt. Schedule it from the mutation that saves the last pending
    decision in the step, so continuation does not depend on the client staying
@@ -66,11 +80,13 @@ The typical approval flow involves four server functions:
 
 ```ts
 import { approvalAgent } from "../agents/approval";
+import { authorizeThreadAccess } from "../threads";
 
 // 1. Save message and schedule generation
 export const sendMessage = mutation({
   args: { prompt: v.string(), threadId: v.string() },
   handler: async (ctx, { prompt, threadId }) => {
+    await authorizeThreadAccess(ctx, threadId);
     const { messageId } = await approvalAgent.saveMessage(ctx, {
       threadId,
       prompt,
@@ -106,6 +122,7 @@ export const submitApproval = mutation({
   },
   returns: v.object({ messageId: v.string() }),
   handler: async (ctx, { threadId, approvalId, approved, reason }) => {
+    await authorizeThreadAccess(ctx, threadId);
     const { messageId } = approved
       ? await approvalAgent.approveToolCall(ctx, {
           threadId,
@@ -127,11 +144,24 @@ export const submitApproval = mutation({
 
 <Admonition type="tip">
 
-You can approve a tool call and continue generation in the same server function.
-For example, an action can call `approveToolCall` and then immediately call
-`streamText` to resume — no separate scheduling step needed.
+You can approve a tool call and continue generation from one mutation: approve
+the call, then schedule the continuation action in the same transaction.
 
 </Admonition>
+
+An approved call runs at most once, even if its continuation is retried. If a
+plain continuation is retried while the first one is still running the call, the
+retry does not run it again, and its reply is built on a result saying the call
+"may have taken effect". For retries to get an approved `mutation` tool's actual
+result, continue approvals as a durable turn with `generateAction`: see
+[Durable generations](./durable-generations.mdx). An `execute` call's run is not
+recorded, so a durable turn's retry gets the same result for it. A call whose
+result another continuation saved first reports what the tool returned in its
+tool-result event, as the agent stores tool values: like a JSON round trip,
+except that bigints, `NaN`, infinities and `ArrayBuffer`s keep their values. The
+model reads the saved `toModelOutput` result. If what the tool returned wasn't
+saved, as with a result saved by an earlier version, the event reports the
+model's value instead.
 
 ## Handling multiple tool calls
 
@@ -217,6 +247,105 @@ The `ToolUIPart` states relevant to approval are:
 | `output-available`   | Tool executed successfully                           |
 | `output-denied`      | Tool was denied                                      |
 | `output-error`       | Tool execution failed                                |
+
+## Client-side tools
+
+A tool without `execute` runs in the browser. Generation stops at its call, and
+the tool part waits in the `input-available` state until the client answers it
+with `addToolOutput`. Like an approval, the output is saved next to its call,
+and a second answer is rejected. Naming the tool keeps a client from answering a
+call to any other tool. The tool must be a client tool in the tools that apply:
+the agent's tools, or the `tools` you pass to `addToolOutput`, which replace the
+agent's as a generation's `tools` do. An output for a tool that isn't in them,
+or for one with `execute`, is rejected. So if the generation was given `tools`
+instead of the agent's, pass the same `tools` to `addToolOutput`. A client tool
+cannot set `needsApproval`: ask the user in the client before answering.
+
+```ts
+import { approvalAgent } from "../agents/approval";
+import { authorizeThreadAccess } from "../threads";
+
+// Add to approvalAgent's tools.
+const getLocation = createTool({
+  description: "Get the user's location from their browser",
+  inputSchema: z.object({ precise: z.boolean() }),
+});
+
+export const submitToolOutput = mutation({
+  args: {
+    threadId: v.string(),
+    toolCallId: v.string(),
+    output: v.optional(v.any()),
+    errorText: v.optional(v.string()),
+  },
+  returns: v.object({ messageId: v.string() }),
+  handler: async (ctx, { threadId, toolCallId, output, errorText }) => {
+    await authorizeThreadAccess(ctx, threadId);
+    const { messageId } = await approvalAgent.addToolOutput(ctx, {
+      threadId,
+      tool: "getLocation",
+      toolCallId,
+      ...(errorText === undefined
+        ? { output }
+        : { state: "output-error" as const, errorText }),
+    });
+    // Once every client call in this step has an output and every approval
+    // request in it has a decision, schedule generateResponse with
+    // promptMessageId: messageId. Your app checks this; the example files
+    // below show the check for approvals in submitApproval.
+    return { messageId };
+  },
+});
+```
+
+The output is sent to the model as text (a string) or JSON; a tool's
+`toModelOutput` is not applied. Pass `state: "output-error"` and `errorText`
+instead of `output` to report a failure to the model.
+
+As with the AI SDK's `lastAssistantMessageIsCompleteWithToolCalls`, continue a
+step once each of its client calls has an output and each of its approvals has a
+decision, from whichever answer comes last. A continuation that starts earlier
+leaves the unanswered calls out of the step, and their outputs are then
+rejected.
+
+Messages saved by hand are not checked. Once anything but a tool result is saved
+on the step's order, for example by `saveMessage`, by a generation given tools
+without the client tool, or by two generations racing on one order,
+`addToolOutput` rejects the call's output, since it would no longer follow its
+call, and the call stays `input-available`.
+
+On the client, answer each call once its message is saved. A call seen only in
+stream deltas is not saved yet, and `addToolOutput` rejects it:
+
+```tsx
+const submitToolOutput = useMutation(api.chat.submitToolOutput);
+const answered = useRef(new Set<string>());
+useEffect(() => {
+  for (const message of messages) {
+    if (message.status !== "success") continue;
+    for (const part of message.parts) {
+      if (part.type !== "tool-getLocation") continue;
+      if (part.state !== "input-available") continue;
+      const { toolCallId } = part;
+      if (answered.current.has(toolCallId)) continue;
+      // Not cleared on failure: the Convex client resends a mutation across
+      // reconnects, so a rejection is final and retrying cannot succeed.
+      answered.current.add(toolCallId);
+      readLocation(part.input)
+        .then(
+          (output) => submitToolOutput({ threadId, toolCallId, output }),
+          (error) =>
+            submitToolOutput({
+              threadId,
+              toolCallId,
+              errorText: String(error),
+            }),
+        )
+        .catch((error) => console.error(error));
+    }
+  }
+}, [messages, threadId, submitToolOutput]);
+```
 
 ## Example files
 

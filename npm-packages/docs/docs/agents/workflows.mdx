@@ -158,7 +158,7 @@ export const supportAgentWorkflow = workflow.define({
   handler: async (step, { prompt, userId }) => {
     // Some functions can be called directly from a workflow, passing `step`
     // instead of `ctx`. This doesn't work for anything action-related.
-    const { threadId } = await createThread(step, components.agent, {
+    const threadId = await createThread(step, components.agent, {
       userId,
       title: prompt,
     });
@@ -175,11 +175,11 @@ export const supportAgentWorkflow = workflow.define({
       internal.example.getSupport,
       { threadId, userId, promptMessageId: messageId },
       // Passing in a promptMessageId allows us to safely retry the step.
-      // If it fails partway, the retry will re-use the same prompt message and
-      // any existing responses.
+      // If it fails partway, the retry continues from the steps it saved. If it
+      // already answered, the retry returns that reply.
       { retry: true },
     );
-    const { object } = await step.runAction(
+    const { output } = await step.runAction(
       internal.example.getStructuredSupport,
       {
         userId,
@@ -189,7 +189,7 @@ export const supportAgentWorkflow = workflow.define({
     // You can also run mutations as steps explicitly.
     await step.runMutation(internal.example.sendUserMessage, {
       userId,
-      message: object.instruction,
+      message: output.instruction,
     });
   },
 });
@@ -209,14 +209,17 @@ export const getSupport = supportAgent.asTextAction({
 });
 ```
 
-You can also expose a standalone action that generates an object.
+Pass an `output` to generate an object. The action returns it as `output`.
 
 ```ts
-// Similar to thread.generateObject / thread.streamObject
-export const getStructuredSupport = supportAgent.asObjectAction({
-  schema: z.object({
-    analysis: z.string().describe("A detailed analysis of the user's request."),
-    instruction: z.string().describe("A suggested action to take."),
+export const getStructuredSupport = supportAgent.asTextAction({
+  output: Output.object({
+    schema: z.object({
+      analysis: z
+        .string()
+        .describe("A detailed analysis of the user's request."),
+      instruction: z.string().describe("A suggested action to take."),
+    }),
   }),
 });
 ```

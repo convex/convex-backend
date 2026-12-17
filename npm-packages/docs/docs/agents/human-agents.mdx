@@ -139,43 +139,44 @@ export const ask = action({
   },
 });
 
-export const humanResponseAsToolCall = internalAction({
+export const humanResponseAsToolCall = internalMutation({
   args: {
     humanName: v.string(),
     response: v.string(),
     toolCallId: v.string(),
     threadId: v.string(),
-    messageId: v.string(),
   },
   handler: async (ctx, args) => {
-    await agent.saveMessage(ctx, {
+    // Saved next to its call, even if newer messages were saved since.
+    const { messageId } = await agent.addToolOutput(ctx, {
       threadId: args.threadId,
-      message: {
-        role: "tool",
-        content: [
-          {
-            type: "tool-result",
-            output: { type: "text", value: args.response },
-            toolCallId: args.toolCallId,
-            toolName: "askHuman",
-          },
-        ],
-      },
-      metadata: {
-        provider: "human",
-        providerMetadata: {
-          human: { name: args.humanName },
-        },
-      },
+      tool: "askHuman",
+      toolCallId: args.toolCallId,
+      output: { humanName: args.humanName, response: args.response },
+      // askHuman was passed to the generation, not set on the agent.
+      tools: { askHuman },
     });
     // Continue generating a response from the LLM
+    await ctx.scheduler.runAfter(0, internal.example.continueThread, {
+      threadId: args.threadId,
+      promptMessageId: messageId,
+    });
+  },
+});
+
+export const continueThread = internalAction({
+  args: { threadId: v.string(), promptMessageId: v.string() },
+  handler: async (ctx, { threadId, promptMessageId }) => {
     await agent.generateText(
       ctx,
-      { threadId: args.threadId },
-      {
-        promptMessageId: args.messageId,
-      },
+      { threadId },
+      { promptMessageId, tools: { askHuman } },
     );
   },
 });
 ```
+
+`askHuman` is a client-side tool (see
+[Client-side tools](./tool-approval.mdx#client-side-tools)), so continue with
+the same tools. If the step asked more than one question, schedule the
+continuation once every call has a response, from the last one.
