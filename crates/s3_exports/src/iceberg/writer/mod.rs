@@ -598,6 +598,7 @@ impl IcebergChangeWriter {
                     &changes,
                     snapshot_properties,
                     min_snapshot_age,
+                    super::merge::MERGE_COUNT,
                 )
                 .await?;
                 anyhow::Ok((source, table, bytes_written))

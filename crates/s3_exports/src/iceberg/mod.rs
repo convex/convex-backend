@@ -43,6 +43,7 @@ use value::ConvexObject;
 
 pub mod columns;
 mod fold;
+mod merge;
 mod names;
 mod replace;
 mod writer;
@@ -77,8 +78,9 @@ pub struct Change {
     pub document: Option<ConvexObject>,
 }
 
-/// Appends `changes` to `table` as one snapshot, adding columns as needed.
-/// Returns the table and the Parquet bytes written. One row per revision;
+/// Appends `changes` to `table` as one snapshot, adding columns as needed,
+/// then merges the table's manifests once enough have collected. Returns the
+/// table and the Parquet bytes written. One row per revision;
 /// readers take the latest `_ts` per `_id` and skip deletes. A retried page
 /// can repeat rows, so readers dedupe on (`_id`, `_ts`).
 #[fastrace::trace]
@@ -88,6 +90,7 @@ pub(crate) async fn append(
     changes: &[Change],
     snapshot_properties: &HashMap<String, String>,
     min_snapshot_age: Duration,
+    manifest_merge_count: usize,
 ) -> Result<(Table, u64)> {
     let before = table;
     let table = &columns::add_columns(catalog, table, changes).await?;
@@ -143,6 +146,18 @@ pub(crate) async fn append(
         .commit(catalog)
         .in_span(Span::enter_with_local_parent("append::commit"))
         .await?;
+    let table = match merge::merge(catalog, &table, manifest_merge_count)
+        .in_span(Span::enter_with_local_parent("append::merge_manifests"))
+        .await
+    {
+        Ok(Some(merged)) => merged,
+        Ok(None) => table,
+        // The append is committed, and the next append tries the merge again.
+        Err(mut e) => {
+            common::errors::report_error(&mut e).await;
+            table
+        },
+    };
     delete_unreferenced(before, &table)
         .in_span(Span::enter_with_local_parent("append::delete_unreferenced"))
         .await;
