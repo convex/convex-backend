@@ -55,6 +55,12 @@ pub fn current_view_of(source: &SourceTable) -> String {
     current_view_name(&glue_name(source))
 }
 
+// experimental prototype: the table a manual compaction writes beside
+// `source`'s log, holding its current documents in few files.
+pub fn compacted_table_of(source: &SourceTable) -> String {
+    format!("{}{SEPARATOR}compacted", glue_name(source))
+}
+
 // experimental prototype: athena materialized view
 pub(crate) fn current_view_name(glue_name: &str) -> String {
     fit(&format!("{glue_name}{SEPARATOR}current"), MAX_NAME_BYTES)

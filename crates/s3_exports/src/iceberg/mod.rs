@@ -53,7 +53,10 @@ pub use fold::{
     FoldProgress,
     FoldStats,
 };
-pub use names::current_view_of;
+pub use names::{
+    compacted_table_of,
+    current_view_of,
+};
 pub(crate) use names::{
     current_view_name,
     folded_name,
