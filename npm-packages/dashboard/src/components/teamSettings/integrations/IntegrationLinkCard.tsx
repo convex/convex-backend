@@ -1,10 +1,17 @@
+import { Callout } from "@ui/Callout";
 import { MenuItem } from "@ui/Menu";
+import { Modal } from "@ui/Modal";
+import { formatDate } from "@common/lib/format";
 import { useCurrentTheme } from "@common/lib/useCurrentTheme";
-import { useStartIntegrationAuthorization } from "api/integrationLinks";
-import { TeamResponse } from "generatedApi";
+import {
+  useStartIntegrationAuthorization,
+  useTeamIntegrationLinks,
+} from "api/integrationLinks";
+import { IntegrationLinkResponse, TeamResponse } from "generatedApi";
 import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 import Image from "next/image";
-import { CatalogCard, CatalogMenu } from "./CatalogCard";
+import { useState } from "react";
+import { CatalogCard, CatalogMenu, CatalogStatus } from "./CatalogCard";
 
 const DAYTONA_DESCRIPTION = "Create and manage isolated Daytona sandboxes.";
 const DAYTONA_LOGO = {
@@ -63,39 +70,127 @@ export function IntegrationLinkCard({
   team: TeamResponse;
   canConnect: boolean;
 }) {
-  const { name, category, description, logo } = INTEGRATION_LINKS[slug];
-  const currentTheme = useCurrentTheme();
+  const { name, category, description } = INTEGRATION_LINKS[slug];
   const startAuthorization = useStartIntegrationAuthorization(team, slug);
+  const links = useTeamIntegrationLinks(team.id);
+  const link =
+    links?.find(
+      (l) =>
+        l.integration === slug &&
+        (l.status === "active" || l.status === "unlinkPending"),
+    ) ?? null;
+  const [showDetails, setShowDetails] = useState(false);
+  const active = link?.status === "active";
+
   return (
-    <CatalogCard
-      logo={
-        <Image
-          className="size-10 rounded-sm border"
-          src={currentTheme === "dark" ? logo.dark : logo.light}
-          width={40}
-          height={40}
-          alt={`${name} logo`}
-        />
-      }
-      name={name}
-      category={category}
-      description={description}
-      menu={
-        <CatalogMenu name={name}>
-          <MenuItem
-            action={startAuthorization}
-            disabled={!canConnect}
-            tip={
-              canConnect
-                ? undefined
-                : `Only team admins and members with integration access can connect ${name}.`
-            }
-            tipSide="left"
-          >
-            Connect {name}
-          </MenuItem>
-        </CatalogMenu>
-      }
+    <>
+      <CatalogCard
+        logo={<IntegrationLinkLogo slug={slug} />}
+        name={name}
+        category={category}
+        description={description}
+        menu={
+          <CatalogMenu name={name}>
+            {link ? (
+              <MenuItem action={() => setShowDetails(true)}>
+                View details
+              </MenuItem>
+            ) : (
+              <MenuItem
+                action={startAuthorization}
+                disabled={!canConnect || links === undefined}
+                tip={canConnect ? undefined : managePermissionTip(name)}
+                tipSide="left"
+              >
+                Connect {name}
+              </MenuItem>
+            )}
+            {link ? (
+              <MenuItem
+                variant="danger"
+                action={() => {}}
+                disabled
+                tip={`Disconnecting ${name} isn't available yet.`}
+                tipSide="left"
+              >
+                Disconnect
+              </MenuItem>
+            ) : null}
+          </CatalogMenu>
+        }
+        footer={
+          link ? (
+            <CatalogStatus dot={active ? "bg-util-success" : "bg-util-warning"}>
+              {active ? "Connected" : "Disconnecting"}
+            </CatalogStatus>
+          ) : undefined
+        }
+      />
+      {showDetails && link && (
+        <Modal
+          size="md"
+          title={
+            <span className="flex items-center gap-2">
+              <IntegrationLinkLogo slug={slug} small />
+              {name}
+            </span>
+          }
+          onClose={() => setShowDetails(false)}
+        >
+          <IntegrationLinkDetails name={name} link={link} />
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function managePermissionTip(name: string) {
+  return `Only team admins and members with integration access can manage ${name}.`;
+}
+
+function IntegrationLinkLogo({
+  slug,
+  small = false,
+}: {
+  slug: IntegrationLinkSlug;
+  small?: boolean;
+}) {
+  const { name, logo } = INTEGRATION_LINKS[slug];
+  const currentTheme = useCurrentTheme();
+  const size = small ? 20 : 40;
+  return (
+    <Image
+      className={`${small ? "size-5" : "size-10"} rounded-sm border`}
+      src={currentTheme === "dark" ? logo.dark : logo.light}
+      width={size}
+      height={size}
+      alt={`${name} logo`}
     />
+  );
+}
+
+function IntegrationLinkDetails({
+  name,
+  link,
+}: {
+  name: string;
+  link: IntegrationLinkResponse;
+}) {
+  const active = link.status === "active";
+  return (
+    <div className="flex flex-col gap-4 text-sm">
+      <p className="text-content-secondary">
+        Deployments in this team can use {name}.
+      </p>
+      {!active && (
+        <Callout className="mt-0">{name} is being disconnected.</Callout>
+      )}
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+        <dt className="text-content-secondary">Status</dt>
+        <dd>{active ? "Connected" : "Disconnecting"}</dd>
+        <dt className="text-content-secondary">Connected</dt>
+        <dd>{formatDate(new Date(link.connectedTime))}</dd>
+      </dl>
+    </div>
   );
 }
