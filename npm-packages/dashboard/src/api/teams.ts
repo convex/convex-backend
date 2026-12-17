@@ -25,7 +25,7 @@ export function useTeams(): {
   });
 
   const teams = data ?? (initialData?.["/teams"] as TeamResponse[] | undefined);
-  const [lastViewedTeam] = useLastViewedTeam();
+  const lastViewedTeam = useLastViewedTeam();
   const router = useRouter();
 
   const defaultSelectedTeamSlug =

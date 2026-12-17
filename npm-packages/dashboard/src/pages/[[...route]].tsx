@@ -10,6 +10,7 @@ import { useProjectById } from "api/projects";
 import { useSupportFormOpen } from "elements/SupportWidget";
 import { toast } from "@common/lib/utils";
 import { getServerSideProps as getDashboardProps } from "lib/ssr";
+import { LAST_VIEWED_TEAM_COOKIE } from "hooks/useLastViewed";
 
 export const getServerSideProps: GetServerSideProps = async (context) => {
   const { query, resolvedUrl } = context;
@@ -30,13 +31,15 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
   if (isVercelFlow || !("props" in result) || result.redirect) {
     return result;
   }
-  // With several teams, the client picks the last viewed one from
-  // localStorage.
   const props = await result.props;
   const teams = props.initialData?.["/teams"] as TeamResponse[] | undefined;
-  if (teams?.length === 1) {
+  const lastViewedTeam = context.req.cookies[LAST_VIEWED_TEAM_COOKIE];
+  const team =
+    teams?.find((t) => t.slug === lastViewedTeam) ??
+    (teams?.length === 1 ? teams[0] : undefined);
+  if (team) {
     return {
-      redirect: { destination: `/t/${teams[0].slug}`, permanent: false },
+      redirect: { destination: `/t/${team.slug}`, permanent: false },
     };
   }
   return result;

@@ -12,7 +12,7 @@ export default withAuthenticatedPage(function RedirectToTeamPage() {
   const { teamPagePath, ...query } = router.query;
   const path = ((teamPagePath ?? []) as string[]).join("/");
 
-  const [lastViewedTeamSlug] = useLastViewedTeam();
+  const lastViewedTeamSlug = useLastViewedTeam();
   const lastCreatedTeam = useLastCreatedTeam();
   const team = lastViewedTeamSlug ?? lastCreatedTeam?.slug;
 
