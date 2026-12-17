@@ -3,6 +3,7 @@
 #![feature(iterator_try_collect)]
 #![feature(coroutines)]
 #![feature(exhaustive_patterns)]
+#![feature(duration_constructors)]
 
 use std::{
     self,
@@ -89,6 +90,7 @@ mod ai_gateway;
 mod app_metrics;
 mod args_structs;
 pub mod authentication;
+pub mod backups;
 pub mod beacon;
 pub mod canonical_urls;
 pub mod config;

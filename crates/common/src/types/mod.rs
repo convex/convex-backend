@@ -20,6 +20,7 @@ mod ai_gateway;
 mod attribution;
 mod backend_info;
 mod backend_state;
+mod backups;
 mod deployments;
 mod environment_variables;
 mod file_storage;
@@ -69,6 +70,11 @@ pub use backend_state::{
     SystemStopState,
     UsageLimitStopState,
     UserStopState,
+};
+pub use backups::{
+    BackupScheduleResponse,
+    RequestCloudExportResponse,
+    SetBackupScheduleRequest,
 };
 pub use deployments::{
     DeploymentClass,
