@@ -5,7 +5,7 @@ import { Loading } from "@ui/Loading";
 import { Button } from "@ui/Button";
 import { Sheet } from "@ui/Sheet";
 import { useDeployments } from "api/deployments";
-import { useCurrentTeam, useTeamEntitlements } from "api/teams";
+import { useCurrentTeam } from "api/teams";
 import { useCurrentProject } from "api/projects";
 import {
   useCreatePreviewDeployKey,
@@ -26,7 +26,6 @@ import { useState } from "react";
 import { ProjectForm } from "components/projects/ProjectForm";
 import {
   GearIcon,
-  GlobeIcon,
   Link2Icon,
   PersonIcon,
   PieChartIcon,
@@ -44,7 +43,6 @@ import { Link } from "@ui/Link";
 import Head from "next/head";
 import { MemberProjectRoles } from "components/projects/MemberProjectRoles";
 import { DeploymentAccessTokenList } from "components/deploymentSettings/DeploymentAccessTokenList";
-import { CustomDomains } from "components/projectSettings/CustomDomains";
 import { TransferProject } from "components/projects/TransferProject";
 import { AuthorizedApplications } from "components/AuthorizedApplications";
 import { HelpTooltip } from "@ui/HelpTooltip";
@@ -69,7 +67,6 @@ const SECTION_IDS = {
   projectForm: PROJECT_SETTINGS_SECTIONS.editProject.id,
   projectRoles: PROJECT_SETTINGS_SECTIONS.projectAdmins.id,
   projectUsage: PROJECT_SETTINGS_SECTIONS.projectUsage.id,
-  customDomains: PROJECT_SETTINGS_SECTIONS.customDomains.id,
   previewDeployKeys: PROJECT_SETTINGS_SECTIONS.previewDeployKeys.id,
   authorizedApps: PROJECT_SETTINGS_SECTIONS.authorizedApplications.id,
   envVars: PROJECT_SETTINGS_SECTIONS.environmentVariables.id,
@@ -81,7 +78,6 @@ const sections: SettingsSection[] = [
   { id: SECTION_IDS.projectForm, label: "Edit Project", Icon: GearIcon },
   { id: SECTION_IDS.projectRoles, label: "Project Admins", Icon: PersonIcon },
   { id: SECTION_IDS.projectUsage, label: "Project Usage", Icon: PieChartIcon },
-  { id: SECTION_IDS.customDomains, label: "Custom Domains", Icon: GlobeIcon },
   {
     id: SECTION_IDS.previewDeployKeys,
     label: "Preview Deploy Keys",
@@ -108,7 +104,6 @@ const sections: SettingsSection[] = [
 function ProjectSettings() {
   const team = useCurrentTeam();
   const project = useCurrentProject();
-  const entitlements = useTeamEntitlements(team?.id);
   const hasAdminPermissions = useHasProjectAdminPermissions(project?.id);
 
   // Custom-role gates: project admins (and team admins via
@@ -252,14 +247,6 @@ function ProjectSettings() {
               .
             </p>
           </Sheet>
-        )}
-        {team && entitlements && (
-          <div id={SECTION_IDS.customDomains}>
-            <CustomDomains
-              team={team}
-              hasEntitlement={entitlements.customDomainsEnabled ?? false}
-            />
-          </div>
         )}
         {project && (
           <div id={SECTION_IDS.previewDeployKeys}>

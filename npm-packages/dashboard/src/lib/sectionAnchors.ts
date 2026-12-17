@@ -27,7 +27,6 @@ export const PROJECT_SETTINGS_SECTIONS = {
   editProject: { id: "project-form", label: "Edit Project" },
   projectAdmins: { id: "project-roles", label: "Project Admins" },
   projectUsage: { id: "project-usage", label: "Project Usage" },
-  customDomains: { id: "custom-domains", label: "Custom Domains" },
   previewDeployKeys: {
     id: "preview-deploy-keys",
     label: "Preview Deploy Keys",

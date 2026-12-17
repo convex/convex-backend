@@ -36,7 +36,7 @@ import { deploymentTypeColorClasses } from "@common/lib/deploymentTypeColorClass
 import { useListVanityDomains } from "api/vanityDomains";
 import { useQuery } from "convex/react";
 import udfs from "@common/udfs";
-import { DeploymentProvider } from "components/projectSettings/CustomDomains";
+import { DeploymentProvider } from "providers/DeploymentProvider";
 import { DeploymentInfoContext } from "@common/lib/deploymentContext";
 import { useContainerWidth } from "../hooks/useContainerWidth";
 

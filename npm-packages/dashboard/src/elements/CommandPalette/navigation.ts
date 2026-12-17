@@ -8,7 +8,6 @@ import {
   CubeIcon,
   FileIcon,
   GearIcon,
-  GlobeIcon,
   HomeIcon,
   LayersIcon,
   Link2Icon,
@@ -203,7 +202,6 @@ export function projectSectionNavigation(
   const sections: [(typeof S)[keyof typeof S], NavigationTarget["Icon"]][] = [
     [S.editProject, GearIcon],
     [S.projectAdmins, PersonIcon],
-    [S.customDomains, GlobeIcon],
     [S.previewDeployKeys, KeyIcon],
     [S.authorizedApplications, Link2Icon],
     [

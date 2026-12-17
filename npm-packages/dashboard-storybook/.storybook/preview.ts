@@ -60,7 +60,7 @@ sb.mock(
     spy: true,
   },
 );
-sb.mock(import("dashboard/src/components/projectSettings/CustomDomains.tsx"), {
+sb.mock(import("dashboard/src/providers/DeploymentProvider.tsx"), {
   spy: true,
 });
 sb.mock(import("dashboard-common/src/lib/deploymentApi.ts"), {

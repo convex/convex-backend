@@ -70,7 +70,7 @@ import {
 import { LocalDevCallout } from "../../dashboard-common/src/elements/LocalDevCallout";
 import { PlatformDeploymentResponse } from "@convex-dev/platform/managementApi";
 import { CloudDisconnectOverlay } from "../../dashboard-common/src/features/disconnectOverlay/CloudDisconnectOverlay";
-import { DeploymentProvider } from "../../dashboard/src/components/projectSettings/CustomDomains";
+import { DeploymentProvider } from "../../dashboard/src/providers/DeploymentProvider";
 import { mockConvexReactClient } from "../../dashboard-common/src/lib/mockConvexReactClient";
 import udfs from "../../dashboard-common/src/udfs";
 import { ConvexProvider } from "convex/react";
