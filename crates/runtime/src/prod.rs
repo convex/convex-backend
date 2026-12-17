@@ -145,6 +145,7 @@ impl ThreadHandle {
 #[derive(Clone)]
 pub struct ProdRuntime {
     rt: TokioRuntimeHandle,
+    pause_client: PauseClient,
 }
 
 impl ProdRuntime {
@@ -202,7 +203,10 @@ impl ProdRuntime {
     pub fn new(tokio_rt: &TokioRuntime) -> Self {
         let handle = tokio_rt.handle().clone();
 
-        Self { rt: handle }
+        Self {
+            rt: handle,
+            pause_client: PauseClient::new(),
+        }
     }
 
     pub fn block_on<F: Future>(&self, name: &'static str, f: F) -> F::Output {
@@ -258,6 +262,6 @@ impl Runtime for ProdRuntime {
     }
 
     fn pause_client(&self) -> PauseClient {
-        PauseClient::new()
+        self.pause_client.clone()
     }
 }

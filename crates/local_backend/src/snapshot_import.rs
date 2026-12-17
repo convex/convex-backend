@@ -162,10 +162,7 @@ pub async fn get_import(
     Path(id): Path<String>,
 ) -> Result<impl IntoResponse, HttpResponseError> {
     identity.require_operation(keybroker::DeploymentOp::ViewBackups)?;
-    let id = DeveloperDocumentId::decode(&id).context(ErrorMetadata::not_found(
-        "ImportNotFound",
-        "Import job not found",
-    ))?;
+    let id = decode_import_id(&id)?;
     let mut tx = st.application.begin(identity).await?;
     let import = SnapshotImportModel::new(&mut tx).must_get(id).await?;
     let created_at = DateTime::from_timestamp_micros(
@@ -216,6 +213,69 @@ pub async fn get_import(
     }))
 }
 
+/// Confirm an import job
+#[utoipa::path(
+    post,
+    path = "/imports/{id}/confirm",
+    tag = "Imports",
+    params(("id" = String, Path, description = "Import job ID")),
+    responses(
+        (status = 200),
+        (status = 403, description = "Permission denied"),
+        (status = 404, description = "Import job not found"),
+        (status = 409, description = "Import job is uploading, preparing, or failed"),
+    ),
+    security(
+        ("Deploy Key" = []),
+        ("OAuth Team Token" = []),
+        ("Team Token" = []),
+        ("OAuth Project Token" = []),
+    ),
+)]
+pub async fn confirm_import_job(
+    MtState(st): MtState<LocalAppState>,
+    ExtractIdentity(identity): ExtractIdentity,
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, HttpResponseError> {
+    snapshot_import::perform_import(&st.application, identity, decode_import_id(&id)?).await?;
+    Ok(StatusCode::OK)
+}
+
+/// Cancel an import job
+#[utoipa::path(
+    post,
+    path = "/imports/{id}/cancel",
+    tag = "Imports",
+    params(("id" = String, Path, description = "Import job ID")),
+    responses(
+        (status = 200),
+        (status = 403, description = "Permission denied"),
+        (status = 404, description = "Import job not found"),
+        (status = 409, description = "Import job has completed"),
+    ),
+    security(
+        ("Deploy Key" = []),
+        ("OAuth Team Token" = []),
+        ("Team Token" = []),
+        ("OAuth Project Token" = []),
+    ),
+)]
+pub async fn cancel_import_job(
+    MtState(st): MtState<LocalAppState>,
+    ExtractIdentity(identity): ExtractIdentity,
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, HttpResponseError> {
+    snapshot_import::cancel_import(&st.application, identity, decode_import_id(&id)?).await?;
+    Ok(StatusCode::OK)
+}
+
+fn decode_import_id(id: &str) -> anyhow::Result<DeveloperDocumentId> {
+    DeveloperDocumentId::decode(id).context(ErrorMetadata::not_found(
+        "ImportNotFound",
+        "Import job not found",
+    ))
+}
+
 pub fn platform_router<S>() -> OpenApiRouter<S>
 where
     LocalAppState: FromRef<S>,
@@ -227,6 +287,8 @@ where
                 .layer(DefaultBodyLimit::max(*MAX_IMPORT_UPLOAD_PART_BYTES)),
         )
         .routes(utoipa_axum::routes!(get_import))
+        .routes(utoipa_axum::routes!(confirm_import_job))
+        .routes(utoipa_axum::routes!(cancel_import_job))
 }
 
 #[derive(Deserialize)]

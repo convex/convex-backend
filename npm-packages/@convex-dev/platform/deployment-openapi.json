@@ -1377,6 +1377,102 @@
         ]
       }
     },
+    "/imports/{id}/confirm": {
+      "post": {
+        "tags": [
+          "Imports"
+        ],
+        "summary": "Confirm an import job",
+        "operationId": "confirm_import_job",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Import job ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Import job not found"
+          },
+          "409": {
+            "description": "Import job is uploading, preparing, or failed"
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      }
+    },
+    "/imports/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Imports"
+        ],
+        "summary": "Cancel an import job",
+        "operationId": "cancel_import_job",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Import job ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Import job not found"
+          },
+          "409": {
+            "description": "Import job has completed"
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      }
+    },
     "/data/sync": {
       "post": {
         "tags": [

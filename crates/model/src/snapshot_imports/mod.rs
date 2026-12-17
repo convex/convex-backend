@@ -199,16 +199,29 @@ impl<'a, RT: Runtime> SnapshotImportModel<'a, RT> {
 
     pub async fn confirm_import(&mut self, id: DeveloperDocumentId) -> anyhow::Result<()> {
         let current_state = self.must_get(id).await?.into_value().state;
-        // No-op if the import is already in progress or finished since the CLI may
-        // show a confirmation prompt when the import was confirmed in the dashboard.
-        if matches!(current_state, ImportState::WaitingForConfirmation { .. }) {
-            self.update_state(id, move |_| ImportState::InProgress {
-                progress_message: "Importing".to_string(),
-                checkpoint_messages: vec![],
-            })
-            .await?;
-        };
-        Ok(())
+        match current_state {
+            ImportState::WaitingForConfirmation { .. } => {
+                self.update_state(id, |_| ImportState::InProgress {
+                    progress_message: "Importing".to_string(),
+                    checkpoint_messages: vec![],
+                })
+                .await
+            },
+            // The CLI prompt may still be open after the dashboard confirms the import.
+            ImportState::InProgress { .. } | ImportState::Completed { .. } => Ok(()),
+            ImportState::Uploading { .. } => anyhow::bail!(ErrorMetadata::conflict(
+                "CannotConfirmImport",
+                "Cannot confirm an import that is still uploading"
+            )),
+            ImportState::Uploaded => anyhow::bail!(ErrorMetadata::conflict(
+                "CannotConfirmImport",
+                "Cannot confirm an import that is still preparing"
+            )),
+            ImportState::Failed(_) => anyhow::bail!(ErrorMetadata::conflict(
+                "CannotConfirmImport",
+                "Cannot confirm an import that has failed"
+            )),
+        }
     }
 
     pub async fn cancel_import(&mut self, id: DeveloperDocumentId) -> anyhow::Result<()> {
@@ -220,14 +233,11 @@ impl<'a, RT: Runtime> SnapshotImportModel<'a, RT> {
             | ImportState::InProgress { .. } => {
                 self.fail_import(id, "Import canceled".to_string()).await?
             },
-            ImportState::Completed { .. } => anyhow::bail!(ErrorMetadata::bad_request(
+            ImportState::Completed { .. } => anyhow::bail!(ErrorMetadata::conflict(
                 "CannotCancelImport",
                 "Cannot cancel an import that has completed"
             )),
-            ImportState::Failed(_) => anyhow::bail!(ErrorMetadata::bad_request(
-                "CannotCancelImport",
-                "Cannot cancel an import that has failed"
-            )),
+            ImportState::Failed(_) => {},
         }
         Ok(())
     }
