@@ -40,6 +40,7 @@
     "@stripe/react-stripe-js": "^6.5.0",
     "@stripe/stripe-js": "^9.0.0",
     "@team-plain/typescript-sdk": "~5.11.0",
+    "@vercel/speed-insights": "~2.1.1",
     "classnames": "^2.3.2",
     "cobe": "^0.6.5",
     "convex": "workspace:*",

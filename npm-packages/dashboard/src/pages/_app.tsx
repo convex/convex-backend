@@ -4,6 +4,7 @@ import type { AppProps } from "next/app";
 import { useRouter } from "next/router";
 import React from "react";
 import { ErrorBoundary } from "@sentry/nextjs";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { SWRConfig } from "swr";
 import { swrConfig } from "hooks/swrConfig";
 import { DashboardLayout } from "layouts/DashboardLayout";
@@ -67,6 +68,7 @@ export default function App({ Component, pageProps }: AppProps) {
         <meta name="description" content="Manage your Convex apps" />
         <Favicon />
       </Head>
+      <SpeedInsights />
       <UIProvider Link={Link}>
         <AuthProvider initialUser={pageProps.user}>
           <PostHogProvider>
