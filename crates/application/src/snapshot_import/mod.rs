@@ -63,6 +63,7 @@ use common::{
         TRANSACTION_MAX_NUM_USER_WRITES,
         TRANSACTION_MAX_USER_WRITE_SIZE_BYTES,
     },
+    pause::Fault,
     runtime::{
         assert_send,
         Runtime,
@@ -160,7 +161,10 @@ use crate::{
             ImportError,
         },
         import_file_storage::import_storage_table,
-        metrics::log_snapshot_import_age,
+        metrics::{
+            log_snapshot_import_age,
+            log_snapshot_import_retries_exhausted,
+        },
         parse::{
             parse_import_file,
             ImportDocumentStream,
@@ -246,9 +250,9 @@ impl<RT: Runtime> SnapshotImportExecutor<RT> {
             },
             Err(e) => {
                 let mut e = wrap_import_err(e);
-                if e.is_bad_request()
-                    || self.backoff.failures() >= SNAPSHOT_IMPORT_MAX_SYSTEM_FAILURES
-                {
+                let retries_exhausted = !e.is_bad_request()
+                    && self.backoff.failures() >= SNAPSHOT_IMPORT_MAX_SYSTEM_FAILURES;
+                if e.is_bad_request() || retries_exhausted {
                     report_error(&mut e).await;
                     self.database
                         .execute_with_overloaded_retries(
@@ -267,6 +271,9 @@ impl<RT: Runtime> SnapshotImportExecutor<RT> {
                             },
                         )
                         .await?;
+                    if retries_exhausted {
+                        log_snapshot_import_retries_exhausted(&e);
+                    }
                 } else {
                     anyhow::bail!(e);
                 }
@@ -288,9 +295,9 @@ impl<RT: Runtime> SnapshotImportExecutor<RT> {
             Ok(()) => {},
             Err(e) => {
                 let mut e = wrap_import_err(e);
-                if e.is_bad_request()
-                    || self.backoff.failures() >= SNAPSHOT_IMPORT_MAX_SYSTEM_FAILURES
-                {
+                let retries_exhausted = !e.is_bad_request()
+                    && self.backoff.failures() >= SNAPSHOT_IMPORT_MAX_SYSTEM_FAILURES;
+                if e.is_bad_request() || retries_exhausted {
                     report_error(&mut e).await;
                     self.database
                         .execute_with_overloaded_retries(
@@ -309,6 +316,9 @@ impl<RT: Runtime> SnapshotImportExecutor<RT> {
                             },
                         )
                         .await?;
+                    if retries_exhausted {
+                        log_snapshot_import_retries_exhausted(&e);
+                    }
                 } else {
                     anyhow::bail!(e);
                 }
@@ -389,7 +399,9 @@ impl<RT: Runtime> SnapshotImportExecutor<RT> {
             .await;
 
         let pause_client = self.runtime.pause_client();
-        pause_client.wait("before_finalize_import").await;
+        if let Fault::Error(e) = pause_client.wait("before_finalize_import").await {
+            return Err(e);
+        }
         let (id, snapshot_import) = snapshot_import.into_id_and_value();
         let finalized = finalize_import(
             &self.database,

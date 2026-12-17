@@ -433,8 +433,10 @@ impl Snapshot {
         namespace: TableNamespace,
         table: &TableName,
     ) -> anyhow::Result<TableCount> {
+        // `Option::context` keeps only the Display of an anyhow::Error and drops
+        // its ErrorMetadata.
         self.table_count(namespace, table)
-            .context(table_summary_bootstrapping_error(None))
+            .ok_or_else(|| table_summary_bootstrapping_error(None))
     }
 
     /// Counts storage space used by all tables, including system tables

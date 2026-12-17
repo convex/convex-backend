@@ -43,6 +43,20 @@ pub fn log_snapshot_import_failed(e: &anyhow::Error) {
 }
 
 register_convex_counter!(
+    SNAPSHOT_IMPORT_RETRIES_EXHAUSTED_TOTAL,
+    "Number of snapshot imports failed after reaching a retry limit",
+    &["status"]
+);
+pub fn log_snapshot_import_retries_exhausted(e: &anyhow::Error) {
+    let status = e.metric_status_label_value();
+    log_counter_with_labels(
+        &SNAPSHOT_IMPORT_RETRIES_EXHAUSTED_TOTAL,
+        1,
+        vec![StaticMetricLabel::new("status", status)],
+    );
+}
+
+register_convex_counter!(
     SNAPSHOT_IMPORT_LEGACY_GENERATED_SCHEMA_TOTAL,
     "Number of times snapshot import encountered a non-uniform generated_schema.jsonl"
 );
