@@ -199,6 +199,7 @@ sentry = { version = "0.47", default-features = false, features = [ "anyhow", "r
 sentry-tracing = "0.47"
 serde = { version = "1", features = [ "derive" ] }
 serde_bytes = "0.11.14"
+serde_ignored = "0.1.14"
 serde_json = { version = "1", features = [ "float_roundtrip", "preserve_order", "raw_value", "unbounded_depth" ] }
 serde_with = { version = "3.16.1", features = [ "base64" ] }
 sha1 = { version = "0.10.5", features = [ "oid" ] }

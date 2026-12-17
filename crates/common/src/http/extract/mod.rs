@@ -27,7 +27,14 @@ use serde::{
     Serialize,
 };
 
+use self::unknown_fields::{
+    ArgumentSource,
+    ArgumentsOrigin,
+    ReportUnknownFields,
+};
 use crate::http::HttpResponseError;
+
+mod unknown_fields;
 
 pub struct RequestInitTime(pub Instant);
 
@@ -68,6 +75,8 @@ pub struct Query<T>(pub T);
 
 /// Wrapper type around axum::extract::Query that uses HttpResponseError instead
 /// of PathRejection to make sure we get propper logging / error reporting.
+/// Unknown parameters are counted and logged like unknown JSON body fields,
+/// see `unknown_fields`.
 impl<S, T> FromRequestParts<S> for Query<T>
 where
     T: DeserializeOwned + Send,
@@ -77,12 +86,20 @@ where
 
     async fn from_request_parts(req: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         #[allow(clippy::disallowed_types)]
-        let t = axum::extract::Query::<T>::from_request_parts(req, state)
+        let ReportUnknownFields {
+            value,
+            unknown_fields,
+        } = axum::extract::Query::<ReportUnknownFields<T>>::from_request_parts(req, state)
             .await
             .map_err(|e| {
                 anyhow::anyhow!(ErrorMetadata::bad_request("BadQueryArgs", e.to_string()))
-            })?;
-        Ok(Self(t.0))
+            })?
+            .0;
+        unknown_fields.report(
+            ArgumentSource::Query,
+            &ArgumentsOrigin::new(&req.method, &req.extensions, &req.headers),
+        );
+        Ok(Self(value))
     }
 }
 
@@ -107,7 +124,8 @@ async fn buffer_body<S: Send + Sync>(req: Request, state: &S) -> anyhow::Result<
 
 /// Fork of axum::Json that uses HttpResponseError instead of JsonRejection to
 /// make sure we get propper logging / error reporting and integrates with our
-/// tracing framework. Note that we also implement OptionalFromRequest below!
+/// tracing framework. Unknown fields in the body are counted and logged, see
+/// `unknown_fields`. Note that we also implement OptionalFromRequest below!
 impl<S, T> FromRequest<S> for Json<T>
 where
     T: DeserializeOwned,
@@ -123,18 +141,9 @@ where
             ));
             return Err(err.into());
         }
+        let origin = ArgumentsOrigin::new(req.method(), req.extensions(), req.headers());
         let bytes = buffer_body(req, state).await?;
-
-        let t = {
-            let _span = Span::enter_with_local_parent("parse_json");
-            #[allow(clippy::disallowed_types)]
-            axum::Json::<T>::from_bytes(&bytes)
-                .map_err(|e| {
-                    anyhow::anyhow!(ErrorMetadata::bad_request("BadJsonBody", e.body_text()))
-                })?
-                .0
-        };
-        Ok(Self(t))
+        Ok(Self(parse_json_body(&bytes, &origin)?))
     }
 }
 
@@ -149,18 +158,26 @@ where
         if !json_content_type(req.headers()) {
             return Ok(None);
         }
+        let origin = ArgumentsOrigin::new(req.method(), req.extensions(), req.headers());
         let bytes = buffer_body(req, state).await?;
-        let t = {
-            let _span = Span::enter_with_local_parent("parse_json");
-            #[allow(clippy::disallowed_types)]
-            axum::Json::<T>::from_bytes(&bytes)
-                .map_err(|e| {
-                    anyhow::anyhow!(ErrorMetadata::bad_request("BadJsonBody", e.body_text()))
-                })?
-                .0
-        };
-        Ok(Some(Self(t)))
+        Ok(Some(Self(parse_json_body(&bytes, &origin)?)))
     }
+}
+
+fn parse_json_body<T: DeserializeOwned>(
+    bytes: &[u8],
+    origin: &ArgumentsOrigin,
+) -> anyhow::Result<T> {
+    let _span = Span::enter_with_local_parent("parse_json");
+    #[allow(clippy::disallowed_types)]
+    let ReportUnknownFields {
+        value,
+        unknown_fields,
+    } = axum::Json::<ReportUnknownFields<T>>::from_bytes(bytes)
+        .map_err(|e| anyhow::anyhow!(ErrorMetadata::bad_request("BadJsonBody", e.body_text())))?
+        .0;
+    unknown_fields.report(ArgumentSource::Body, origin);
+    Ok(value)
 }
 
 fn json_content_type(headers: &HeaderMap) -> bool {
