@@ -14,7 +14,7 @@ import { usageStateWarning } from "./lib/usage.js";
 // Equivalent to `npx convex dev --once --skip-push`.
 export const init = new Command("init")
   .description(
-    "Ensures a Convex project is configured and initialized in the current directory. Does nothing if one is already configured. Unlike `npx convex dev`, it will not push code or typecheck.\nTypically you can skip this and run `npx convex dev` directly which will both initialize and continously deploy code. \n\nTo initialize an agent: `export CONVEX_AGENT_MODE=anonymous && npx convex init && npx convex env set < .env.defaults && npx convex dev`.",
+    "Ensures a Convex project is configured and initialized in the current directory. Does nothing if one is already configured. Unlike `npx convex dev`, it will not push code or typecheck.\nTypically you can skip this and run `npx convex dev` directly which will both initialize and continously deploy code. \n\nWith no terminal, as when most coding agents run it, a new project needs no login and gets a local deployment with no Convex account: `npx convex init && npx convex env set < .env.defaults && npx convex dev`.",
   )
   .summary(
     "Ensures a Convex project is configured. Does not push code. No-ops if already configured.",
