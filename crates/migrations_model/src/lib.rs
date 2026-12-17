@@ -35,7 +35,7 @@ pub type DatabaseVersion = i64;
 // migrations unless explicitly dropping support.
 // Add a user name next to the version when you make a change to highlight merge
 // conflicts.
-pub const DATABASE_VERSION: DatabaseVersion = 136; // andy
+pub const DATABASE_VERSION: DatabaseVersion = 137; // nipunn
 
 pub struct MigrationExecutor<RT: Runtime> {
     pub db: Database<RT>,
@@ -163,6 +163,10 @@ impl<RT: Runtime> MigrationExecutor<RT> {
             },
             136 => {
                 // Bootstrap creates _file_storage_deletions before migration runs.
+                MigrationCompletionCriterion::MigrationComplete(to_version)
+            },
+            137 => {
+                // Bootstrap creates _snapshot_import_parts and its index before migration runs.
                 MigrationCompletionCriterion::MigrationComplete(to_version)
             },
             _ => anyhow::bail!("Version did not define a migration! {}", to_version),

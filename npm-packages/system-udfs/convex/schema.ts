@@ -800,6 +800,12 @@ export default defineSchema({
   }).index("by_config_id", ["configId"]),
   _backend_state: backendStateTable,
   _snapshot_imports: snapshotImportsTable,
+  _snapshot_import_parts: defineTable({
+    import_id: v.id("_snapshot_imports"),
+    part_number: v.int64(),
+    part_token: v.string(),
+    size: v.int64(),
+  }).index("by_import_id_and_part_number", ["import_id", "part_number"]),
   _aws_lambda_versions: awsLambdaVersionsTable,
   // Fields with `v.optional` are missing on documents written before they
   // were added.

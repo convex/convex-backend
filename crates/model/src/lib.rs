@@ -180,6 +180,11 @@ use session_requests::{
     SESSION_REQUESTS_INDEX,
     SESSION_REQUESTS_TABLE,
 };
+use snapshot_import_parts::{
+    SnapshotImportPartsTable,
+    SNAPSHOT_IMPORT_PARTS_BY_IMPORT_ID_AND_PART_NUMBER,
+    SNAPSHOT_IMPORT_PARTS_TABLE,
+};
 use snapshot_imports::{
     SnapshotImportsTable,
     SNAPSHOT_IMPORTS_TABLE,
@@ -266,6 +271,7 @@ pub mod modules;
 pub mod s3_export_state;
 pub mod scheduled_jobs;
 pub mod session_requests;
+pub mod snapshot_import_parts;
 pub mod snapshot_imports;
 pub mod source_packages;
 pub mod udf_config;
@@ -316,9 +322,10 @@ enum DefaultTableNumber {
     S3ExportState = 44,
     BackupSchedule = 45,
     FileStorageDeletions = 46,
+    SnapshotImportParts = 47,
     // Keep this number and your user name up to date. The number makes it easy to know
     // what to use next. The username on the same line detects merge conflicts
-    // Next Number - 47 - andy
+    // Next Number - 48 - nipunn
 }
 
 impl From<DefaultTableNumber> for TableNumber {
@@ -357,6 +364,7 @@ impl From<DefaultTableNumber> for &'static dyn ErasedSystemTable {
             DefaultTableNumber::ScheduledJobs => &ScheduledJobsTable,
             DefaultTableNumber::FileStorage => &FileStorageTable,
             DefaultTableNumber::SnapshotImports => &SnapshotImportsTable,
+            DefaultTableNumber::SnapshotImportParts => &SnapshotImportPartsTable,
             DefaultTableNumber::IndexWorkerMetadata => &IndexWorkerMetadataTable,
             DefaultTableNumber::ComponentDefinitionsTable => &ComponentDefinitionsTable,
             DefaultTableNumber::ComponentsTable => &ComponentsTable,
@@ -616,6 +624,7 @@ pub fn app_system_tables() -> Vec<&'static dyn ErasedSystemTable> {
         &BackupScheduleTable,
         &FileStorageDeletionsTable,
         &SnapshotImportsTable,
+        &SnapshotImportPartsTable,
         &FunctionHandlesTable,
         &CanonicalUrlsTable,
         &IntegrationsTable,
@@ -706,6 +715,7 @@ pub static FIRST_SEEN_TABLE: LazyLock<BTreeMap<TableName, DatabaseVersion>> = La
         INDEX_TABLE.clone() => 44,
         SCHEMAS_TABLE.clone() => 50,
         SNAPSHOT_IMPORTS_TABLE.clone() => 89,
+        SNAPSHOT_IMPORT_PARTS_TABLE.clone() => 137,
         INDEX_WORKER_METADATA_TABLE.clone() => 92,
         COMPONENTS_TABLE.clone() => 100,
         COMPONENT_DEFINITIONS_TABLE.clone() => 100,
@@ -748,6 +758,7 @@ pub static FIRST_SEEN_INDEX: LazyLock<BTreeMap<IndexName, DatabaseVersion>> = La
         USAGE_LIMITS_INDEX_BY_SELECTOR.name() => 126,
         DATA_SYNC_PROGRESS_INDEX_BY_SYNC_ID.name() => 127,
         S3_EXPORT_STATE_BY_CONFIG_ID.name() => 134,
+        SNAPSHOT_IMPORT_PARTS_BY_IMPORT_ID_AND_PART_NUMBER.name() => 137,
         DATA_SYNC_PROGRESS_INDEX_BY_LAST_UPDATED.name() => 127,
         AUDIT_LOG_INDEX_BY_ACTION.name() => 128,
     }
