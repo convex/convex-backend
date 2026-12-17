@@ -10,7 +10,12 @@ use axum::{
         to_bytes,
         Body,
     },
-    extract::FromRef,
+    extract::{
+        multipart::MultipartError,
+        DefaultBodyLimit,
+        FromRef,
+        Multipart,
+    },
     response::IntoResponse,
 };
 use chrono::DateTime;
@@ -32,16 +37,20 @@ use futures::{
     StreamExt,
     TryStreamExt,
 };
+use futures_async_stream::try_stream_block;
+use http::StatusCode;
 use model::snapshot_imports::{
     types::{
         ImportFormat,
         ImportMode,
+        ImportRequestor,
         ImportState,
     },
     SnapshotImportModel,
 };
 use roles::RequireDeploymentOp;
 use serde::{
+    de::value::MapDeserializer,
     Deserialize,
     Serialize,
 };
@@ -50,7 +59,10 @@ use storage::{
     ClientDrivenUploadToken,
 };
 use utoipa::ToSchema;
-use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::router::{
+    OpenApiRouter,
+    UtoipaMethodRouterExt,
+};
 use value::{
     id_v6::DeveloperDocumentId,
     TableName,
@@ -207,7 +219,12 @@ where
     LocalAppState: FromRef<S>,
     S: Clone + Send + Sync + 'static,
 {
-    OpenApiRouter::new().routes(utoipa_axum::routes!(get_import))
+    OpenApiRouter::new()
+        .routes(
+            utoipa_axum::routes!(create_import)
+                .layer(DefaultBodyLimit::max(*MAX_IMPORT_UPLOAD_PART_BYTES)),
+        )
+        .routes(utoipa_axum::routes!(get_import))
 }
 
 #[derive(Deserialize)]
@@ -236,7 +253,7 @@ pub struct ImportFinishUploadArgs {
     part_tokens: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, ToSchema)]
 #[serde(rename_all = "camelCase")]
 enum ImportFormatArg {
     Csv,
@@ -285,6 +302,131 @@ fn parse_format_arg(
         )?),
     };
     Ok(inner_format)
+}
+
+#[expect(dead_code)]
+#[derive(ToSchema)]
+#[schema(rename_all = "camelCase")]
+struct CreateImportForm {
+    format: ImportFormatArg,
+    #[schema(inline, default = "requireEmpty", nullable = false)]
+    mode: Option<ImportMode>,
+    /// Required for CSV and JSON imports. Omit for ZIP imports.
+    #[schema(nullable = false)]
+    table_name: Option<String>,
+    /// Defaults to the root app.
+    #[schema(nullable = false)]
+    component_path: Option<String>,
+    /// Send this field after all import options.
+    #[schema(format = Binary)]
+    file: String,
+}
+
+/// Create an import job from a file
+#[utoipa::path(
+    post,
+    path = "/imports",
+    tag = "Imports",
+    request_body(content = inline(CreateImportForm), content_type = "multipart/form-data"),
+    responses(
+        (status = 200, body = inline(ImportFinishUploadResponse)),
+        (status = 400, description = "Invalid multipart form or import options"),
+        (status = 403, description = "Permission denied"),
+    ),
+    security(
+        ("Deploy Key" = []),
+        ("OAuth Team Token" = []),
+        ("Team Token" = []),
+        ("OAuth Project Token" = []),
+    ),
+)]
+pub async fn create_import(
+    MtState(st): MtState<LocalAppState>,
+    ExtractIdentity(identity): ExtractIdentity,
+    mut multipart: Multipart,
+) -> Result<impl IntoResponse, HttpResponseError> {
+    identity.require_operation(keybroker::DeploymentOp::ImportBackups)?;
+
+    let mut import = None;
+    let parsed_options = &mut import;
+    let stream = try_stream_block! {
+        let mut fields = Vec::new();
+        let mut file = loop {
+            let field = multipart
+                .next_field()
+                .await
+                .map_err(import_multipart_error)?
+                .context(ErrorMetadata::bad_request(
+                    "ImportFileMissing",
+                    "The multipart form must include a `file` field.",
+                ))?;
+            match field.name() {
+                Some("file") => break field,
+                Some(name @ ("format" | "mode" | "tableName" | "componentPath")) => {
+                    let name = name.to_owned();
+                    let text = field.text().await.map_err(import_multipart_error)?;
+                    fields.push((name, serde_json::Value::String(text)));
+                },
+                _ => {},
+            }
+        };
+        let ImportQueryArgs {
+            table_name,
+            component_path,
+            format,
+            mode,
+        } = ImportQueryArgs::deserialize(MapDeserializer::new(fields.into_iter()))
+            .map_err(|error| {
+                ErrorMetadata::bad_request("InvalidImportOptions", error.to_string())
+            })?;
+        *parsed_options = Some((
+            parse_format_arg(table_name, format)?,
+            mode,
+            ComponentPath::deserialize(component_path.as_deref())?,
+        ));
+
+        while let Some(chunk) = file.chunk().await.map_err(import_multipart_error)? {
+            yield chunk;
+        }
+        drop(file);
+        // A stream error prevents storage from completing the upload.
+        let next_field = multipart.next_field().await.map_err(import_multipart_error)?;
+        anyhow::ensure!(
+            next_field.is_none(),
+            ErrorMetadata::bad_request("ImportFileNotLast", "The `file` field must be last.")
+        );
+    }
+    .boxed();
+    let object_key = st.application.upload_snapshot_import(stream).await?;
+    let (format, mode, component_path) = import.context("Import options were not parsed")?;
+    let id = snapshot_import::start_stored_import(
+        &st.application,
+        identity,
+        format,
+        mode,
+        component_path,
+        object_key,
+        ImportRequestor::SnapshotImport,
+    )
+    .await?;
+    Ok(Json(ImportFinishUploadResponse {
+        import_id: id.encode(),
+    }))
+}
+
+fn import_multipart_error(error: MultipartError) -> anyhow::Error {
+    let metadata = if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        ErrorMetadata::bad_request(
+            "ImportRequestTooLarge",
+            format!(
+                "Import requests must be at most {} bytes.",
+                *MAX_IMPORT_UPLOAD_PART_BYTES,
+            ),
+        )
+    } else {
+        ErrorMetadata::bad_request("InvalidImportForm", error.body_text())
+    };
+    anyhow::Error::from(error).context(metadata)
 }
 
 pub async fn import(
@@ -375,7 +517,7 @@ pub async fn import_upload_part(
     Ok(Json(token.0))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportFinishUploadResponse {
     pub import_id: String,

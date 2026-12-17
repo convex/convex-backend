@@ -550,6 +550,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create an import job from a file */
+        post: operations["create_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/imports/{id}": {
         parameters: {
             query?: never;
@@ -1180,6 +1197,8 @@ export interface components {
         ImportError: {
             message: string;
         };
+        /** @enum {string} */
+        ImportFormatArg: "csv" | "jsonLines" | "jsonArray" | "zip";
         ImportJob: components["schemas"]["ImportJobState"] & {
             importId: string;
             /** Format: date-time */
@@ -1661,6 +1680,7 @@ export type ExcludedTag = components['schemas']['ExcludedTag'];
 export type GetCanonicalUrlsResponse = components['schemas']['GetCanonicalUrlsResponse'];
 export type GetCurrentUsageResponse = components['schemas']['GetCurrentUsageResponse'];
 export type ImportError = components['schemas']['ImportError'];
+export type ImportFormatArg = components['schemas']['ImportFormatArg'];
 export type ImportJob = components['schemas']['ImportJob'];
 export type ImportJobState = components['schemas']['ImportJobState'];
 export type ImportPlan = components['schemas']['ImportPlan'];
@@ -2306,6 +2326,58 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    create_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    format: components["schemas"]["ImportFormatArg"];
+                    /** @default requireEmpty */
+                    mode?: "append" | "replace" | "replaceAll" | "requireEmpty";
+                    /** @description Required for CSV and JSON imports. Omit for ZIP imports. */
+                    tableName?: string;
+                    /** @description Defaults to the root app. */
+                    componentPath?: string;
+                    /**
+                     * Format: binary
+                     * @description Send this field after all import options.
+                     */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        importId: string;
+                    };
+                };
+            };
+            /** @description Invalid multipart form or import options */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -12,6 +12,7 @@ use serde::{
     Serialize,
 };
 use sync_types::Timestamp;
+use utoipa::ToSchema;
 use value::{
     codegen_convex_serialization,
     TabletId,
@@ -377,7 +378,16 @@ impl TryFrom<SerializedImportTableCheckpoint> for ImportTableCheckpoint {
 }
 
 #[derive(
-    Debug, Default, Deserialize, Clone, Copy, Eq, PartialEq, strum::EnumString, strum::Display,
+    Debug,
+    Default,
+    Deserialize,
+    Clone,
+    Copy,
+    Eq,
+    PartialEq,
+    strum::EnumString,
+    strum::Display,
+    ToSchema,
 )]
 #[serde(rename_all = "camelCase")]
 pub enum ImportMode {

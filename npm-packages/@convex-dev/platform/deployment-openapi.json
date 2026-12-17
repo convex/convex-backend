@@ -1230,6 +1230,101 @@
         ]
       }
     },
+    "/imports": {
+      "post": {
+        "tags": [
+          "Imports"
+        ],
+        "summary": "Create an import job from a file",
+        "operationId": "create_import",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "format",
+                  "file"
+                ],
+                "properties": {
+                  "format": {
+                    "$ref": "#/components/schemas/ImportFormatArg"
+                  },
+                  "mode": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "append",
+                          "replace",
+                          "replaceAll",
+                          "requireEmpty"
+                        ]
+                      }
+                    ],
+                    "default": "requireEmpty"
+                  },
+                  "tableName": {
+                    "type": "string",
+                    "description": "Required for CSV and JSON imports. Omit for ZIP imports."
+                  },
+                  "componentPath": {
+                    "type": "string",
+                    "description": "Defaults to the root app."
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Send this field after all import options."
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "importId"
+                  ],
+                  "properties": {
+                    "importId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid multipart form or import options"
+          },
+          "403": {
+            "description": "Permission denied"
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      }
+    },
     "/imports/{id}": {
       "get": {
         "tags": [
@@ -2928,6 +3023,15 @@
             "type": "string"
           }
         }
+      },
+      "ImportFormatArg": {
+        "type": "string",
+        "enum": [
+          "csv",
+          "jsonLines",
+          "jsonArray",
+          "zip"
+        ]
       },
       "ImportJob": {
         "allOf": [
