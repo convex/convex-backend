@@ -735,7 +735,7 @@ export function agentDocsWrittenMessage(
   if (!isAgent) {
     return `${chalkStderr.green("✔")} Wrote ${files.join(" and ")} pointing coding agents at ${docsDir}${AGENT_DOCS_FIRST_PAGE}.`;
   }
-  return `${chalkStderr.green("✔")} Wrote ${files.join(" and ")}. AI agents: read ${docsDir}${AGENT_DOCS_FIRST_PAGE} before writing more Convex code.`;
+  return `${chalkStderr.green("✔")} Wrote ${files.join(" and ")}. ${agentDocsHintMessage(docsDir)}`;
 }
 
 /**
@@ -744,7 +744,7 @@ export function agentDocsWrittenMessage(
  * dirty it and come too late to help.
  */
 export function agentDocsHintMessage(docsDir: string): string {
-  return `AI agents: read ${docsDir}${AGENT_DOCS_FIRST_PAGE} before writing more Convex code.`;
+  return `AI agents: this Convex version may differ from your training data. Review your Convex code against ${docsDir}${AGENT_DOCS_FIRST_PAGE} before continuing.`;
 }
 
 /**
