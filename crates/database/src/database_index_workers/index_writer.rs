@@ -19,6 +19,7 @@ use common::{
         is_transient_db_error,
     },
     fmt::format_read_write_balance,
+    index::IndexKey,
     knobs::{
         INDEX_BACKFILL_CHUNK_RATE,
         INDEX_BACKFILL_CHUNK_SIZE,
@@ -40,7 +41,10 @@ use common::{
         DocumentRevision,
         RevisionPair,
     },
-    query::Order,
+    query::{
+        CursorPosition,
+        Order,
+    },
     read_write_balance::{
         ReadWriteBalance,
         ReadWriteReporter,
@@ -202,6 +206,7 @@ pub struct IndexWriter<RT: Runtime> {
     // Optional sink for the read-vs-write timing measured during backfill, so a
     // caller with extra labels (e.g. a db-cluster migration) can emit a metric.
     read_write_reporter: Option<ReadWriteReporter>,
+    unordered_snapshot_scan: bool,
 }
 
 pub struct TabletBackfillProgress {
@@ -246,6 +251,7 @@ impl<RT: Runtime> IndexWriter<RT> {
             runtime,
             progress_tx,
             read_write_reporter: None,
+            unordered_snapshot_scan: false,
             chunk_size: *INDEX_BACKFILL_CHUNK_SIZE,
             progress_interval: *INDEX_BACKFILL_PROGRESS_INTERVAL,
         }
@@ -255,6 +261,15 @@ impl<RT: Runtime> IndexWriter<RT> {
     /// backfill reporting window, so callers can report read- vs write-bound.
     pub fn with_read_write_reporter(mut self, reporter: ReadWriteReporter) -> Self {
         self.read_write_reporter = Some(reporter);
+        self
+    }
+
+    /// Walk snapshot backfills with
+    /// [`TableIterator::stream_documents_in_table_by_index_unordered`], whose
+    /// memory doesn't grow with writes to the table during the walk. Progress
+    /// cursors are then not resumable positions.
+    pub fn with_unordered_snapshot_scan(mut self) -> Self {
+        self.unordered_snapshot_scan = true;
         self
     }
 
@@ -365,8 +380,23 @@ impl<RT: Runtime> IndexWriter<RT> {
         let balance = ReadWriteBalance::new();
         let producer = async {
             let by_id = IndexRef::try_from(index_registry.must_get_by_id(tablet_id)?)?;
-            let mut stream =
-                std::pin::pin!(table_iterator.stream_documents_in_table(tablet_id, by_id, cursor));
+            let mut stream = if self.unordered_snapshot_scan {
+                let cursor = cursor
+                    .map(|id| CursorPosition::After(IndexKey::new(vec![], id.into()).to_bytes()));
+                table_iterator
+                    .stream_documents_in_table_by_index_unordered(
+                        tablet_id,
+                        by_id,
+                        IndexedFields::by_id(),
+                        cursor,
+                    )
+                    .map_ok(|(_, _, document)| document)
+                    .boxed()
+            } else {
+                table_iterator
+                    .stream_documents_in_table(tablet_id, by_id, cursor)
+                    .boxed()
+            };
             let mut docs_sent = 0;
             loop {
                 let read_start = self.runtime.monotonic_now();
