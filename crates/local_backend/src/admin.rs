@@ -1,5 +1,8 @@
 use authentication::application_auth::ApplicationAuth;
-use common::runtime::Runtime;
+use common::{
+    runtime::Runtime,
+    types::RawDeploymentCredential,
+};
 use errors::ErrorMetadataAnyhowExt;
 use keybroker::{
     bad_admin_key_error,
@@ -10,7 +13,7 @@ use keybroker::{
 pub async fn must_be_admin_from_key<RT: Runtime>(
     app_auth: &ApplicationAuth<RT>,
     instance_name: String,
-    admin_key: String,
+    admin_key: RawDeploymentCredential,
 ) -> anyhow::Result<Identity> {
     let identity = app_auth.check_key(admin_key).await.map_err(|e| {
         if e.is_forbidden() {

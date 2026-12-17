@@ -40,7 +40,10 @@ use common::{
         ExtractRequestMetadata,
         HttpResponseError,
     },
-    types::IndexDiff,
+    types::{
+        IndexDiff,
+        RawDeploymentCredential,
+    },
 };
 use database::{
     IndexModel,
@@ -193,7 +196,7 @@ impl TryFrom<IndexMetadata<TableName>> for IndexMetadataResponse {
 #[serde(rename_all = "camelCase")]
 pub struct PrepareSchemaArgs {
     bundle: ModuleJson,
-    pub admin_key: String,
+    pub admin_key: RawDeploymentCredential,
     dry_run: Option<bool>,
 }
 

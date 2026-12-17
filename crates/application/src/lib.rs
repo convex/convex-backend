@@ -152,6 +152,7 @@ use common::{
         NodeDependency,
         ObjectKey,
         QueryInvocation,
+        RawDeploymentCredential,
         RepeatableTimestamp,
         TableName,
         Timestamp,
@@ -3614,7 +3615,10 @@ impl<RT: Runtime> Application<RT> {
     ) -> anyhow::Result<Identity> {
         let identity = match token {
             AuthenticationToken::Admin(token, acting_as) => {
-                let admin_identity = self.app_auth().check_key(token.to_string()).await?;
+                let admin_identity = self
+                    .app_auth()
+                    .check_key(RawDeploymentCredential::new(token))
+                    .await?;
 
                 match acting_as {
                     Some(acting_user) => {

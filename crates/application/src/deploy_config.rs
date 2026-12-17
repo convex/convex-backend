@@ -59,6 +59,7 @@ use common::{
         IndexName,
         ModuleEnvironment,
         NodeDependency,
+        RawDeploymentCredential,
         RepeatableTimestamp,
         Timestamp,
         UdfType,
@@ -1357,7 +1358,7 @@ fn validate_component_args_size(
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct StartPushRequest {
-    pub admin_key: String,
+    pub admin_key: RawDeploymentCredential,
 
     pub functions: String,
 

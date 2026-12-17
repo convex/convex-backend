@@ -49,6 +49,7 @@ use common::{
         LegacyAdminKey,
         MemberId,
         PersistenceVersion,
+        RawDeploymentCredential,
         TeamId,
     },
 };
@@ -1055,7 +1056,11 @@ impl KeyBroker {
         self.decode_admin_key(encrypted_part).is_ok()
     }
 
-    pub fn classify_deployment_credential(&self, credential: String) -> DeploymentCredential {
+    pub fn classify_deployment_credential(
+        &self,
+        credential: RawDeploymentCredential,
+    ) -> DeploymentCredential {
+        let credential = credential.into_string();
         let parts = split_admin_key(&credential);
         let payload = parts.map_or(credential.as_str(), |(_, payload)| payload);
         match self.decode_admin_key(payload) {
@@ -1078,6 +1083,22 @@ impl KeyBroker {
                     .decode_proto(ADMIN_KEY_VERSION, encrypted_part)
                     .inspect(|_| log_legacy_admin_key())
             })
+    }
+
+    pub fn check_legacy_admin_key(
+        &self,
+        key: &LegacyAdminKey,
+        now: SystemTime,
+    ) -> anyhow::Result<Identity> {
+        let identity = self.check_admin_key(key.as_str(), now)?;
+        anyhow::ensure!(identity.is_admin(), "Expected a legacy admin key");
+        Ok(identity)
+    }
+
+    pub fn check_system_key(&self, key: &SystemKey, now: SystemTime) -> anyhow::Result<Identity> {
+        let identity = self.check_admin_key(key.as_str(), now)?;
+        anyhow::ensure!(identity.is_system(), "Expected a system key");
+        Ok(identity)
     }
 
     pub fn check_admin_key(&self, key: &str, now: SystemTime) -> anyhow::Result<Identity> {

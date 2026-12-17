@@ -41,6 +41,10 @@ impl RawDeploymentCredential {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    pub fn into_string(self) -> String {
+        self.0
+    }
 }
 
 impl std::fmt::Debug for RawDeploymentCredential {

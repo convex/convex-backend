@@ -2,7 +2,10 @@ use std::sync::Arc;
 use anyhow::Context;
 use common::{
     runtime::Runtime,
-    types::DeploymentCredential,
+    types::{
+        DeploymentCredential,
+        RawDeploymentCredential,
+    },
 };
 use errors::ErrorMetadata;
 use keybroker::{
@@ -44,26 +47,30 @@ impl<RT: Runtime> ApplicationAuth<RT> {
         }
     }
 
-    pub async fn check_key(&self, credential: String) -> anyhow::Result<Identity> {
+    pub async fn check_key(&self, credential: RawDeploymentCredential) -> anyhow::Result<Identity> {
         let credential = self.key_broker.classify_deployment_credential(credential);
         let now = self.rt.system_time();
         tracing::debug!("Checking admin_key/access token at {now:?}");
 
-        let (key, legacy_admin_key) = match &credential {
-            DeploymentCredential::LegacyAdminKey(key) => (key.as_str(), Some(key)),
-            DeploymentCredential::SystemKey(key) => (key.as_str(), None),
+        let (result, legacy_admin_key) = match &credential {
+            DeploymentCredential::LegacyAdminKey(key) => (
+                self.key_broker
+                    .check_legacy_admin_key(key, self.rt.system_time()),
+                Some(key),
+            ),
+            DeploymentCredential::SystemKey(key) => (
+                self.key_broker.check_system_key(key, self.rt.system_time()),
+                None,
+            ),
             DeploymentCredential::AccessToken(_) | DeploymentCredential::DeployKey(_) => {
                 log_deploy_key_use(DeployKeyType::AccessToken);
                 return self.access_token_auth.is_authorized(&credential).await;
             },
         };
-        let result = self
-            .key_broker
-            .check_admin_key(key, self.rt.system_time())
-            .context(ErrorMetadata::unauthenticated(
-                "BadAdminKey",
-                "The provided admin key was invalid for this instance",
-            ));
+        let result = result.context(ErrorMetadata::unauthenticated(
+            "BadAdminKey",
+            "The provided admin key was invalid for this instance",
+        ));
         match &result {
             Ok(Identity::DeploymentAdmin(_)) => {
                 log_deploy_key_use(DeployKeyType::Legacy);

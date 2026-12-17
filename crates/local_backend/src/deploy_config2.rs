@@ -38,7 +38,10 @@ use common::{
         HttpResponseError,
     },
     schemas::TableValidationOutcome,
-    types::Timestamp,
+    types::{
+        RawDeploymentCredential,
+        Timestamp,
+    },
 };
 use errors::{
     ErrorMetadata,
@@ -493,7 +496,7 @@ const DEFAULT_SCHEMA_TIMEOUT_MS: u32 = 10_000;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WaitForSchemaRequest {
-    admin_key: String,
+    admin_key: RawDeploymentCredential,
     schema_change: SerializedSchemaChange,
     timeout_ms: Option<u32>,
 }
@@ -524,7 +527,7 @@ pub async fn wait_for_schema(
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FinishPushRequest {
-    pub admin_key: String,
+    pub admin_key: RawDeploymentCredential,
     start_push: SerializedStartPushResponse,
     pub dry_run: bool,
     pub message: Option<String>,
@@ -539,7 +542,7 @@ pub async fn finish_push_internal(
     let identity = must_be_admin_from_key(
         st.application.app_auth(),
         st.instance_name.clone(),
-        req.admin_key.clone(),
+        req.admin_key,
     )
     .await?;
     identity.require_operation(keybroker::DeploymentOp::Deploy)?;
@@ -577,7 +580,7 @@ pub async fn finish_push(
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportPushCompletedRequest {
-    admin_key: String,
+    admin_key: RawDeploymentCredential,
     spans: Vec<SerializedCompletedSpan>,
 }
 
@@ -588,7 +591,7 @@ pub async fn report_push_completed(
     let identity = must_be_admin_from_key(
         st.application.app_auth(),
         st.instance_name.clone(),
-        req.admin_key.clone(),
+        req.admin_key,
     )
     .await?;
     identity.require_operation(keybroker::DeploymentOp::Deploy)?;

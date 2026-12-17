@@ -24,7 +24,10 @@ use common::{
         ExtractRequestMetadata,
         HttpResponseError,
     },
-    types::ModuleEnvironment,
+    types::{
+        ModuleEnvironment,
+        RawDeploymentCredential,
+    },
     version::Version,
 };
 use errors::{
@@ -66,7 +69,7 @@ use crate::{
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GetConfigRequest {
-    pub admin_key: String,
+    pub admin_key: RawDeploymentCredential,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -125,7 +128,7 @@ pub struct BundledModuleInfoJson {
 pub struct ConfigJson {
     pub config: ConfigFile,
     pub modules: Vec<ModuleJson>,
-    pub admin_key: String,
+    pub admin_key: RawDeploymentCredential,
     pub udf_server_version: String,
     // None when there is no schema file.
     pub schema_id: Option<String>,
