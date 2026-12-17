@@ -728,9 +728,13 @@ export function WaitForDeploymentApi({
           sizeClass,
         )}
       >
-        <Callout variant="error" className="flex-col">
-          <p className="font-semibold">Could not connect to this deployment.</p>
-          {errorMessage && <p>{errorMessage}</p>}
+        <Callout variant="error">
+          <div className="flex flex-col">
+            <p className="font-semibold">
+              Could not connect to this deployment.
+            </p>
+            {errorMessage && <p>{errorMessage}</p>}
+          </div>
         </Callout>
         <Button onClick={() => router.reload()}>Try again</Button>
       </div>
