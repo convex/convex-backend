@@ -1,6 +1,5 @@
 import React, { ReactNode, useContext } from "react";
 import { HamburgerMenuIcon } from "@radix-ui/react-icons";
-import { useMeasure } from "react-use";
 import {
   SettingsSidebar,
   SettingsPageKind,
@@ -18,8 +17,6 @@ export function DeploymentSettingsLayout({
   children: ReactNode;
 }) {
   const sidebar = <SettingsSidebar selectedPage={page} />;
-  const [ref, { width }] = useMeasure<HTMLDivElement>();
-  const isWide = width > 700;
   // Catch errors thrown by the page contents *inside* the layout so the
   // settings sidebar stays mounted — without this the outer
   // ErrorBoundary in `_app.tsx` replaces the whole settings page and
@@ -29,13 +26,14 @@ export function DeploymentSettingsLayout({
 
   return (
     <PageContent>
-      <div
-        className="flex size-full max-h-full flex-col overflow-y-hidden"
-        ref={ref}
-      >
-        {isWide ? (
+      <div className="@container flex size-full max-h-full flex-col overflow-y-hidden">
+        {/* The layout is picked with a container query so the first paint
+            after navigating between settings pages already matches the
+            width. */}
+        <div className="hidden @min-[700px]:block">
           <SettingsMenuHeader />
-        ) : (
+        </div>
+        <div className="@min-[700px]:hidden">
           <Popover
             placement="bottom-start"
             className="bg-background-secondary"
@@ -44,10 +42,10 @@ export function DeploymentSettingsLayout({
           >
             {sidebar}
           </Popover>
-        )}
+        </div>
         {/* Make space for the header above */}
         <div className="flex size-full overflow-y-hidden">
-          {isWide && sidebar}
+          <div className="hidden h-full @min-[700px]:flex">{sidebar}</div>
           <div className="scrollbar flex w-full min-w-88 grow overflow-auto">
             <div className="flex h-fit grow flex-col gap-6 p-6 sm:max-w-260">
               <ErrorBoundary key={page}>{children}</ErrorBoundary>
