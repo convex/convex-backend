@@ -43,6 +43,7 @@ This section covers core Convex syntax and conventions. **Only open another guid
 - **Pagination:** Import \`paginationOptsValidator\` from \`"convex/server"\`. Accept \`args: { paginationOpts: paginationOptsValidator, ... }\` and return \`await ctx.db.query("t").withIndex(...).order("desc").paginate(args.paginationOpts)\`. On React: \`const { results, status, loadMore } = usePaginatedQuery(api.mod.fn, { ... }, { initialNumItems: 20 });\`.
 - **Internal functions, scheduling & actions:** For your own app functions, pass \`internal.*\` (not \`api.*\`) to \`ctx.scheduler.runAfter(delayMs, fn, args)\` / \`runAt\` and \`ctx.runQuery\` / \`ctx.runMutation\` / \`ctx.runAction\`; use \`components.*\` when calling mounted Convex components. Always \`await\` promises. Put \`"use node";\` in a dedicated file only for Node actions. Share query/mutation logic via plain TypeScript helpers rather than \`ctx.runQuery\`/\`ctx.runMutation\`, and avoid sequential \`runQuery\`/\`runMutation\` loops in actions.
 - **Auth & typed env:** Derive the current user server-side from \`await ctx.auth.getUserIdentity()\`; never trust a client-supplied \`userId\`. Declare env vars in \`convex/convex.config.ts\` (\`defineApp({ env: { KEY: v.string() } })\`) and read them via \`import { env } from "./_generated/server"\` instead of \`process.env\`.
+- **Sign-in:** In a new app, use Convex Auth (\`npm install @convex-dev/auth\`), including for passwords and for an HTTP API. Never write your own password hashing, session tokens or \`sessions\` table. Convex Auth needs no keys or secrets; follow \`auth/convex-auth/getting-started.mdx\`. If the app already has an auth provider, keep it.
 - **Components:** \`npm install\` the package, read \`node_modules/@convex-dev/<name>/README.md\`, mount in \`convex/convex.config.ts\` (\`const app = defineApp(); app.use(comp); export default app;\`), and expose authorized wrapper functions in \`convex/\`.
 - **React + Vite client:** \`const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL as string);\` wrap \`<App />\` in \`<ConvexProvider client={convex}>\`. Import \`useQuery\`, \`useMutation\`, \`useAction\`, \`usePaginatedQuery\` from \`"convex/react"\`, \`api\` from \`"../convex/_generated/api"\`, and \`Id\`, \`Doc\` from \`"../convex/_generated/dataModel"\`.
 `;
@@ -78,6 +79,7 @@ export const KEY_DOCS_GROUPS = [
     "Auth, search, files & AI",
     [
       "auth/convex-auth/getting-started.mdx",
+      "auth/convex-auth/methods/username-password.mdx",
       "auth/convex-auth/methods/username-passkey.mdx",
       "search/text-search.mdx",
       "search/vector-search.mdx",
