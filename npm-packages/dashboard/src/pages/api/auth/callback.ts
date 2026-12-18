@@ -1,6 +1,6 @@
 import { NextApiRequest, NextApiResponse } from "next";
 import { WorkOS } from "@workos-inc/node";
-import { captureException, captureMessage } from "@sentry/nextjs";
+import { captureException, captureMessage, startSpan } from "@sentry/nextjs";
 import {
   createSessionCookie,
   deleteOAuthNonceCookie,
@@ -56,16 +56,20 @@ export default async function handler(
   }
 
   try {
-    const authenticateResponse = await withWorkOSTimeout(
-      "authenticateWithCode",
-      workos.userManagement.authenticateWithCode({
-        clientId: process.env.WORKOS_CLIENT_ID || "",
-        code,
-        session: {
-          sealSession: true,
-          cookiePassword: process.env.WORKOS_COOKIE_PASSWORD,
-        },
-      }),
+    const authenticateResponse = await startSpan(
+      { name: "authenticateWithCode", op: "workos" },
+      () =>
+        withWorkOSTimeout(
+          "authenticateWithCode",
+          workos.userManagement.authenticateWithCode({
+            clientId: process.env.WORKOS_CLIENT_ID || "",
+            code,
+            session: {
+              sealSession: true,
+              cookiePassword: process.env.WORKOS_COOKIE_PASSWORD,
+            },
+          }),
+        ),
     );
 
     const { sealedSession, authenticationMethod } = authenticateResponse;
