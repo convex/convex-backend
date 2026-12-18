@@ -119,10 +119,37 @@ function encodeChunk(uint8: Uint8Array, start: number, end: number) {
   return output.join("");
 }
 
+function getNativeToBase64() {
+  const encode = (
+    Uint8Array.prototype as Uint8Array & { toBase64?: () => string }
+  ).toBase64;
+  if (typeof encode === "function") {
+    // Some experimental implementations ignore the view's byte offset.
+    try {
+      if (encode.call(Uint8Array.of(0, 255, 0).subarray(1, 2)) === "/w==") {
+        return encode;
+      }
+    } catch {
+      // Use the portable encoder if this implementation rejects subarrays.
+    }
+  }
+}
+const nativeToBase64 = getNativeToBase64();
+
 /** @public */
 export function fromByteArray(uint8: Uint8Array): string {
   var tmp;
   var len = uint8.length;
+  // For short inputs the native call can cost more than encoding the bytes.
+  // It requires a real Uint8Array, so keep array-like inputs on the portable path.
+  if (
+    len >= 8 &&
+    typeof nativeToBase64 === "function" &&
+    uint8 instanceof Uint8Array &&
+    ArrayBuffer.isView(uint8)
+  ) {
+    return nativeToBase64.call(uint8);
+  }
   var extraBytes = len % 3; // if we have 1 byte left, pad 2 bytes
   var parts = [];
   var maxChunkLength = 16383; // must be multiple of 3
