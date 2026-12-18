@@ -49,6 +49,7 @@ use database::{
     SystemMetadataModel,
     TableModel,
     TablesTable,
+    MAX_OCC_FAILURES,
 };
 use futures::{
     Future,
@@ -67,6 +68,11 @@ use model::{
     exports::ExportsModel,
     modules::ModuleModel,
     session_requests::SESSION_REQUESTS_TABLE,
+    snapshot_import_parts::{
+        SnapshotImportPartsModel,
+        SNAPSHOT_IMPORT_PARTS_TABLE,
+    },
+    snapshot_imports::SnapshotImportModel,
     source_packages::{
         types::SourcePackageId,
         SourcePackagesTable,
@@ -81,6 +87,7 @@ use tokio::sync::mpsc::{
     Receiver,
 };
 use tokio_stream::wrappers::ReceiverStream;
+use usage_tracking::FunctionUsageTracker;
 use value::{
     ConvexValue,
     ResolvedDocumentId,
@@ -151,6 +158,7 @@ impl<RT: Runtime> SystemTableCleanupWorker<RT> {
             self.cleanup_orphaned_table_namespaces().await?;
             self.cleanup_index_backfills().await?;
             self.cleanup_expired_exports().await?;
+            self.cleanup_import_uploads().await?;
             self.cleanup_unused_source_packages().await?;
 
             // _session_requests are used to make mutations idempotent.
@@ -492,6 +500,62 @@ impl<RT: Runtime> SystemTableCleanupWorker<RT> {
         self.database.commit(tx, "system_table_cleanup").await?;
         if num_deleted > 0 {
             tracing::info!("Deleted {num_deleted} expired snapshots");
+        }
+        Ok(())
+    }
+
+    async fn cleanup_import_uploads(&self) -> anyhow::Result<()> {
+        let now = CreationTime::try_from(*self.database.now_ts_for_reads())?;
+        let limit = (*SYSTEM_TABLE_CLEANUP_CHUNK_SIZE).max(1);
+        loop {
+            let (_, expired, _) = self
+                .database
+                .execute_with_occ_retries(
+                    Identity::system(),
+                    FunctionUsageTracker::new(),
+                    MAX_OCC_FAILURES,
+                    "expire_import_uploads",
+                    |tx| {
+                        async move {
+                            SnapshotImportModel::new(tx)
+                                .expire_uploads(now, *MAX_IMPORT_AGE, limit)
+                                .await
+                        }
+                        .into()
+                    },
+                )
+                .await?;
+            if expired < limit {
+                break;
+            }
+        }
+
+        let mut cursor = None;
+        loop {
+            let (_, batch, _) = self
+                .database
+                .execute_with_occ_retries(
+                    Identity::system(),
+                    FunctionUsageTracker::new(),
+                    MAX_OCC_FAILURES,
+                    "cleanup_import_parts",
+                    |tx| {
+                        async move {
+                            SnapshotImportPartsModel::new(tx)
+                                .cleanup_batch(cursor, limit)
+                                .await
+                        }
+                        .into()
+                    },
+                )
+                .await?;
+            let Some((next_cursor, deleted)) = batch else {
+                break;
+            };
+            cursor = next_cursor;
+            if deleted > 0 {
+                log_system_table_cleanup_rows(&SNAPSHOT_IMPORT_PARTS_TABLE, deleted);
+            }
         }
         Ok(())
     }

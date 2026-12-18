@@ -1,6 +1,12 @@
-use std::sync::{
-    Arc,
-    LazyLock,
+use std::{
+    ops::Bound::{
+        Excluded,
+        Unbounded,
+    },
+    sync::{
+        Arc,
+        LazyLock,
+    },
 };
 
 use common::{
@@ -26,6 +32,10 @@ use value::{
 };
 
 use crate::{
+    snapshot_imports::{
+        types::ImportState,
+        SnapshotImportModel,
+    },
     SystemIndex,
     SystemTable,
 };
@@ -143,5 +153,51 @@ impl<'a, RT: Runtime> SnapshotImportPartsModel<'a, RT> {
             .eq(&[import_id.to_string().as_str()])?
             .all()
             .await
+    }
+
+    pub async fn cleanup_batch(
+        &mut self,
+        cursor: Option<DeveloperDocumentId>,
+        limit: usize,
+    ) -> anyhow::Result<Option<(Option<DeveloperDocumentId>, usize)>> {
+        let index = &*SNAPSHOT_IMPORT_PARTS_BY_IMPORT_ID_AND_PART_NUMBER;
+        let previous_import_id = cursor.map(|id| id.to_string());
+        let lower_bound = previous_import_id
+            .as_deref()
+            .map_or(Unbounded, |id| Excluded([id]));
+        let (first, _) = self
+            .tx
+            .query_system(TableNamespace::Global, index)?
+            .range((lower_bound, Unbounded))?
+            .build()
+            .next_page(1)
+            .await?;
+        let Some(first) = first.first() else {
+            return Ok(None);
+        };
+        let import_id = first.import_id;
+        if SnapshotImportModel::new(self.tx)
+            .get(import_id)
+            .await?
+            .is_some_and(|import| matches!(import.state, ImportState::Uploading { .. }))
+        {
+            return Ok(Some((Some(import_id), 0)));
+        }
+
+        let (mut parts, _) = self
+            .tx
+            .query_system(TableNamespace::Global, index)?
+            .eq(&[import_id.to_string().as_str()])?
+            .build()
+            .next_page(limit)
+            .await?;
+        // Cached index reads can return more documents than the requested page size.
+        parts.truncate(limit);
+        for part in &parts {
+            SystemMetadataModel::new_global(self.tx)
+                .delete(part.id())
+                .await?;
+        }
+        Ok(Some((cursor, parts.len())))
     }
 }

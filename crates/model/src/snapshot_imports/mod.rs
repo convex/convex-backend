@@ -1,9 +1,13 @@
-use std::sync::Arc;
+use std::{
+    sync::Arc,
+    time::Duration,
+};
 
 use anyhow::Context;
 use common::{
     components::ComponentPath,
     document::{
+        CreationTime,
         ParseDocument,
         ParsedDocument,
     },
@@ -262,6 +266,37 @@ impl<'a, RT: Runtime> SnapshotImportModel<'a, RT> {
     ) -> anyhow::Result<()> {
         self.update_state(id, move |_| ImportState::Failed(error_message))
             .await
+    }
+
+    pub async fn expire_uploads(
+        &mut self,
+        now: CreationTime,
+        max_age: Duration,
+        limit: usize,
+    ) -> anyhow::Result<usize> {
+        let query =
+            common::query::Query::full_table_scan(SNAPSHOT_IMPORTS_TABLE.clone(), Order::Asc)
+                .filter(Expression::Eq(
+                    Box::new(Expression::Field("state.state".parse()?)),
+                    Box::new(Expression::Literal(maybe_val!("uploading"))),
+                ));
+        let mut query_stream = ResolvedQuery::new(self.tx, TableNamespace::Global, query)?;
+        let mut expired = 0;
+        while expired < limit
+            && let Some(import) = query_stream.next(self.tx, None).await?
+        {
+            let age =
+                Duration::from_millis((f64::from(now) - f64::from(import.creation_time())) as u64);
+            if age > max_age {
+                self.fail_import(
+                    import.id().developer_id,
+                    "Import upload expired. Start a new import to try again.".to_string(),
+                )
+                .await?;
+                expired += 1;
+            }
+        }
+        Ok(expired)
     }
 
     pub async fn checkpoint_tablet_created(
