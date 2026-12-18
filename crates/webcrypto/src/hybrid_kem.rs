@@ -224,7 +224,9 @@ impl Scalar {
 
     /// `ElementToSharedSecret(Exp(element, self))`: the Diffie-Hellman shared
     /// secret. `element` is the peer's public key, which must have length
-    /// `Nelem`. Fails if `element` does not encode a group element.
+    /// `Nelem`. Fails if `element` does not encode a group element. For
+    /// X25519, the failing elements are the low-order points, whose shared
+    /// secret is all zero.
     fn shared_secret(&self, element: &[u8]) -> Result<Vec<u8>> {
         match self {
             Scalar::Nist(key) => {
@@ -248,19 +250,26 @@ impl Scalar {
             },
             Scalar::X25519(scalar) => {
                 let mut shared_secret = [0; X25519_LEN];
-                // N.B.: we ignore `aws_lc_sys::X25519`'s return value, which
-                // only indicates an all-zero output. RFC 7748's X25519 function
-                // is total; the hybrid KEM ignores this condition and combines
-                // the output as usual.
-                //
                 // SAFETY: All three pointers are to 32-byte arrays.
-                unsafe {
+                let nonzero = unsafe {
                     aws_lc_sys::X25519(
                         shared_secret.as_mut_ptr(),
                         scalar.as_ptr(),
                         <&[u8; X25519_LEN]>::try_from(element)?.as_ptr(),
                     )
                 };
+                // `X25519` returns 0 exactly when the shared secret is all
+                // zero, which it checks in constant time. RFC 7748 Section 6.1
+                // permits aborting here, and the CG framework lets `Exp` fail
+                // on an invalid element. Node and Chrome both fail, so a
+                // ciphertext or encapsulation key they reject fails here too.
+                ensure!(
+                    nonzero == 1,
+                    Error::dom(
+                        "X25519 element is a low-order point",
+                        DOMExceptionName::OperationError,
+                    )
+                );
                 Ok(shared_secret.to_vec())
             },
         }
