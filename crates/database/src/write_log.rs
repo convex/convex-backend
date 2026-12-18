@@ -1166,7 +1166,9 @@ impl PendingWrites {
     fn database_index_conflict(&self, reads: &ReadSet) -> Option<ConflictingReadWithWriteSource> {
         reads.iter_indexed().find_map(|(index, index_reads)| {
             let pending = self.by_database_index.get(index)?;
-            let (index_key, writer) = pending.overlaps(&index_reads.intervals)?;
+            let (index_key, writer) = pending
+                .overlaps(&index_reads.intervals)
+                .or_else(|| pending.overlaps(&index_reads.derived_intervals))?;
             Some(ConflictingReadWithWriteSource {
                 read: ConflictingRead {
                     index: index.clone(),

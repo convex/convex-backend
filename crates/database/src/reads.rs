@@ -1,6 +1,7 @@
 //! Read set tracking for an active transaction
 use std::{
     any::Any,
+    borrow::Cow,
     collections::BTreeMap,
     mem,
     ops::Bound,
@@ -67,11 +68,53 @@ static READ_SET_CAPTURE_BACKTRACES: LazyLock<bool> =
 #[derive(Debug, Clone)]
 pub struct IndexReads {
     pub fields: IndexedFields,
+    /// Reads the function made itself, other than those `derived_intervals`
+    /// already covered when they were made. These count toward the query
+    /// limit.
     pub intervals: IntervalSet,
+    /// Reads that only take part in conflict checks: dependencies taken on
+    /// the function's behalf (see
+    /// [`TransactionReadSet::record_indexed_derived`]), and the reads of a
+    /// function that ran in its own transaction, which arrive with their own
+    /// count. May overlap `intervals`.
+    pub derived_intervals: IntervalSet,
     pub stack_traces: Option<Vec<(Interval, StackTrace)>>,
 }
 
 impl IndexReads {
+    pub fn contains(&self, index_key: &[u8]) -> bool {
+        self.intervals.contains(index_key) || self.derived_intervals.contains(index_key)
+    }
+
+    /// The union of the direct and derived intervals. Borrows when only one
+    /// kind is present, which is the common case.
+    pub fn all_intervals(&self) -> Cow<'_, IntervalSet> {
+        if self.derived_intervals.is_empty() {
+            return Cow::Borrowed(&self.intervals);
+        }
+        if self.intervals.is_empty() {
+            return Cow::Borrowed(&self.derived_intervals);
+        }
+        let mut all = self.intervals.clone();
+        for interval in self.derived_intervals.iter() {
+            all.add(interval);
+        }
+        Cow::Owned(all)
+    }
+
+    /// The indexed fields and [`Self::all_intervals`], without copying either.
+    pub fn into_fields_and_all_intervals(self) -> (IndexedFields, IntervalSet) {
+        let (mut all, rest) = if self.intervals.len() >= self.derived_intervals.len() {
+            (self.intervals, self.derived_intervals)
+        } else {
+            (self.derived_intervals, self.intervals)
+        };
+        for interval in rest {
+            all.add(interval);
+        }
+        (self.fields, all)
+    }
+
     /// The stack traces of the reads that cover `index_key`, or `None` if
     /// backtraces aren't being collected.
     pub(crate) fn stack_traces_covering(&self, index_key: &[u8]) -> Option<Vec<StackTrace>> {
@@ -88,7 +131,7 @@ impl IndexReads {
 
 impl HeapSize for IndexReads {
     fn heap_size(&self) -> usize {
-        self.fields.heap_size() + self.intervals.heap_size()
+        self.fields.heap_size() + self.intervals.heap_size() + self.derived_intervals.heap_size()
     }
 }
 
@@ -178,7 +221,7 @@ impl ReadSet {
             for write in updates.range((Bound::Excluded(from), Bound::Included(to))) {
                 for update in &write.index_updates {
                     for index_key in update.update.iter() {
-                        if index_reads.intervals.contains(index_key) {
+                        if index_reads.contains(index_key) {
                             return Some(ConflictingReadWithWriteSource {
                                 read: ConflictingRead {
                                     index: index.clone(),
@@ -231,6 +274,36 @@ fn iter_indexes_for_table<T>(
         .take_while(move |(index, _)| *index.table() == tablet_id)
 }
 
+/// Adds the `intervals` that `covered` doesn't already contain to `set`,
+/// moving a whole [`IntervalSet`] into an empty `set` rather than
+/// re-inserting its intervals one at a time. Every interval gets a stack
+/// trace, whether or not it was added.
+fn add_intervals(
+    set: &mut IntervalSet,
+    mut intervals: impl IntoIterator<Item = Interval> + 'static,
+    covered: &IntervalSet,
+    stack_traces: &mut Option<Vec<(Interval, StackTrace)>>,
+) {
+    if set.is_empty()
+        && covered.is_empty()
+        && let Some(intervals) = (&mut intervals as &mut dyn Any).downcast_mut::<IntervalSet>()
+    {
+        *set = mem::take(intervals);
+        if let Some(stack_traces) = stack_traces {
+            stack_traces.extend(set.iter().map(|interval| (interval, StackTrace::new())));
+        }
+        return;
+    }
+    for interval in intervals {
+        if let Some(stack_traces) = stack_traces {
+            stack_traces.push((interval.clone(), StackTrace::new()));
+        }
+        if covered.is_empty() || !covered.contains_interval(interval.as_ref()) {
+            set.add(interval);
+        }
+    }
+}
+
 /// Tracks the read set for the current transaction. Records successful reads as
 /// well as missing documents so we can ensure future reads in this transaction
 /// are consistent against the current snapshot.
@@ -242,7 +315,9 @@ fn iter_indexes_for_table<T>(
 pub struct TransactionReadSet {
     read_set: ReadSet,
 
-    // Pre-computed sum of all of the `IntervalSet`'s sizes.
+    // The reads counted toward the query limit: the size of every index's
+    // direct `intervals`, plus the counts reported with the reads merged by
+    // `merge_function_reads`.
     num_intervals: usize,
 
     user_tx_size: TransactionReadSize,
@@ -276,56 +351,46 @@ impl TransactionReadSet {
         &self.read_set
     }
 
+    /// Adds `direct` and `derived` reads of an index, adjusting `num_intervals`
+    /// by the change in the index's number of direct intervals.
     fn _record_indexed(
         &mut self,
         index_name: TabletIndexName,
         fields: IndexedFields,
-        mut intervals: impl IntoIterator<Item = Interval> + 'static,
-    ) -> (usize, usize) {
-        self.read_set.indexed.mutate_entry_or_insert_with(
-            index_name.clone(),
-            || IndexReads {
-                fields: fields.clone(),
-                intervals: IntervalSet::new(),
-                stack_traces: (*READ_SET_CAPTURE_BACKTRACES).then_some(vec![]),
-            },
-            |reads| {
-                let IndexReads {
-                    intervals: range_set,
-                    stack_traces,
-                    fields: existing_fields,
-                } = reads;
-
-                assert_eq!(
-                    *existing_fields, fields,
-                    "trying to change index fields for index {index_name:?}!"
-                );
-
-                let range_num_intervals_before = range_set.len();
-                if range_set.is_empty()
-                    && let Some(intervals) =
-                        (&mut intervals as &mut dyn Any).downcast_mut::<IntervalSet>()
-                {
-                    // optimization: reuse the existing IntervalSet
-                    *range_set = mem::take(intervals);
-                    if let Some(stack_traces) = stack_traces.as_mut() {
-                        for interval in range_set.iter() {
-                            stack_traces.push((interval, StackTrace::new()));
-                        }
-                    }
-                } else {
-                    for interval in intervals {
-                        if let Some(stack_traces) = stack_traces.as_mut() {
-                            stack_traces.push((interval.clone(), StackTrace::new()));
-                        }
-                        range_set.add(interval);
-                    }
-                }
-                let range_num_intervals_after = range_set.len();
-
-                (range_num_intervals_before, range_num_intervals_after)
-            },
-        )
+        direct: impl IntoIterator<Item = Interval> + 'static,
+        derived: impl IntoIterator<Item = Interval> + 'static,
+    ) {
+        let (num_direct_before, num_direct_after) =
+            self.read_set.indexed.mutate_entry_or_insert_with(
+                index_name.clone(),
+                || IndexReads {
+                    fields: fields.clone(),
+                    intervals: IntervalSet::new(),
+                    derived_intervals: IntervalSet::new(),
+                    stack_traces: (*READ_SET_CAPTURE_BACKTRACES).then_some(vec![]),
+                },
+                |reads| {
+                    assert_eq!(
+                        reads.fields, fields,
+                        "trying to change index fields for index {index_name:?}!"
+                    );
+                    let num_direct_before = reads.intervals.len();
+                    add_intervals(
+                        &mut reads.intervals,
+                        direct,
+                        &reads.derived_intervals,
+                        &mut reads.stack_traces,
+                    );
+                    add_intervals(
+                        &mut reads.derived_intervals,
+                        derived,
+                        &IntervalSet::new(),
+                        &mut reads.stack_traces,
+                    );
+                    (num_direct_before, reads.intervals.len())
+                },
+            );
+        self.num_intervals = self.num_intervals + num_direct_after - num_direct_before;
     }
 
     /// Call record_indexed_derived to take a read dependency when the user
@@ -339,10 +404,39 @@ impl TransactionReadSet {
         fields: IndexedFields,
         interval: Interval,
     ) {
-        self._record_indexed(index_name, fields, [interval]);
+        self._record_indexed(index_name, fields, [], [interval]);
     }
 
+    /// Merges reads made against this transaction's snapshot in this process.
+    /// Direct intervals the transaction already holds, or that its derived
+    /// reads cover, aren't counted again.
     pub fn merge(
+        &mut self,
+        reads: ReadSet,
+        user_tx_size: TransactionReadSize,
+        system_tx_size: TransactionReadSize,
+    ) {
+        let (index_reads, search_reads) = reads.consume();
+        for (index_name, index_reads) in index_reads {
+            self._record_indexed(
+                index_name,
+                index_reads.fields,
+                index_reads.intervals,
+                index_reads.derived_intervals,
+            );
+        }
+        for (index_name, search_reads) in search_reads {
+            self.record_search(index_name, search_reads);
+        }
+        self.user_tx_size += user_tx_size;
+        self.system_tx_size += system_tx_size;
+    }
+
+    /// Merges the reads of a function that ran in its own transaction,
+    /// possibly in another process. A serialized read set doesn't say which
+    /// intervals were direct, so they are all kept for conflict checks only
+    /// and counted by `num_intervals`, the function's own count.
+    pub fn merge_function_reads(
         &mut self,
         reads: ReadSet,
         num_intervals: usize,
@@ -351,7 +445,8 @@ impl TransactionReadSet {
     ) {
         let (index_reads, search_reads) = reads.consume();
         for (index_name, index_reads) in index_reads {
-            self._record_indexed(index_name, index_reads.fields, index_reads.intervals);
+            let (fields, intervals) = index_reads.into_fields_and_all_intervals();
+            self._record_indexed(index_name, fields, [], intervals);
         }
         for (index_name, search_reads) in search_reads {
             self.record_search(index_name, search_reads);
@@ -450,11 +545,7 @@ impl TransactionReadSet {
         interval: Interval,
         limits: &TransactionLimits,
     ) -> anyhow::Result<()> {
-        let (num_intervals_before, num_intervals_after) =
-            self._record_indexed(index_name, fields, [interval]);
-
-        self.num_intervals = self.num_intervals.saturating_sub(num_intervals_before);
-        self.num_intervals += num_intervals_after;
+        self._record_indexed(index_name, fields, [interval], []);
         let max_intervals = limits.database_queries;
         if self.num_intervals > max_intervals {
             anyhow::bail!(
@@ -478,7 +569,7 @@ impl TransactionReadSet {
             .read_set
             .indexed
             .iter()
-            .map(|(index, reads)| (reads.intervals.len(), index))
+            .map(|(index, reads)| (reads.all_intervals().len(), index))
             .collect();
         intervals.sort_by_key(|(len, _)| *len);
         let top_three = intervals

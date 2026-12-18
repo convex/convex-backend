@@ -1616,8 +1616,9 @@ pub(crate) async fn capture_context_read_set<RT: Runtime>(
             "context init read non-system table {table_name}?"
         );
         let table_name = table_name.clone();
+        let intervals = reads.all_intervals();
         let Some(hash) = tx
-            .hash_index_interval_no_deps(tablet_index_name, &table_name, &reads.intervals)
+            .hash_index_interval_no_deps(tablet_index_name, &table_name, &intervals)
             .await?
         else {
             return Ok(None);
@@ -1626,7 +1627,7 @@ pub(crate) async fn capture_context_read_set<RT: Runtime>(
             namespace,
             tablet_index_name.clone(),
             table_name,
-            reads.intervals.clone(),
+            intervals.into_owned(),
             hash,
         ));
     }

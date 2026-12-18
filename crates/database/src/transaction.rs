@@ -605,7 +605,7 @@ impl<RT: Runtime> Transaction<RT> {
         );
 
         self.reads
-            .merge(reads, num_intervals, user_tx_size, system_tx_size);
+            .merge_function_reads(reads, num_intervals, user_tx_size, system_tx_size);
 
         self.merge_writes(updates)?;
         self.file_uploads.add_uploaded(uploaded_files)?;
@@ -867,7 +867,7 @@ impl<RT: Runtime> Transaction<RT> {
                 self.index
                     .index_registry()
                     .get_enabled(index_name)
-                    .map(|index| (index.id(), reads.intervals.clone()))
+                    .map(|index| (index.id(), reads.all_intervals().into_owned()))
             })
             .collect();
         let mut cache = self.index.into_flat()?.into_cache();
@@ -1156,15 +1156,10 @@ impl<RT: Runtime> Transaction<RT> {
     }
 
     pub fn apply_reads(&mut self, reads: TransactionReadSet) {
-        let num_intervals = reads.num_intervals();
         let user_tx_size = reads.user_tx_size().clone();
         let system_tx_size = reads.system_tx_size().clone();
-        self.reads.merge(
-            reads.into_read_set(),
-            num_intervals,
-            user_tx_size,
-            system_tx_size,
-        );
+        self.reads
+            .merge(reads.into_read_set(), user_tx_size, system_tx_size);
     }
 
     pub fn has_pending_write(&self, tablet_id: TabletId) -> bool {

@@ -895,7 +895,7 @@ impl SubscriptionMap {
                 .entry(index.clone())
                 .or_insert_with(|| (index_reads.fields.clone(), IntervalMap::new()));
             interval_map
-                .insert(id, index_reads.intervals.iter())
+                .insert(id, index_reads.all_intervals().iter())
                 .expect("stored more than u32::MAX intervals?");
         }
         for (index, reads) in reads.iter_search() {
