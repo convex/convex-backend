@@ -621,6 +621,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/imports/{id}/complete_upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete an import upload and start preparation
+         * @description Upload exactly parts 1 through `partCount` before completing. Each part
+         *     may be up to 64 MiB, and every part except the last must be at least 5 MiB.
+         */
+        post: operations["complete_import_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/data/sync": {
         parameters: {
             query?: never;
@@ -2596,6 +2617,60 @@ export interface operations {
             };
             /** @description Request body exceeds the gateway upload limit */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    complete_import_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import job ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int32 */
+                    partCount: number;
+                    /**
+                     * Format: int64
+                     * @description Combined size of all parts in bytes.
+                     */
+                    totalBytes: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Upload completed or job already left the uploading state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request body, part count, or uploaded parts */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Import job not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

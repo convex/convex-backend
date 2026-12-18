@@ -299,6 +299,7 @@ where
         .routes(utoipa_axum::routes!(confirm_import_job))
         .routes(utoipa_axum::routes!(cancel_import_job))
         .routes(utoipa_axum::routes!(upload_import_part))
+        .routes(utoipa_axum::routes!(complete_import_upload))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -569,6 +570,58 @@ pub async fn upload_import_part(
     let id = decode_import_id(&id)?;
     let bytes = read_import_part(body).await?;
     snapshot_import::upload_part(&st.application, identity, id, part_number, bytes).await?;
+    Ok(StatusCode::OK)
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct CompleteImportUploadArgs {
+    #[schema(minimum = 1, maximum = 10000)]
+    part_count: u16,
+    /// Combined size of all parts in bytes.
+    total_bytes: u64,
+}
+
+/// Complete an import upload and start preparation
+///
+/// Upload exactly parts 1 through `partCount` before completing. Each part
+/// may be up to 64 MiB, and every part except the last must be at least 5 MiB.
+#[utoipa::path(
+    post,
+    path = "/imports/{id}/complete_upload",
+    tag = "Imports",
+    params(("id" = String, Path, description = "Import job ID")),
+    request_body(content = inline(CompleteImportUploadArgs)),
+    responses(
+        (status = 200, description = "Upload completed or job already left the uploading state"),
+        (status = 400, description = "Invalid request body, part count, or uploaded parts"),
+        (status = 403, description = "Permission denied"),
+        (status = 404, description = "Import job not found"),
+    ),
+    security(
+        ("Deploy Key" = []),
+        ("OAuth Team Token" = []),
+        ("Team Token" = []),
+        ("OAuth Project Token" = []),
+    ),
+)]
+pub async fn complete_import_upload(
+    MtState(st): MtState<LocalAppState>,
+    ExtractIdentity(identity): ExtractIdentity,
+    Path(id): Path<String>,
+    request: Request,
+) -> Result<impl IntoResponse, HttpResponseError> {
+    identity.require_operation(keybroker::DeploymentOp::ImportBackups)?;
+    let id = decode_import_id(&id)?;
+    let Json(args) = Json::<CompleteImportUploadArgs>::from_request(request, &()).await?;
+    snapshot_import::complete_upload(
+        &st.application,
+        identity,
+        id,
+        args.part_count,
+        args.total_bytes,
+    )
+    .await?;
     Ok(StatusCode::OK)
 }
 

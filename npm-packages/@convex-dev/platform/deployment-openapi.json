@@ -1543,6 +1543,83 @@
         ]
       }
     },
+    "/imports/{id}/complete_upload": {
+      "post": {
+        "tags": [
+          "Imports"
+        ],
+        "summary": "Complete an import upload and start preparation",
+        "description": "Upload exactly parts 1 through `partCount` before completing. Each part\nmay be up to 64 MiB, and every part except the last must be at least 5 MiB.",
+        "operationId": "complete_import_upload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Import job ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "partCount",
+                  "totalBytes"
+                ],
+                "properties": {
+                  "partCount": {
+                    "type": "integer",
+                    "format": "int32",
+                    "maximum": 10000,
+                    "minimum": 1
+                  },
+                  "totalBytes": {
+                    "type": "integer",
+                    "format": "int64",
+                    "description": "Combined size of all parts in bytes.",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Upload completed or job already left the uploading state"
+          },
+          "400": {
+            "description": "Invalid request body, part count, or uploaded parts"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Import job not found"
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      }
+    },
     "/data/sync": {
       "post": {
         "tags": [

@@ -307,6 +307,22 @@ impl<'a, RT: Runtime> SnapshotImportModel<'a, RT> {
             .await
     }
 
+    pub async fn complete_upload(
+        &mut self,
+        id: DeveloperDocumentId,
+        object_key: FullyQualifiedObjectKey,
+    ) -> anyhow::Result<()> {
+        let (id, mut import) = self.must_get(id).await?.into_id_and_value();
+        if matches!(import.state, ImportState::Uploading { .. }) {
+            import.state = ImportState::Uploaded;
+            import.object_key = Some(Ok(object_key));
+            SystemMetadataModel::new_global(self.tx)
+                .replace(id, import.try_into()?)
+                .await?;
+        }
+        Ok(())
+    }
+
     fn require_uploading(state: &ImportState) -> anyhow::Result<&str> {
         let ImportState::Uploading { upload_token } = state else {
             anyhow::bail!(ErrorMetadata::conflict(

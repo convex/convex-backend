@@ -2946,15 +2946,9 @@ impl<RT: Runtime> Application<RT> {
         part_tokens: Vec<ClientDrivenUploadPartToken>,
     ) -> anyhow::Result<DeveloperDocumentId> {
         identity.require_operation(DeploymentOp::ImportBackups)?;
-        let object_key = self
-            .application_storage
-            .snapshot_imports_storage
-            .finish_client_driven_upload(upload_token, part_tokens)
-            .await?;
         let fq_key = self
-            .application_storage
-            .snapshot_imports_storage
-            .fully_qualified_key(&object_key);
+            .finish_snapshot_import_upload(upload_token, part_tokens)
+            .await?;
         start_stored_import(
             self,
             identity,
@@ -2965,6 +2959,18 @@ impl<RT: Runtime> Application<RT> {
             ImportRequestor::SnapshotImport,
         )
         .await
+    }
+
+    async fn finish_snapshot_import_upload(
+        &self,
+        upload_token: ClientDrivenUploadToken,
+        part_tokens: Vec<ClientDrivenUploadPartToken>,
+    ) -> anyhow::Result<FullyQualifiedObjectKey> {
+        let storage = &self.application_storage.snapshot_imports_storage;
+        let object_key = storage
+            .finish_client_driven_upload(upload_token, part_tokens)
+            .await?;
+        Ok(storage.fully_qualified_key(&object_key))
     }
 
     pub async fn upload_snapshot_import(
