@@ -105,31 +105,9 @@ impl EnvVarChangeRequest {
 }
 
 #[derive(Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
 pub struct UpdateEnvVarRequest {
     name: String,
     value: Option<String>, // None → delete existing
-    // The same as `EnvVarChangeRequest::secret`. Left out of the OpenAPI spec,
-    // which the docs publish for this endpoint, until secrets are released.
-    #[serde(default)]
-    #[schema(ignore)]
-    secret: Option<bool>,
-}
-
-impl From<UpdateEnvVarRequest> for EnvVarChangeRequest {
-    fn from(
-        UpdateEnvVarRequest {
-            name,
-            value,
-            secret,
-        }: UpdateEnvVarRequest,
-    ) -> Self {
-        Self {
-            name,
-            value,
-            secret,
-        }
-    }
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -143,12 +121,6 @@ pub struct UpdateEnvVarsRequest {
     #[serde(default)]
     #[schema(ignore)]
     member_id: Option<MemberId>,
-}
-
-#[derive(Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct UpdateEnvVarsDryRunRequest {
-    changes: Vec<UpdateEnvVarRequest>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -177,14 +149,11 @@ pub struct EnvVarStateResponse {
     /// Whether the variable is a secret: its value can be overwritten or
     /// deleted, but not read back. Null while that is undecided; the value
     /// is then readable.
-    // Left out of the OpenAPI spec until secrets are released.
-    #[schema(ignore)]
+    #[schema(required = true)]
     secret: Option<bool>,
     /// True when the deployment chose `secret` from the variable's value
     /// because the change didn't specify it.
-    // Left out of the OpenAPI spec until secrets are released.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    #[schema(ignore)]
     detected: bool,
 }
 
@@ -215,9 +184,7 @@ pub struct UpdateEnvVarResponse {
     value_changed: Option<bool>,
     /// True when the deployment chose `secret` from the variable's value
     /// because the change didn't specify it.
-    // Left out of the OpenAPI spec until secrets are released.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    #[schema(ignore)]
     detected: bool,
 }
 
@@ -264,7 +231,7 @@ fn is_secret(visibility: EnvVarVisibility) -> bool {
     path = "/update_environment_variables",
     tag = "Environment Variables",
     request_body = UpdateEnvVarsRequest,
-    responses((status = 200, body = UpdateEnvVarsResponse)),
+    responses((status = 200)),
     security(
         ("Deploy Key" = []),
         ("OAuth Team Token" = []),
@@ -272,6 +239,16 @@ fn is_secret(visibility: EnvVarVisibility) -> bool {
         ("OAuth Project Token" = []),
     ),
 )]
+// Also serves the unversioned `POST /api/update_environment_variables`, which
+// the CLIs and dashboards released before secrets call. The request and the
+// empty reply of both routes are frozen, which is why `secret` is ignored:
+// `PATCH /environment_variables` is the endpoint that chooses whether a
+// variable is a secret and reports what each change did. These comments are
+// not doc comments, which utoipa would publish as the operation's description.
+//
+// Clients that predate secrets are served `SECRET_ENV_VAR_PLACEHOLDER` in place
+// of a secret's value and may send it back, for instance when the output of
+// `env list` is applied to another deployment, so that value is rejected.
 pub async fn update_environment_variables(
     State(st): State<LocalAppState>,
     ExtractIdentity(identity): ExtractIdentity,
@@ -286,59 +263,6 @@ pub async fn update_environment_variables(
         ))
         .into());
     }
-
-    let mut tx = st.application.begin(identity).await?;
-    let update = st
-        .application
-        .update_environment_variables(
-            &mut tx,
-            into_env_var_changes(changes).await?,
-            SecretValueComparison::Compare,
-        )
-        .await?;
-    let response = UpdateEnvVarsResponse {
-        changes: update.outcomes.into_iter().map(Into::into).collect(),
-    };
-
-    st.application
-        .commit_with_audit_log_events_with_member_override(
-            tx,
-            update.audit_events,
-            member_id,
-            request_metadata,
-            "update_env_vars",
-        )
-        .await?;
-
-    Ok(Json(response))
-}
-
-#[derive(Deserialize)]
-pub struct LegacyUpdateEnvVarRequest {
-    name: String,
-    value: Option<String>,
-}
-
-#[derive(Deserialize)]
-pub struct LegacyUpdateEnvVarsRequest {
-    changes: Vec<LegacyUpdateEnvVarRequest>,
-    #[serde(default)]
-    member_id: Option<MemberId>,
-}
-
-/// `POST /api/update_environment_variables`, which the CLIs and dashboards
-/// released before secrets existed call. Its request and its empty reply are
-/// frozen: newer clients use `POST /api/v1/update_environment_variables`.
-///
-/// Those CLIs are served [`SECRET_ENV_VAR_PLACEHOLDER`] in place of a
-/// secret's value and may send it back, for instance when the output of
-/// `env list` is applied to another deployment, so that value is rejected.
-pub async fn legacy_update_environment_variables(
-    state: State<LocalAppState>,
-    identity: ExtractIdentity,
-    request_metadata: ExtractRequestMetadata,
-    Json(LegacyUpdateEnvVarsRequest { changes, member_id }): Json<LegacyUpdateEnvVarsRequest>,
-) -> Result<impl IntoResponse, HttpResponseError> {
     if let Some(change) = changes
         .iter()
         .find(|change| change.value.as_deref() == Some(SECRET_ENV_VAR_PLACEHOLDER))
@@ -355,72 +279,43 @@ pub async fn legacy_update_environment_variables(
     }
     let changes = changes
         .into_iter()
-        .map(
-            |LegacyUpdateEnvVarRequest { name, value }| UpdateEnvVarRequest {
-                name,
-                value,
-                secret: None,
-            },
-        )
+        .map(|UpdateEnvVarRequest { name, value }| EnvVarChangeRequest {
+            name,
+            value,
+            secret: None,
+        })
         .collect();
-    update_environment_variables(
-        state,
-        identity,
-        request_metadata,
-        Json(UpdateEnvVarsRequest { changes, member_id }),
-    )
-    .await?;
-    Ok(StatusCode::OK)
-}
 
-async fn into_env_var_changes(
-    changes: Vec<impl Into<EnvVarChangeRequest>>,
-) -> anyhow::Result<Vec<EnvVarChange>> {
-    let mut env_var_changes = vec![];
-    for change in changes {
-        env_var_changes.extend(change.into().into_env_var_changes().await?);
-    }
-    env_var_changes.sort();
-    Ok(env_var_changes)
-}
-
-/// Dry run of an update of environment variables
-///
-/// Report what `POST /update_environment_variables` would do with the same
-/// changes, without applying them.
-#[utoipa::path(
-    post,
-    path = "/update_environment_variables_dry_run",
-    // `alpha` leaves it out of the published docs (prepare-openapi-specs.js).
-    tags = ["Environment Variables", "alpha"],
-    request_body = UpdateEnvVarsDryRunRequest,
-    responses((status = 200, body = UpdateEnvVarsResponse)),
-    security(
-        ("Deploy Key" = []),
-        ("OAuth Team Token" = []),
-        ("Team Token" = []),
-        ("OAuth Project Token" = []),
-    ),
-)]
-pub async fn update_environment_variables_dry_run(
-    MtState(st): MtState<LocalAppState>,
-    ExtractIdentity(identity): ExtractIdentity,
-    Json(UpdateEnvVarsDryRunRequest { changes }): Json<UpdateEnvVarsDryRunRequest>,
-) -> Result<impl IntoResponse, HttpResponseError> {
-    identity.require_operation(keybroker::DeploymentOp::WriteEnvironmentVariables)?;
-    // The transaction is dropped without being committed.
     let mut tx = st.application.begin(identity).await?;
     let update = st
         .application
         .update_environment_variables(
             &mut tx,
             into_env_var_changes(changes).await?,
-            SecretValueComparison::Skip,
+            SecretValueComparison::Compare,
         )
         .await?;
-    Ok(Json(UpdateEnvVarsResponse {
-        changes: update.outcomes.into_iter().map(Into::into).collect(),
-    }))
+    st.application
+        .commit_with_audit_log_events_with_member_override(
+            tx,
+            update.audit_events,
+            member_id,
+            request_metadata,
+            "update_env_vars",
+        )
+        .await?;
+    Ok(StatusCode::OK)
+}
+
+async fn into_env_var_changes(
+    changes: Vec<EnvVarChangeRequest>,
+) -> anyhow::Result<Vec<EnvVarChange>> {
+    let mut env_var_changes = vec![];
+    for change in changes {
+        env_var_changes.extend(change.into_env_var_changes().await?);
+    }
+    env_var_changes.sort();
+    Ok(env_var_changes)
 }
 
 /// Update environment variables
@@ -608,5 +503,4 @@ where
             list_all_environment_variables,
             patch_environment_variables
         ))
-        .routes(utoipa_axum::routes!(update_environment_variables_dry_run))
 }

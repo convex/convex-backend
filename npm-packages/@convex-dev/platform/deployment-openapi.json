@@ -42,14 +42,7 @@
         },
         "responses": {
           "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpdateEnvVarsResponse"
-                }
-              }
-            }
+            "description": ""
           }
         },
         "security": [
@@ -153,53 +146,6 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PatchEnvVarsRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UpdateEnvVarsResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "Deploy Key": []
-          },
-          {
-            "OAuth Team Token": []
-          },
-          {
-            "Team Token": []
-          },
-          {
-            "OAuth Project Token": []
-          }
-        ]
-      }
-    },
-    "/update_environment_variables_dry_run": {
-      "post": {
-        "tags": [
-          "Environment Variables",
-          "alpha"
-        ],
-        "summary": "Dry run of an update of environment variables",
-        "description": "Report what `POST /update_environment_variables` would do with the same\nchanges, without applying them.",
-        "operationId": "update_environment_variables_dry_run",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateEnvVarsDryRunRequest"
               }
             }
           },
@@ -3062,7 +3008,23 @@
       },
       "EnvVarStateResponse": {
         "type": "object",
-        "description": "A variable as it is before or after a change."
+        "description": "A variable as it is before or after a change.",
+        "required": [
+          "secret"
+        ],
+        "properties": {
+          "secret": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the variable is a secret: its value can be overwritten or\ndeleted, but not read back. Null while that is undecided; the value\nis then readable."
+          },
+          "detected": {
+            "type": "boolean",
+            "description": "True when the deployment chose `secret` from the variable's value\nbecause the change didn't specify it."
+          }
+        }
       },
       "ExcludedTag": {
         "type": "string",
@@ -4175,23 +4137,12 @@
               "null"
             ],
             "description": "Whether the variable's value differs from before: true when the update\ncreated the variable, deleted it or set a different value. A change of\nvisibility alone leaves it false. Null when the server doesn't say: a\ndry run never compares a new value with a secret's."
+          },
+          "detected": {
+            "type": "boolean",
+            "description": "True when the deployment chose `secret` from the variable's value\nbecause the change didn't specify it."
           }
         }
-      },
-      "UpdateEnvVarsDryRunRequest": {
-        "type": "object",
-        "required": [
-          "changes"
-        ],
-        "properties": {
-          "changes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/UpdateEnvVarRequest"
-            }
-          }
-        },
-        "additionalProperties": false
       },
       "UpdateEnvVarsRequest": {
         "type": "object",

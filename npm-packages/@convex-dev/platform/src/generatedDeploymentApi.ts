@@ -78,27 +78,6 @@ export interface paths {
         patch: operations["patch_environment_variables"];
         trace?: never;
     };
-    "/update_environment_variables_dry_run": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Dry run of an update of environment variables
-         * @description Report what `POST /update_environment_variables` would do with the same
-         *     changes, without applying them.
-         */
-        post: operations["update_environment_variables_dry_run"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/list_audit_log_events": {
         parameters: {
             query?: never;
@@ -1209,7 +1188,15 @@ export interface components {
             secret?: boolean | null;
         };
         /** @description A variable as it is before or after a change. */
-        EnvVarStateResponse: Record<string, never>;
+        EnvVarStateResponse: {
+            /** @description Whether the variable is a secret: its value can be overwritten or
+             *     deleted, but not read back. Null while that is undecided; the value
+             *     is then readable. */
+            secret: boolean | null;
+            /** @description True when the deployment chose `secret` from the variable's value
+             *     because the change didn't specify it. */
+            detected?: boolean;
+        };
         /**
          * Excluded
          * @description The literal string `"excluded"`, excluding the item entirely.
@@ -1530,9 +1517,9 @@ export interface components {
              *     visibility alone leaves it false. Null when the server doesn't say: a
              *     dry run never compares a new value with a secret's. */
             valueChanged: boolean | null;
-        };
-        UpdateEnvVarsDryRunRequest: {
-            changes: components["schemas"]["UpdateEnvVarRequest"][];
+            /** @description True when the deployment chose `secret` from the variable's value
+             *     because the change didn't specify it. */
+            detected?: boolean;
         };
         UpdateEnvVarsRequest: {
             /** @description The changes to apply, unsets first. A request may set a variable
@@ -1755,7 +1742,6 @@ export type UpdateCanonicalUrlRequest = components['schemas']['UpdateCanonicalUr
 export type UpdateDatadogSinkArgs = components['schemas']['UpdateDatadogSinkArgs'];
 export type UpdateEnvVarRequest = components['schemas']['UpdateEnvVarRequest'];
 export type UpdateEnvVarResponse = components['schemas']['UpdateEnvVarResponse'];
-export type UpdateEnvVarsDryRunRequest = components['schemas']['UpdateEnvVarsDryRunRequest'];
 export type UpdateEnvVarsRequest = components['schemas']['UpdateEnvVarsRequest'];
 export type UpdateEnvVarsResponse = components['schemas']['UpdateEnvVarsResponse'];
 export type UpdateLogStreamArgs = components['schemas']['UpdateLogStreamArgs'];
@@ -1793,9 +1779,7 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["UpdateEnvVarsResponse"];
-                };
+                content?: never;
             };
         };
     };
@@ -1847,29 +1831,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PatchEnvVarsRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UpdateEnvVarsResponse"];
-                };
-            };
-        };
-    };
-    update_environment_variables_dry_run: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateEnvVarsDryRunRequest"];
             };
         };
         responses: {
