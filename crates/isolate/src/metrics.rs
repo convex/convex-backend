@@ -308,12 +308,11 @@ fn log_direct_function_call() {
 }
 
 pub fn log_log_line(line: &str) {
-    // We log a console.warn line containing this link when a function is called
-    // directly. These are potentially problematic because it looks like arg and
-    // return values are being validated, and a new isolate is running the UDF,
-    // but actually the plain JS function is being called. If the non-isolated,
-    // non-validated behavior is intended, the helper function should be explicit.
-    if line.contains("https://docs.convex.dev/production/best-practices/#use-helper-functions-to-write-shared-code") {
+    // Match the warning emitted when a registered function is called directly.
+    // Direct calls run as plain JS, bypassing argument and return value validation
+    // and execution in a separate isolate. Use an explicit helper function when
+    // that behavior is intended.
+    if line.starts_with("Convex functions should not directly call other Convex functions.") {
         tracing::warn!("Direct function call detected: '{line}'");
         log_direct_function_call();
     }
