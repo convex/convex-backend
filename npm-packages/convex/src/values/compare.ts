@@ -37,6 +37,9 @@ function compareSameTypeValues<T>(v1: T, v2: T): number {
   ) {
     return v1 < v2 ? -1 : v1 === v2 ? 0 : 1;
   }
+  if (v1 instanceof Uint8Array && v2 instanceof Uint8Array) {
+    return compareBytes(v1, v2);
+  }
   if (!Array.isArray(v1) || !Array.isArray(v2)) {
     throw new Error(`Unexpected type ${v1 as any}`);
   }
@@ -53,6 +56,25 @@ function compareSameTypeValues<T>(v1: T, v2: T): number {
     return 1;
   }
   return 0;
+}
+
+function compareBytes(a: Uint8Array, b: Uint8Array): number {
+  const length = Math.min(a.length, b.length);
+  let i = 0;
+  if (length >= 64) {
+    // Unsigned big-endian words preserve lexicographic byte order.
+    const aWords = new DataView(a.buffer, a.byteOffset, a.byteLength);
+    const bWords = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    for (; i + 4 <= length; i += 4) {
+      const x = aWords.getUint32(i);
+      const y = bWords.getUint32(i);
+      if (x !== y) return x < y ? -1 : 1;
+    }
+  }
+  for (; i < length; i++) {
+    if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1;
+  }
+  return a.length < b.length ? -1 : a.length > b.length ? 1 : 0;
 }
 
 function compareNumbers(v1: number, v2: number): number {
@@ -135,7 +157,7 @@ function makeComparable(v: Value | undefined): [number, any] {
     return [5, v];
   }
   if (v instanceof ArrayBuffer) {
-    return [6, Array.from(new Uint8Array(v)).map(makeComparable)];
+    return [6, new Uint8Array(v)];
   }
   if (Array.isArray(v)) {
     return [7, v.map(makeComparable)];
