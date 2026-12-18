@@ -60,6 +60,7 @@ use utoipa_axum::router::OpenApiRouter;
 
 use crate::{
     app_metrics::{
+        active_subscriptions,
         cache_hit_percentage,
         cache_hit_percentage_top_k,
         failure_percentage_top_k,
@@ -552,6 +553,7 @@ where
         .route("/latency_percentiles", get(latency_percentiles))
         .route("/scheduled_job_lag", get(scheduled_job_lag))
         .route("/function_concurrency", get(function_concurrency))
+        .route("/active_subscriptions", get(active_subscriptions))
 }
 
 // Routes with the same handlers for the local backend + closed source backend

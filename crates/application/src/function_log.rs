@@ -546,6 +546,13 @@ pub struct FunctionExecutionLog<RT: Runtime> {
 impl<RT: Runtime> FunctionExecutionLog<RT> {
     pub fn new(rt: RT, usage_tracking: UsageCounter, log_manager: Arc<dyn LogSender>) -> Self {
         let base_ts = rt.system_time();
+        let metric_store_config = MetricStoreConfig {
+            bucket_width: *knobs::UDF_METRICS_BUCKET_WIDTH,
+            max_buckets: *knobs::UDF_METRICS_MAX_BUCKETS,
+            histogram_min_duration: *knobs::UDF_METRICS_MIN_DURATION,
+            histogram_max_duration: *knobs::UDF_METRICS_MAX_DURATION,
+            histogram_significant_figures: *knobs::UDF_METRICS_SIGNIFICANT_FIGURES,
+        };
         let inner = Arc::new(Mutex::new(Inner {
             rt: rt.clone(),
             num_execution_completions: 0,
@@ -553,16 +560,9 @@ impl<RT: Runtime> FunctionExecutionLog<RT> {
             log_waiters: vec![].into(),
             log_manager,
             recent_errors: VecDeque::new(),
-            metrics: MetricStore::new(
-                base_ts,
-                MetricStoreConfig {
-                    bucket_width: *knobs::UDF_METRICS_BUCKET_WIDTH,
-                    max_buckets: *knobs::UDF_METRICS_MAX_BUCKETS,
-                    histogram_min_duration: *knobs::UDF_METRICS_MIN_DURATION,
-                    histogram_max_duration: *knobs::UDF_METRICS_MAX_DURATION,
-                    histogram_significant_figures: *knobs::UDF_METRICS_SIGNIFICANT_FIGURES,
-                },
-            ),
+            open_sync_websockets: 0,
+            metrics: MetricStore::new(base_ts, metric_store_config),
+            sync_websocket_metrics: MetricStore::new(base_ts, metric_store_config),
         }));
 
         let inner_for_task = inner.clone();
@@ -577,6 +577,10 @@ impl<RT: Runtime> FunctionExecutionLog<RT> {
                     runtime.wait(bucket_width).await;
 
                     let now = runtime.system_time();
+
+                    // `resample_gauges` only fills gaps between samples, so record
+                    // the count every bucket even when no websocket opens or closes.
+                    inner_for_task.lock().record_sync_websockets();
 
                     // Query all outstanding_functions gauges to get current concurrency stats
                     let inner = inner_for_task.lock();
@@ -1986,6 +1990,43 @@ impl<RT: Runtime> FunctionExecutionLog<RT> {
             .add_gauge_max(&name, now, total as f32);
     }
 
+    pub fn sync_websocket_opened(&self) -> SyncWebsocketGuard<RT> {
+        let mut inner = self.inner.lock();
+        inner.open_sync_websockets += 1;
+        inner.record_sync_websockets();
+        SyncWebsocketGuard { log: self.clone() }
+    }
+
+    pub fn active_subscriptions(
+        &self,
+        window: MetricsWindow,
+    ) -> anyhow::Result<ActiveSubscriptions> {
+        let (metrics, open, now) = {
+            let inner = self.inner.lock();
+            (
+                inner.sync_websocket_metrics.clone(),
+                inner.open_sync_websockets,
+                inner.rt.system_time(),
+            )
+        };
+        let buckets = metrics
+            .query_gauge(SYNC_WEBSOCKETS_METRIC, window.start..window.end)?
+            .into_iter()
+            .collect();
+        let mut timeseries = window.resample_gauges(&metrics, buckets)?;
+        if window.end >= now
+            || metrics
+                .query_gauge(SYNC_WEBSOCKETS_METRIC, window.end..now)?
+                .is_empty()
+        {
+            fill_after_last_sample(&mut timeseries, open as f64, now);
+        }
+        Ok(ActiveSubscriptions {
+            timeseries,
+            current: open,
+        })
+    }
+
     pub fn function_concurrency(
         &self,
         window: MetricsWindow,
@@ -2081,6 +2122,26 @@ struct Inner<RT: Runtime> {
     /// The latest failed execution for each stack trace, oldest first.
     recent_errors: VecDeque<(String, FunctionExecution)>,
     metrics: MetricStore,
+    open_sync_websockets: usize,
+    /// Separate from `metrics` because the per-bucket samples would extend
+    /// `bucket_index_range`, which fills empty buckets in the other charts.
+    sync_websocket_metrics: MetricStore,
+}
+
+impl<RT: Runtime> Inner<RT> {
+    /// Recorded with `add_gauge_max`, so each bucket holds the peak count.
+    /// Reads the time under the lock because `MetricStore` drops samples
+    /// older than its newest bucket.
+    fn record_sync_websockets(&mut self) {
+        let now = self.rt.system_time();
+        if let Err(e) = self.sync_websocket_metrics.add_gauge_max(
+            SYNC_WEBSOCKETS_METRIC,
+            now,
+            self.open_sync_websockets as f32,
+        ) {
+            Self::log_metrics_error(e);
+        }
+    }
 }
 
 impl<RT: Runtime> Inner<RT> {
@@ -2394,6 +2455,43 @@ fn table_rows_written_metric(table_name: &TableName) -> MetricName {
     format!("table:{table_name}:rows_written")
 }
 
+const SYNC_WEBSOCKETS_METRIC: &str = "sync_websockets";
+
+#[derive(serde::Serialize)]
+pub struct ActiveSubscriptions {
+    /// Peak open sync websockets per bucket.
+    pub timeseries: Timeseries,
+    /// Open sync websockets right now.
+    pub current: usize,
+}
+
+/// Nothing opened or closed since the last sample, so the buckets after it
+/// that have started hold the current count. The periodic sample can lag by up
+/// to a bucket, which would otherwise leave the newest buckets empty.
+fn fill_after_last_sample(timeseries: &mut Timeseries, current: f64, now: SystemTime) {
+    let first_unsampled = timeseries
+        .iter()
+        .rposition(|(_, value)| value.is_some())
+        .map_or(timeseries.len().saturating_sub(1), |i| i + 1);
+    for (bucket_start, value) in &mut timeseries[first_unsampled..] {
+        if *bucket_start <= now {
+            *value = Some(current);
+        }
+    }
+}
+
+pub struct SyncWebsocketGuard<RT: Runtime> {
+    log: FunctionExecutionLog<RT>,
+}
+
+impl<RT: Runtime> Drop for SyncWebsocketGuard<RT> {
+    fn drop(&mut self) {
+        let mut inner = self.log.inner.lock();
+        inner.record_sync_websockets();
+        inner.open_sync_websockets -= 1;
+    }
+}
+
 fn scheduled_job_next_ts_metric() -> &'static str {
     "scheduled_jobs:next_ts"
 }
@@ -2512,6 +2610,13 @@ impl<'a, RT: Runtime> FunctionMetricsLog<'a, RT> {
         window: MetricsWindow,
     ) -> anyhow::Result<BTreeMap<String, Timeseries>> {
         self.log.function_concurrency(window)
+    }
+
+    pub fn active_subscriptions(
+        &self,
+        window: MetricsWindow,
+    ) -> anyhow::Result<ActiveSubscriptions> {
+        self.log.active_subscriptions(window)
     }
 
     pub fn udf_summary(

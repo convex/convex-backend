@@ -63,6 +63,7 @@ use value::{
 };
 
 use crate::{
+    function_log::SyncWebsocketGuard,
     Application,
     FunctionError,
     FunctionReturn,
@@ -546,6 +547,7 @@ impl<RT: Runtime> ApplicationApi for Application<RT> {
     ) -> anyhow::Result<Box<dyn SubscriptionClient>> {
         Ok(Box::new(ApplicationSubscriptionClient {
             database: self.database.clone(),
+            _sync_websocket: self.function_log.sync_websocket_opened(),
         }))
     }
 
@@ -582,6 +584,7 @@ pub fn is_recoverable_subscription_stream_failure(error: &anyhow::Error) -> bool
 
 struct ApplicationSubscriptionClient<RT: Runtime> {
     database: Database<RT>,
+    _sync_websocket: SyncWebsocketGuard<RT>,
 }
 
 #[async_trait]

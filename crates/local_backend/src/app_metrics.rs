@@ -324,6 +324,25 @@ pub(crate) async fn function_concurrency(
     Ok(Json(metrics))
 }
 
+#[derive(Deserialize)]
+pub(crate) struct ActiveSubscriptionsArgs {
+    window: String,
+}
+pub(crate) async fn active_subscriptions(
+    MtState(st): MtState<LocalAppState>,
+    ExtractIdentity(identity): ExtractIdentity,
+    Query(query_args): Query<ActiveSubscriptionsArgs>,
+) -> Result<impl IntoResponse, HttpResponseError> {
+    let window_json: serde_json::Value =
+        serde_json::from_str(&query_args.window).map_err(anyhow::Error::new)?;
+    let window = window_json.try_into()?;
+    let active_subscriptions = st
+        .application
+        .metrics_log(&identity)?
+        .active_subscriptions(window)?;
+    Ok(Json(active_subscriptions))
+}
+
 fn validate_k(k: Option<usize>) -> anyhow::Result<usize> {
     const MIN_K: usize = 1;
     const MAX_K: usize = 25;
