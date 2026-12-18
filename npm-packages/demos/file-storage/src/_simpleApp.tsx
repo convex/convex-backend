@@ -25,6 +25,9 @@ export default function App() {
       headers: { "Content-Type": selectedImage!.type },
       body: selectedImage,
     });
+    if (!result.ok) {
+      throw new Error(`Upload failed (HTTP ${result.status})`);
+    }
     const { storageId } = await result.json();
     // Step 3: Save the newly allocated storage id to the database
     await sendImage({ storageId, author: name });
