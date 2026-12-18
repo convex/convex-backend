@@ -113,7 +113,7 @@ export function ProjectSelector({
             type="button"
             className={cn(
               segmentClassName,
-              "gap-2 px-3",
+              "gap-2 px-2",
               teamActive && "bg-background-tertiary",
             )}
             onClick={(event) =>
