@@ -180,7 +180,7 @@ fn parse_json_body<T: DeserializeOwned>(
     Ok(value)
 }
 
-fn json_content_type(headers: &HeaderMap) -> bool {
+pub fn json_content_type(headers: &HeaderMap) -> bool {
     let Some(content_type) = headers.get(http::header::CONTENT_TYPE) else {
         return false;
     };

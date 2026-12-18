@@ -538,7 +538,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create an import job from a file */
+        /**
+         * Create an import job
+         * @description Send JSON for a chunked upload or multipart form data for a whole file.
+         */
         post: operations["create_import"];
         delete?: never;
         options?: never;
@@ -591,6 +594,27 @@ export interface paths {
         put?: never;
         /** Cancel an import job */
         post: operations["cancel_import_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/{id}/parts/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload or replace a part of an import
+         * @description Different part numbers can upload in parallel. Wait for the response before
+         *     sending another request for the same part number.
+         */
+        put: operations["upload_import_part"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2340,6 +2364,15 @@ export interface operations {
         };
         requestBody: {
             content: {
+                "application/json": {
+                    /** @description Required for CSV and JSON imports. Omit for ZIP imports. */
+                    tableName?: string | null;
+                    /** @description Defaults to the root app. */
+                    componentPath?: string | null;
+                    format: components["schemas"]["ImportFormatArg"];
+                    /** @default requireEmpty */
+                    mode?: "append" | "replace" | "replaceAll" | "requireEmpty";
+                };
                 "multipart/form-data": {
                     format: components["schemas"]["ImportFormatArg"];
                     /** @default requireEmpty */
@@ -2367,7 +2400,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid multipart form or import options */
+            /** @description Invalid request body or import options */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2376,6 +2409,13 @@ export interface operations {
             };
             /** @description Permission denied */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request body exceeds the gateway upload limit */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2494,6 +2534,68 @@ export interface operations {
             };
             /** @description Import job has completed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    upload_import_part: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import job ID */
+                id: string;
+                /** @description Part number */
+                number: number;
+            };
+            cookie?: never;
+        };
+        /** @description Raw part bytes, up to 64 MiB */
+        requestBody: {
+            content: {
+                "application/octet-stream": Blob | BufferSource;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid part number, unreadable or oversized part */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Import job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Import job is not uploading */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request body exceeds the gateway upload limit */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

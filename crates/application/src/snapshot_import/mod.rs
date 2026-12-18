@@ -113,6 +113,7 @@ use model::{
         FILE_STORAGE_TABLE,
         FILE_STORAGE_VIRTUAL_TABLE,
     },
+    snapshot_import_parts::SnapshotImportPart,
     snapshot_imports::{
         types::{
             ImportFormat,
@@ -535,6 +536,83 @@ pub async fn start_stored_import<RT: Runtime>(
         )
         .await?;
     Ok(id)
+}
+
+pub async fn start_upload<RT: Runtime>(
+    application: &Application<RT>,
+    identity: Identity,
+    format: ImportFormat,
+    mode: ImportMode,
+    component_path: ComponentPath,
+) -> anyhow::Result<DeveloperDocumentId> {
+    let upload_token = application
+        .start_upload_for_snapshot_import(identity.clone())
+        .await?;
+    let (_, id, _) = application
+        .database
+        .execute_with_overloaded_retries(
+            identity,
+            FunctionUsageTracker::new(),
+            "snapshot_import_start_upload",
+            |tx| {
+                async {
+                    SnapshotImportModel::new(tx)
+                        .start_upload(
+                            format.clone(),
+                            mode,
+                            component_path.clone(),
+                            upload_token.clone(),
+                        )
+                        .await
+                }
+                .into()
+            },
+        )
+        .await?;
+    Ok(id)
+}
+
+pub async fn upload_part<RT: Runtime>(
+    application: &Application<RT>,
+    identity: Identity,
+    import_id: DeveloperDocumentId,
+    part_number: u16,
+    bytes: Bytes,
+) -> anyhow::Result<()> {
+    identity.require_operation(DeploymentOp::ImportBackups)?;
+    let upload_token = {
+        let mut tx = application.begin(identity.clone()).await?;
+        SnapshotImportModel::new(&mut tx)
+            .upload_token(import_id)
+            .await?
+    };
+    let size = bytes.len() as u64;
+    let part_token = application
+        .upload_part_for_snapshot_import(identity.clone(), upload_token, part_number, bytes)
+        .await?;
+    let part = SnapshotImportPart {
+        import_id,
+        part_number,
+        part_token: part_token.0,
+        size,
+    };
+    application
+        .database
+        .execute_with_overloaded_retries(
+            identity,
+            FunctionUsageTracker::new(),
+            "snapshot_import_record_part",
+            |tx| {
+                async {
+                    SnapshotImportModel::new(tx)
+                        .record_uploaded_part(part.clone())
+                        .await
+                }
+                .into()
+            },
+        )
+        .await?;
+    Ok(())
 }
 
 pub async fn perform_import<RT: Runtime>(

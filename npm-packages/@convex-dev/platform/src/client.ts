@@ -1,4 +1,4 @@
-import createClient from "openapi-fetch";
+import createClient, { defaultBodySerializer } from "openapi-fetch";
 
 import type { paths as ConvexManagementPaths } from "./generatedManagementApi.js";
 import type { paths as ConvexDeploymentPaths } from "./generatedDeploymentApi.js";
@@ -7,6 +7,10 @@ import { version } from "./version.js";
 
 type ConvexEventLog = ConvexEventLogPaths["schemas"];
 export type { ConvexEventLog };
+
+// openapi-fetch passes the request headers to its serializer at runtime.
+const serializeDefaultBody: (body: unknown, headers?: Headers) => string =
+  defaultBodySerializer;
 
 export const productionProvisionHost = "https://api.convex.dev";
 export const provisionHost =
@@ -58,6 +62,23 @@ export function createDeploymentClient(nameOrUrl: string, token: string) {
   const client = createClient<ConvexDeploymentPaths>({
     baseUrl,
     headers,
+    bodySerializer(body: unknown, headers?: Headers) {
+      if (
+        body instanceof Blob ||
+        body instanceof ArrayBuffer ||
+        ArrayBuffer.isView(body)
+      ) {
+        return body;
+      }
+      return serializeDefaultBody(body, headers);
+    },
+  });
+  client.use({
+    onRequest({ request, schemaPath }) {
+      if (schemaPath === "/imports/{id}/parts/{number}") {
+        request.headers.set("Content-Type", "application/octet-stream");
+      }
+    },
   });
   return client;
 }

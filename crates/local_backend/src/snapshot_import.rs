@@ -9,20 +9,27 @@ use axum::{
     body::{
         to_bytes,
         Body,
+        Bytes,
     },
     extract::{
         multipart::MultipartError,
         DefaultBodyLimit,
         FromRef,
+        FromRequest,
         Multipart,
+        Request,
     },
-    response::IntoResponse,
+    response::{
+        IntoResponse,
+        Response,
+    },
 };
 use chrono::DateTime;
 use common::{
     components::ComponentPath,
     http::{
         extract::{
+            json_content_type,
             Json,
             MtState,
             Path,
@@ -39,6 +46,7 @@ use futures::{
 };
 use futures_async_stream::try_stream_block;
 use http::StatusCode;
+use keybroker::Identity;
 use model::snapshot_imports::{
     types::{
         ImportFormat,
@@ -57,6 +65,7 @@ use serde::{
 use storage::{
     ClientDrivenUploadPartToken,
     ClientDrivenUploadToken,
+    MAX_NUM_PARTS,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::{
@@ -289,16 +298,30 @@ where
         .routes(utoipa_axum::routes!(get_import))
         .routes(utoipa_axum::routes!(confirm_import_job))
         .routes(utoipa_axum::routes!(cancel_import_job))
+        .routes(utoipa_axum::routes!(upload_import_part))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportQueryArgs {
+    /// Required for CSV and JSON imports. Omit for ZIP imports.
     table_name: Option<String>,
+    /// Defaults to the root app.
     component_path: Option<String>,
     format: ImportFormatArg,
     #[serde(default)]
+    #[schema(inline, default = "requireEmpty")]
     mode: ImportMode,
+}
+
+impl ImportQueryArgs {
+    fn parse(self) -> anyhow::Result<(ImportFormat, ImportMode, ComponentPath)> {
+        Ok((
+            parse_format_arg(self.table_name, self.format)?,
+            self.mode,
+            ComponentPath::deserialize(self.component_path.as_deref())?,
+        ))
+    }
 }
 
 #[derive(Deserialize)]
@@ -386,16 +409,22 @@ struct CreateImportForm {
     file: String,
 }
 
-/// Create an import job from a file
+/// Create an import job
+///
+/// Send JSON for a chunked upload or multipart form data for a whole file.
 #[utoipa::path(
     post,
     path = "/imports",
     tag = "Imports",
-    request_body(content = inline(CreateImportForm), content_type = "multipart/form-data"),
+    request_body(content(
+        (inline(ImportQueryArgs) = "application/json"),
+        (inline(CreateImportForm) = "multipart/form-data"),
+    )),
     responses(
         (status = 200, body = inline(ImportFinishUploadResponse)),
-        (status = 400, description = "Invalid multipart form or import options"),
+        (status = 400, description = "Invalid request body or import options"),
         (status = 403, description = "Permission denied"),
+        (status = 413, description = "Request body exceeds the gateway upload limit"),
     ),
     security(
         ("Deploy Key" = []),
@@ -407,8 +436,32 @@ struct CreateImportForm {
 pub async fn create_import(
     MtState(st): MtState<LocalAppState>,
     ExtractIdentity(identity): ExtractIdentity,
+    request: Request,
+) -> Result<Response, HttpResponseError> {
+    let id = if json_content_type(request.headers()) {
+        identity.require_operation(keybroker::DeploymentOp::ImportBackups)?;
+        let Json(args) = Json::<ImportQueryArgs>::from_request(request, &()).await?;
+        let (format, mode, component_path) = args.parse()?;
+        snapshot_import::start_upload(&st.application, identity, format, mode, component_path)
+            .await?
+    } else {
+        let multipart = match Multipart::from_request(request, &()).await {
+            Ok(multipart) => multipart,
+            Err(rejection) => return Ok(rejection.into_response()),
+        };
+        create_multipart_import(&st, identity, multipart).await?
+    };
+    Ok(Json(ImportFinishUploadResponse {
+        import_id: id.encode(),
+    })
+    .into_response())
+}
+
+async fn create_multipart_import(
+    st: &LocalAppState,
+    identity: Identity,
     mut multipart: Multipart,
-) -> Result<impl IntoResponse, HttpResponseError> {
+) -> anyhow::Result<DeveloperDocumentId> {
     identity.require_operation(keybroker::DeploymentOp::ImportBackups)?;
 
     let mut import = None;
@@ -434,20 +487,11 @@ pub async fn create_import(
                 _ => {},
             }
         };
-        let ImportQueryArgs {
-            table_name,
-            component_path,
-            format,
-            mode,
-        } = ImportQueryArgs::deserialize(MapDeserializer::new(fields.into_iter()))
+        let args = ImportQueryArgs::deserialize(MapDeserializer::new(fields.into_iter()))
             .map_err(|error| {
                 ErrorMetadata::bad_request("InvalidImportOptions", error.to_string())
             })?;
-        *parsed_options = Some((
-            parse_format_arg(table_name, format)?,
-            mode,
-            ComponentPath::deserialize(component_path.as_deref())?,
-        ));
+        *parsed_options = Some(args.parse()?);
 
         while let Some(chunk) = file.chunk().await.map_err(import_multipart_error)? {
             yield chunk;
@@ -463,7 +507,7 @@ pub async fn create_import(
     .boxed();
     let object_key = st.application.upload_snapshot_import(stream).await?;
     let (format, mode, component_path) = import.context("Import options were not parsed")?;
-    let id = snapshot_import::start_stored_import(
+    snapshot_import::start_stored_import(
         &st.application,
         identity,
         format,
@@ -472,10 +516,60 @@ pub async fn create_import(
         object_key,
         ImportRequestor::SnapshotImport,
     )
-    .await?;
-    Ok(Json(ImportFinishUploadResponse {
-        import_id: id.encode(),
-    }))
+    .await
+}
+
+#[expect(dead_code)]
+#[derive(ToSchema)]
+#[schema(format = Binary)]
+struct ImportPartBody(String);
+
+/// Upload or replace a part of an import
+///
+/// Different part numbers can upload in parallel. Wait for the response before
+/// sending another request for the same part number.
+#[utoipa::path(
+    put,
+    path = "/imports/{id}/parts/{number}",
+    tag = "Imports",
+    params(
+        ("id" = String, Path, description = "Import job ID"),
+        ("number" = u16, Path, description = "Part number", minimum = 1, maximum = 10000),
+    ),
+    request_body(content = inline(ImportPartBody), content_type = "application/octet-stream", description = "Raw part bytes, up to 64 MiB"),
+    responses(
+        (status = 200),
+        (status = 400, description = "Invalid part number, unreadable or oversized part"),
+        (status = 403, description = "Permission denied"),
+        (status = 404, description = "Import job not found"),
+        (status = 409, description = "Import job is not uploading"),
+        (status = 413, description = "Request body exceeds the gateway upload limit"),
+    ),
+    security(
+        ("Deploy Key" = []),
+        ("OAuth Team Token" = []),
+        ("Team Token" = []),
+        ("OAuth Project Token" = []),
+    ),
+)]
+pub async fn upload_import_part(
+    MtState(st): MtState<LocalAppState>,
+    ExtractIdentity(identity): ExtractIdentity,
+    Path((id, part_number)): Path<(String, u16)>,
+    body: Body,
+) -> Result<impl IntoResponse, HttpResponseError> {
+    identity.require_operation(keybroker::DeploymentOp::ImportBackups)?;
+    if !(1..=MAX_NUM_PARTS).contains(&usize::from(part_number)) {
+        return Err(anyhow::Error::from(ErrorMetadata::bad_request(
+            "InvalidImportPartNumber",
+            format!("Part number must be between 1 and {MAX_NUM_PARTS}."),
+        ))
+        .into());
+    }
+    let id = decode_import_id(&id)?;
+    let bytes = read_import_part(body).await?;
+    snapshot_import::upload_part(&st.application, identity, id, part_number, bytes).await?;
+    Ok(StatusCode::OK)
 }
 
 fn import_multipart_error(error: MultipartError) -> anyhow::Error {
@@ -552,7 +646,21 @@ pub async fn import_upload_part(
     body_stream: Body,
 ) -> Result<impl IntoResponse, HttpResponseError> {
     identity.require_operation(keybroker::DeploymentOp::ImportBackups)?;
-    let body_bytes = to_bytes(body_stream, *MAX_IMPORT_UPLOAD_PART_BYTES)
+    let body_bytes = read_import_part(body_stream).await?;
+    let token = st
+        .application
+        .upload_part_for_snapshot_import(
+            identity,
+            ClientDrivenUploadToken(upload_token),
+            part_number,
+            body_bytes,
+        )
+        .await?;
+    Ok(Json(token.0))
+}
+
+async fn read_import_part(body: Body) -> anyhow::Result<Bytes> {
+    to_bytes(body, *MAX_IMPORT_UPLOAD_PART_BYTES)
         .await
         .map_err(|error| {
             let error = anyhow::Error::from(error);
@@ -568,17 +676,7 @@ pub async fn import_upload_part(
                 ErrorMetadata::bad_request("ImportFailed", "failed to read request body")
             };
             error.context(metadata)
-        })?;
-    let token = st
-        .application
-        .upload_part_for_snapshot_import(
-            identity,
-            ClientDrivenUploadToken(upload_token),
-            part_number,
-            body_bytes,
-        )
-        .await?;
-    Ok(Json(token.0))
+        })
 }
 
 #[derive(Serialize, ToSchema)]

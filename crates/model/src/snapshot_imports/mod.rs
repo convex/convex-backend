@@ -26,6 +26,7 @@ use database::{
     Transaction,
 };
 use errors::ErrorMetadata;
+use storage::ClientDrivenUploadToken;
 use sync_types::Timestamp;
 use types::ImportRequestor;
 use value::{
@@ -45,6 +46,10 @@ use self::types::{
     SnapshotImport,
 };
 use crate::{
+    snapshot_import_parts::{
+        SnapshotImportPart,
+        SnapshotImportPartsModel,
+    },
     SystemIndex,
     SystemTable,
 };
@@ -109,12 +114,52 @@ impl<'a, RT: Runtime> SnapshotImportModel<'a, RT> {
         object_key: FullyQualifiedObjectKey,
         requestor: ImportRequestor,
     ) -> anyhow::Result<DeveloperDocumentId> {
-        let snapshot_import = SnapshotImport {
-            state: ImportState::Uploaded,
+        self.insert_import(
+            ImportState::Uploaded,
             format,
             mode,
             component_path,
-            object_key: Some(Ok(object_key)),
+            Some(object_key),
+            requestor,
+        )
+        .await
+    }
+
+    pub async fn start_upload(
+        &mut self,
+        format: ImportFormat,
+        mode: ImportMode,
+        component_path: ComponentPath,
+        upload_token: ClientDrivenUploadToken,
+    ) -> anyhow::Result<DeveloperDocumentId> {
+        self.insert_import(
+            ImportState::Uploading {
+                upload_token: upload_token.0,
+            },
+            format,
+            mode,
+            component_path,
+            None,
+            ImportRequestor::SnapshotImport,
+        )
+        .await
+    }
+
+    async fn insert_import(
+        &mut self,
+        state: ImportState,
+        format: ImportFormat,
+        mode: ImportMode,
+        component_path: ComponentPath,
+        object_key: Option<FullyQualifiedObjectKey>,
+        requestor: ImportRequestor,
+    ) -> anyhow::Result<DeveloperDocumentId> {
+        let snapshot_import = SnapshotImport {
+            state,
+            format,
+            mode,
+            component_path,
+            object_key: object_key.map(Ok),
             member_id: self.tx.identity().member_id(),
             checkpoints: None,
             requestor,
@@ -244,6 +289,32 @@ impl<'a, RT: Runtime> SnapshotImportModel<'a, RT> {
             ImportState::Failed(_) => {},
         }
         Ok(())
+    }
+
+    pub async fn upload_token(
+        &mut self,
+        id: DeveloperDocumentId,
+    ) -> anyhow::Result<ClientDrivenUploadToken> {
+        let import = self.must_get(id).await?;
+        let upload_token = Self::require_uploading(&import.state)?;
+        Ok(ClientDrivenUploadToken(upload_token.to_owned()))
+    }
+
+    pub async fn record_uploaded_part(&mut self, part: SnapshotImportPart) -> anyhow::Result<()> {
+        Self::require_uploading(&self.must_get(part.import_id).await?.state)?;
+        SnapshotImportPartsModel::new(self.tx)
+            .record_part(part)
+            .await
+    }
+
+    fn require_uploading(state: &ImportState) -> anyhow::Result<&str> {
+        let ImportState::Uploading { upload_token } = state else {
+            anyhow::bail!(ErrorMetadata::conflict(
+                "ImportNotUploading",
+                "Import job is not uploading",
+            ));
+        };
+        Ok(upload_token)
     }
 
     pub async fn complete_import(

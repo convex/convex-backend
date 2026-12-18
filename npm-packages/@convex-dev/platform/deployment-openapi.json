@@ -1181,10 +1181,52 @@
         "tags": [
           "Imports"
         ],
-        "summary": "Create an import job from a file",
+        "summary": "Create an import job",
+        "description": "Send JSON for a chunked upload or multipart form data for a whole file.",
         "operationId": "create_import",
         "requestBody": {
           "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "format"
+                ],
+                "properties": {
+                  "tableName": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Required for CSV and JSON imports. Omit for ZIP imports."
+                  },
+                  "componentPath": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Defaults to the root app."
+                  },
+                  "format": {
+                    "$ref": "#/components/schemas/ImportFormatArg"
+                  },
+                  "mode": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "append",
+                          "replace",
+                          "replaceAll",
+                          "requireEmpty"
+                        ]
+                      }
+                    ],
+                    "default": "requireEmpty"
+                  }
+                }
+              }
+            },
             "multipart/form-data": {
               "schema": {
                 "type": "object",
@@ -1249,10 +1291,13 @@
             }
           },
           "400": {
-            "description": "Invalid multipart form or import options"
+            "description": "Invalid request body or import options"
           },
           "403": {
             "description": "Permission denied"
+          },
+          "413": {
+            "description": "Request body exceeds the gateway upload limit"
           }
         },
         "security": [
@@ -1401,6 +1446,85 @@
           },
           "409": {
             "description": "Import job has completed"
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      }
+    },
+    "/imports/{id}/parts/{number}": {
+      "put": {
+        "tags": [
+          "Imports"
+        ],
+        "summary": "Upload or replace a part of an import",
+        "description": "Different part numbers can upload in parallel. Wait for the response before\nsending another request for the same part number.",
+        "operationId": "upload_import_part",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Import job ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "description": "Part number",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 10000,
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Raw part bytes, up to 64 MiB",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "400": {
+            "description": "Invalid part number, unreadable or oversized part"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Import job not found"
+          },
+          "409": {
+            "description": "Import job is not uploading"
+          },
+          "413": {
+            "description": "Request body exceeds the gateway upload limit"
           }
         },
         "security": [
