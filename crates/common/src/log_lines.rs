@@ -186,46 +186,49 @@ impl LogLineStructured {
 
     pub fn new_developer_log_line(
         level: LogLevel,
-        messages: Vec<String>,
+        mut messages: Vec<String>,
         timestamp: UnixTimestamp,
     ) -> Self {
-        // total length of messages joined by a space
-        let total_length = messages
-            .iter()
-            .map(|m| m.len() + 1)
-            .sum::<usize>()
-            .saturating_sub(1);
-        if total_length <= MAX_LOG_LINE_LENGTH {
-            return Self {
-                messages: messages.into(),
-                level,
-                is_truncated: false,
-                timestamp,
-                system_metadata: None,
-            };
-        }
-        let mut total_length = 0;
-        let mut truncated_messages: Vec<String> = vec![];
-        for message in messages {
-            let remaining_space = MAX_LOG_LINE_LENGTH - total_length;
-            if message.len() <= remaining_space {
-                total_length += message.len() + 1;
-                truncated_messages.push(message);
-            } else {
-                let last_message =
-                    message[..message.floor_char_boundary(remaining_space)].to_string();
-                truncated_messages.push(last_message);
-                break;
-            }
-        }
+        let is_truncated =
+            truncate_log_messages(&mut messages, MAX_LOG_LINE_LENGTH, str::floor_char_boundary);
         Self {
-            messages: truncated_messages.into(),
+            messages: messages.into(),
             level,
-            is_truncated: true,
+            is_truncated,
             timestamp,
             system_metadata: None,
         }
     }
+}
+
+/// Truncates `messages` in place around `limit` bytes, counting the separators.
+/// `char_boundary` picks the cut point within the message that crosses the
+/// limit; rounding up may exceed `limit`. Returns whether anything was
+/// discarded.
+pub fn truncate_log_messages(
+    messages: &mut Vec<String>,
+    mut remaining: usize,
+    char_boundary: fn(&str, usize) -> usize,
+) -> bool {
+    for (i, message) in messages.iter_mut().enumerate() {
+        if i > 0 {
+            if remaining == 0 {
+                messages.truncate(i);
+                messages.shrink_to_fit();
+                return true;
+            }
+            remaining -= 1;
+        }
+        if message.len() > remaining {
+            message.truncate(char_boundary(message, remaining));
+            message.shrink_to_fit();
+            messages.truncate(i + 1);
+            messages.shrink_to_fit();
+            return true;
+        }
+        remaining -= message.len();
+    }
+    false
 }
 
 impl Deref for LogLines {
