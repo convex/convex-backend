@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useCookie, useLocalStorage } from "react-use";
+import { useLocalStorage } from "react-use";
 import { z } from "zod";
 import {
   DeploymentType,
@@ -7,24 +7,15 @@ import {
 } from "@convex-dev/platform/managementApi";
 import { ProjectDetails } from "generatedApi";
 
-export const LAST_VIEWED_TEAM_COOKIE = "lastViewedTeam";
-
-export function useLastViewedTeam(): string | undefined {
-  const [cookieValue] = useCookie(LAST_VIEWED_TEAM_COOKIE);
-  const [localStorageValue] = useLocalStorage<string>(`/lastViewedTeam`);
-  return cookieValue ?? localStorageValue;
+export function useLastViewedTeam() {
+  return useLocalStorage<string>(`/lastViewedTeam`);
 }
 
 export function useRememberLastViewedTeam(slug: string | undefined) {
-  const [, setLastViewedTeam] = useCookie(LAST_VIEWED_TEAM_COOKIE);
+  const [, setLastViewedTeam] = useLastViewedTeam();
   useEffect(() => {
     if (slug !== undefined) {
-      setLastViewedTeam(slug, {
-        path: "/",
-        expires: 365,
-        sameSite: "lax",
-        secure: window.location.protocol === "https:",
-      });
+      setLastViewedTeam(slug);
     }
   }, [slug, setLastViewedTeam]);
 }

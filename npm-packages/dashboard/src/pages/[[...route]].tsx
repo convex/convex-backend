@@ -1,7 +1,5 @@
-import type { GetServerSideProps } from "next";
 import { useRouter } from "next/router";
 import Link from "next/link";
-import type { TeamResponse } from "generatedApi";
 import { useTeams, usePotentialVercelTeams } from "api/teams";
 import { useEffect, useRef, useState } from "react";
 import { Loading } from "@ui/Loading";
@@ -9,41 +7,8 @@ import { withAuthenticatedPage } from "lib/withAuthenticatedPage";
 import { useProjectById } from "api/projects";
 import { useSupportFormOpen } from "elements/SupportWidget";
 import { toast } from "@common/lib/utils";
-import { getServerSideProps as getDashboardProps } from "lib/ssr";
-import { LAST_VIEWED_TEAM_COOKIE } from "hooks/useLastViewed";
 
-export const getServerSideProps: GetServerSideProps = async (context) => {
-  const { query, resolvedUrl } = context;
-  const isVercelFlow = !!(
-    query.vercelLogin ||
-    query.vercelPath ||
-    query.projectId
-  );
-  if (!isVercelFlow && query.route?.length) {
-    // Paths under /t/ that reach the catch-all route are pages we don't have.
-    const destination = resolvedUrl.startsWith("/t/")
-      ? "/404"
-      : `/t${resolvedUrl}`;
-    return { redirect: { destination, permanent: false } };
-  }
-
-  const result = await getDashboardProps(context);
-  if (isVercelFlow || !("props" in result) || result.redirect) {
-    return result;
-  }
-  const props = await result.props;
-  const teams = props.initialData?.["/teams"] as TeamResponse[] | undefined;
-  const lastViewedTeam = context.req.cookies[LAST_VIEWED_TEAM_COOKIE];
-  const team =
-    teams?.find((t) => t.slug === lastViewedTeam) ??
-    (teams?.length === 1 ? teams[0] : undefined);
-  if (team) {
-    return {
-      redirect: { destination: `/t/${team.slug}`, permanent: false },
-    };
-  }
-  return result;
-};
+export { getServerSideProps } from "lib/ssr";
 
 function vercelPathSubpath(vercelPath: string | undefined): string {
   if (vercelPath === "billing") return "/settings/billing";
@@ -67,7 +32,15 @@ function RedirectToTeam() {
   const router = useRouter();
 
   useEffect(() => {
-    if (selectedTeamSlug) {
+    // If we reached the catch-all route on a route starting with /t/,
+    // the user tried to go to a page we don't have.
+    if (router.asPath.startsWith("/t/")) {
+      void router.replace("/404");
+      return;
+    }
+    if (router.query.route?.length) {
+      void router.replace(`/t/${router.asPath}`);
+    } else if (selectedTeamSlug) {
       void router.replace(`/t/${selectedTeamSlug}`);
     }
   }, [selectedTeamSlug, router]);
