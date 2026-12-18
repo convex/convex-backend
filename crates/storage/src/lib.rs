@@ -83,7 +83,10 @@ use tokio::{
     io::AsyncWrite,
     sync::mpsc,
 };
-use tokio_stream::wrappers::ReceiverStream;
+use tokio_stream::wrappers::{
+    ReceiverStream,
+    UnboundedReceiverStream,
+};
 use tokio_util::{
     io::StreamReader,
     sync::PollSender,
@@ -132,7 +135,11 @@ pub struct ClientDrivenUploadToken(pub String);
 pub struct ClientDrivenUploadPartToken(pub String);
 
 pub const DOWNLOAD_CHUNK_SIZE: u64 = 8 * (1 << 20);
-pub const MAX_CONCURRENT_CHUNK_DOWNLOADS: usize = 16;
+/// How many chunks `get_fq_object_range` fetches ahead of its consumer. Each
+/// in-flight chunk is read into memory as it arrives (see `drain_eagerly`), so
+/// a slow consumer can hold up to `(MAX_CONCURRENT_CHUNK_DOWNLOADS + 1) *
+/// DOWNLOAD_CHUNK_SIZE` bytes per download.
+pub const MAX_CONCURRENT_CHUNK_DOWNLOADS: usize = 4;
 
 #[async_trait]
 pub trait Storage: Send + Sync + Debug {
@@ -665,14 +672,15 @@ impl StorageExt for Arc<dyn Storage> {
                 Ok(Some((first_chunk, total_size))) => (
                     Some(StorageGetStream {
                         content_length: first_chunk.content_length,
-                        // wrap the returned stream in a retrying one
-                        stream: Box::pin(stream_object_with_retries(
+                        // wrap the returned stream in a retrying one, and read it
+                        // off the connection independently of the consumer
+                        stream: drain_eagerly(Box::pin(stream_object_with_retries(
                             first_chunk.stream,
                             self.clone(),
                             key.clone(),
                             start_byte..(start_byte + first_chunk.content_length as u64),
                             STORAGE_GET_RETRIES,
-                        )),
+                        ))),
                     }),
                     total_size,
                 ),
@@ -727,37 +735,29 @@ impl StorageExt for Arc<dyn Storage> {
             };
         }
         let num_chunks = (end_byte_bound - start_byte).div_ceil(DOWNLOAD_CHUNK_SIZE);
-        // A list of futures, each of which resolves to a stream.
-        let mut chunk_futures = vec![];
-        for idx in 0..num_chunks {
-            let chunk_start = start_byte + DOWNLOAD_CHUNK_SIZE * idx;
-            let chunk_end = if idx == num_chunks - 1 {
-                end_byte_bound
-            } else {
-                start_byte + DOWNLOAD_CHUNK_SIZE * (idx + 1)
-            };
-            let self_ = self.clone();
-            let key_ = key.clone();
-            let stream_fut = async move {
-                self_
-                    .get_small_range_with_retries(&key_, chunk_start..chunk_end)
-                    .await
-                    .map_err(
-                        // Mapping everything to `io::ErrorKind::Other` feels bad, but it's what
-                        // the AWS library does internally.
-                        io::Error::other,
-                    )
-                    .map(|storage_get_stream| storage_get_stream.stream)
-            };
-            chunk_futures.push(stream_fut);
-        }
-        // Convert the list of futures into a stream, where each item is the resolved
-        // output of the future (i.e. a `ByteStream`)
-        let byte_stream = futures::stream::iter(chunk_futures)
-            // Limit the concurrency of the chunk downloads
+        let self_ = self.clone();
+        let key = key.clone();
+        let byte_stream = futures::stream::iter(0..num_chunks)
+            .map(move |idx| {
+                let chunk_start = start_byte + DOWNLOAD_CHUNK_SIZE * idx;
+                let chunk_end = if idx == num_chunks - 1 {
+                    end_byte_bound
+                } else {
+                    start_byte + DOWNLOAD_CHUNK_SIZE * (idx + 1)
+                };
+                // Each chunk is fetched and read to completion on its own task
+                // as soon as it is scheduled, rather than when the consumer
+                // reaches it. See `drain_eagerly` for why this matters.
+                futures::future::ready(fetch_chunk_eagerly(
+                    self_.clone(),
+                    key.clone(),
+                    chunk_start..chunk_end,
+                ))
+            })
+            // Bound how many chunks are in flight (and buffered) ahead of the
+            // consumer.
             .buffered(MAX_CONCURRENT_CHUNK_DOWNLOADS)
-            // Flatten the `Stream<Item = io::Result<Stream<Item = io::Result<Bytes>>>>` into a single `Stream<Item = io::Result<Bytes>>`
-            .try_flatten();
+            .flatten();
         StorageGetStream {
             content_length: (end_byte_bound - start_byte) as i64,
             stream: Box::pin(byte_stream),
@@ -787,6 +787,71 @@ impl StorageExt for Arc<dyn Storage> {
 }
 
 const STORAGE_GET_RETRIES: usize = 5;
+
+/// Fetches `byte_range` of `key` on a background task that reads the whole
+/// response body as soon as it arrives. See [`drain_eagerly`].
+fn fetch_chunk_eagerly(
+    storage: Arc<dyn Storage>,
+    key: FullyQualifiedObjectKey,
+    byte_range: Range<u64>,
+) -> BoxStream<'static, io::Result<Bytes>> {
+    let chunk = async move {
+        storage
+            .get_small_range_with_retries(&key, byte_range)
+            .await
+            // Mapping everything to `io::ErrorKind::Other` feels bad, but it's
+            // what the AWS library does internally.
+            .map_err(io::Error::other)
+            .map(|storage_get_stream| storage_get_stream.stream)
+    };
+    drain_eagerly(stream::once(chunk).try_flatten().boxed())
+}
+
+/// Reads `stream` to completion on a background task, forwarding its items to
+/// the returned stream through an unbounded channel.
+///
+/// A storage client may multiplex every request onto one HTTP/2 connection.
+/// Google Cloud Storage's S3-compatible endpoint, for example, negotiates
+/// `h2`, unlike AWS S3, which only speaks HTTP/1.1. HTTP/2 flow control
+/// applies per connection: bytes the server has sent but the application has
+/// not yet read count against one window shared by every request (5 MiB by
+/// default in hyper). A response body that is opened but read lazily holds
+/// part of that window. That happens to a chunk queued behind an earlier chunk
+/// of the same object, or to a body whose consumer is a slow client. Once
+/// enough of the window is held, every other request on the connection stops
+/// receiving data, including the earlier chunk the queued ones wait behind.
+/// That is a deadlock that freezes all storage reads and uploads in the
+/// process until the server resets the stream.
+///
+/// Draining each body as the network delivers it releases the window
+/// immediately, so no request's progress depends on any consumer's pace.
+/// Memory is bounded by the length of the body being drained (at most
+/// `DOWNLOAD_CHUNK_SIZE` for ranges fetched by `get_fq_object_range`), and
+/// callers bound how many drains run ahead of the consumer.
+///
+/// The background task stops as soon as the returned stream is dropped.
+fn drain_eagerly(
+    mut stream: BoxStream<'static, io::Result<Bytes>>,
+) -> BoxStream<'static, io::Result<Bytes>> {
+    let (tx, rx) = mpsc::unbounded_channel();
+    common::runtime::tokio_spawn("storage_drain_eagerly", async move {
+        loop {
+            let item = tokio::select! {
+                biased;
+                _ = tx.closed() => break,
+                item = stream.next() => item,
+            };
+            let Some(item) = item else {
+                break;
+            };
+            let is_err = item.is_err();
+            if tx.send(item).is_err() || is_err {
+                break;
+            }
+        }
+    });
+    UnboundedReceiverStream::new(rx).boxed()
+}
 
 #[allow(clippy::blocks_in_conditions)]
 #[try_stream(ok = Bytes, error = io::Error)]
@@ -1261,5 +1326,365 @@ impl Display for StorageUseCase {
             StorageUseCase::Files => write!(f, "files"),
             StorageUseCase::SearchIndexes => write!(f, "search"),
         }
+    }
+}
+
+/// Regression tests for the HTTP/2 flow-control deadlock described on
+/// `drain_eagerly`. `Http2ConnectionStorage` serves objects through a model of
+/// one shared HTTP/2 connection: the server may only send a frame while both
+/// the stream's and the connection's receive windows have room, and that room
+/// comes back only when the application reads the frame (or drops the stream).
+#[cfg(test)]
+mod http2_flow_control_tests {
+    use std::{
+        collections::HashMap,
+        sync::Arc,
+        time::Duration,
+    };
+
+    use async_trait::async_trait;
+    use bytes::Bytes;
+    use common::types::{
+        FullyQualifiedObjectKey,
+        ObjectKey,
+    };
+    use futures::{
+        future::BoxFuture,
+        FutureExt,
+        Stream,
+        StreamExt,
+    };
+    use tokio::sync::{
+        mpsc,
+        Semaphore,
+    };
+
+    use super::*;
+
+    /// hyper's default HTTP/2 client windows.
+    const CONNECTION_WINDOW: usize = 5 * (1 << 20);
+    const STREAM_WINDOW: usize = 2 * (1 << 20);
+    const FRAME_SIZE: usize = 16 * (1 << 10);
+    const DEADLOCK_TIMEOUT: Duration = Duration::from_secs(20);
+
+    /// Time between sending a request and receiving its response headers.
+    const RESPONSE_LATENCY: Duration = Duration::from_millis(1);
+
+    #[derive(Debug)]
+    struct Http2ConnectionStorage {
+        connection: Http2Connection,
+        prefetch_first_chunk: bool,
+    }
+
+    #[derive(Clone, Debug)]
+    struct Http2Connection {
+        objects: Arc<HashMap<String, Bytes>>,
+        window: Arc<Semaphore>,
+    }
+
+    impl Http2ConnectionStorage {
+        fn serve(objects: Vec<(&str, Bytes)>, prefetch_first_chunk: bool) -> Arc<dyn Storage> {
+            Arc::new(Self {
+                connection: Http2Connection {
+                    objects: Arc::new(
+                        objects
+                            .into_iter()
+                            .map(|(key, bytes)| (key.to_string(), bytes))
+                            .collect(),
+                    ),
+                    window: Arc::new(Semaphore::new(CONNECTION_WINDOW)),
+                },
+                prefetch_first_chunk,
+            })
+        }
+    }
+
+    impl Http2Connection {
+        /// Like a real client, the request goes out when the returned future
+        /// is first polled, and the body is available once headers arrive.
+        async fn get(self, key: FullyQualifiedObjectKey, range: Range<u64>) -> Http2Body {
+            let body = self.open_stream(&key, range);
+            tokio::time::sleep(RESPONSE_LATENCY).await;
+            body
+        }
+
+        fn open_stream(&self, key: &FullyQualifiedObjectKey, range: Range<u64>) -> Http2Body {
+            let data = self.objects[key.as_str()].slice(range.start as usize..range.end as usize);
+            let stream_window = Arc::new(Semaphore::new(STREAM_WINDOW));
+            let (tx, rx) = mpsc::unbounded_channel();
+            let server = {
+                let stream_window = stream_window.clone();
+                let connection_window = self.window.clone();
+                tokio::spawn(async move {
+                    let mut offset = 0;
+                    while offset < data.len() {
+                        let frame = data.slice(offset..cmp::min(offset + FRAME_SIZE, data.len()));
+                        let n = frame.len() as u32;
+                        stream_window.acquire_many(n).await.unwrap().forget();
+                        connection_window.acquire_many(n).await.unwrap().forget();
+                        offset += frame.len();
+                        if tx.send(frame).is_err() {
+                            return;
+                        }
+                    }
+                })
+            };
+            Http2Body {
+                rx,
+                stream_window,
+                connection_window: self.window.clone(),
+                server: server.abort_handle(),
+            }
+        }
+    }
+
+    /// The client side of one HTTP/2 stream.
+    struct Http2Body {
+        rx: mpsc::UnboundedReceiver<Bytes>,
+        stream_window: Arc<Semaphore>,
+        connection_window: Arc<Semaphore>,
+        server: tokio::task::AbortHandle,
+    }
+
+    impl Stream for Http2Body {
+        type Item = io::Result<Bytes>;
+
+        fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+            let frame = ready!(self.rx.poll_recv(cx));
+            Poll::Ready(frame.map(|frame| {
+                // Reading a frame is what sends WINDOW_UPDATE for it.
+                self.stream_window.add_permits(frame.len());
+                self.connection_window.add_permits(frame.len());
+                Ok(frame)
+            }))
+        }
+    }
+
+    impl Drop for Http2Body {
+        fn drop(&mut self) {
+            // RST_STREAM: the server stops, and data received but never read
+            // is returned to the connection window.
+            self.server.abort();
+            self.rx.close();
+            while let Ok(frame) = self.rx.try_recv() {
+                self.connection_window.add_permits(frame.len());
+            }
+        }
+    }
+
+    #[async_trait]
+    impl Storage for Http2ConnectionStorage {
+        async fn start_upload(&self) -> anyhow::Result<Box<BufferedUpload>> {
+            unimplemented!()
+        }
+
+        async fn start_client_driven_upload(&self) -> anyhow::Result<ClientDrivenUploadToken> {
+            unimplemented!()
+        }
+
+        async fn upload_part(
+            &self,
+            _token: ClientDrivenUploadToken,
+            _part_number: u16,
+            _part: Bytes,
+        ) -> anyhow::Result<ClientDrivenUploadPartToken> {
+            unimplemented!()
+        }
+
+        async fn finish_client_driven_upload(
+            &self,
+            _token: ClientDrivenUploadToken,
+            _part_tokens: Vec<ClientDrivenUploadPartToken>,
+        ) -> anyhow::Result<ObjectKey> {
+            unimplemented!()
+        }
+
+        async fn signed_url(
+            &self,
+            _key: ObjectKey,
+            _expires_in: Duration,
+        ) -> anyhow::Result<String> {
+            unimplemented!()
+        }
+
+        async fn presigned_upload_url(
+            &self,
+            _expires_in: Duration,
+        ) -> anyhow::Result<(ObjectKey, String)> {
+            unimplemented!()
+        }
+
+        async fn get_fq_object_attributes(
+            &self,
+            key: &FullyQualifiedObjectKey,
+        ) -> anyhow::Result<Option<ObjectAttributes>> {
+            Ok(self
+                .connection
+                .objects
+                .get(key.as_str())
+                .map(|bytes| ObjectAttributes {
+                    size: bytes.len() as u64,
+                }))
+        }
+
+        fn get_small_range(
+            &self,
+            key: &FullyQualifiedObjectKey,
+            bytes_range: Range<u64>,
+        ) -> BoxFuture<'static, anyhow::Result<StorageGetStream>> {
+            let content_length = (bytes_range.end - bytes_range.start) as i64;
+            let response = self.connection.clone().get(key.clone(), bytes_range);
+            async move {
+                Ok(StorageGetStream {
+                    content_length,
+                    stream: response.await.boxed(),
+                })
+            }
+            .boxed()
+        }
+
+        fn get_small_range_and_total_size(
+            &self,
+            key: &FullyQualifiedObjectKey,
+            bytes_range: Range<u64>,
+        ) -> Option<BoxFuture<'static, anyhow::Result<Option<(StorageGetStream, u64)>>>> {
+            if !self.prefetch_first_chunk {
+                return None;
+            }
+            let total_size = self.connection.objects[key.as_str()].len() as u64;
+            let end = cmp::min(bytes_range.end, total_size);
+            let content_length = (end - bytes_range.start) as i64;
+            let response = self
+                .connection
+                .clone()
+                .get(key.clone(), bytes_range.start..end);
+            Some(
+                async move {
+                    Ok(Some((
+                        StorageGetStream {
+                            content_length,
+                            stream: response.await.boxed(),
+                        },
+                        total_size,
+                    )))
+                }
+                .boxed(),
+            )
+        }
+
+        fn storage_type_proto(&self) -> pb::searchlight::StorageType {
+            unimplemented!()
+        }
+
+        fn cache_key(&self, key: &ObjectKey) -> StorageCacheKey {
+            StorageCacheKey::new(key.to_string())
+        }
+
+        fn fully_qualified_key(&self, key: &ObjectKey) -> FullyQualifiedObjectKey {
+            key.to_string().into()
+        }
+
+        fn test_only_decompose_fully_qualified_key(
+            &self,
+            _key: FullyQualifiedObjectKey,
+        ) -> anyhow::Result<ObjectKey> {
+            unimplemented!()
+        }
+
+        async fn delete_object(&self, _key: &ObjectKey) -> anyhow::Result<()> {
+            unimplemented!()
+        }
+
+        async fn put_object(&self, _key: ObjectKey, _bytes: Bytes) -> anyhow::Result<()> {
+            unimplemented!()
+        }
+
+        async fn list_objects(&self, _key_prefix: &str) -> anyhow::Result<Vec<ObjectListing>> {
+            unimplemented!()
+        }
+    }
+
+    fn object(len: usize, seed: u8) -> Bytes {
+        (0..len)
+            .map(|i| (i as u8).wrapping_mul(31).wrapping_add(seed))
+            .collect::<Vec<_>>()
+            .into()
+    }
+
+    async fn read_all(storage: &Arc<dyn Storage>, key: &str) -> anyhow::Result<Bytes> {
+        let key: ObjectKey = key.try_into()?;
+        let stream = storage.get(&key).await?.context("missing object")?;
+        let chunks: Vec<Bytes> = stream.stream.try_collect().await?;
+        Ok(chunks.concat().into())
+    }
+
+    /// A multi-chunk object: chunks queued behind the one being read must not
+    /// hold the connection window the current chunk needs.
+    #[test]
+    fn chunked_download_completes_over_one_http2_connection() -> anyhow::Result<()> {
+        let tokio_rt = tokio::runtime::Runtime::new()?;
+        tokio_rt.block_on(async {
+            // ~34.6 MB: five 8 MiB chunks.
+            let expected = object(34_614_279, 7);
+            for prefetch_first_chunk in [false, true] {
+                let storage = Http2ConnectionStorage::serve(
+                    vec![("archive", expected.clone())],
+                    prefetch_first_chunk,
+                );
+                let actual = tokio::time::timeout(DEADLOCK_TIMEOUT, read_all(&storage, "archive"))
+                    .await
+                    .context("download deadlocked on the shared HTTP/2 window")??;
+                assert!(
+                    actual == expected,
+                    "prefetch_first_chunk={prefetch_first_chunk}"
+                );
+            }
+            Ok(())
+        })
+    }
+
+    /// Downloads whose consumers are not reading (e.g. slow clients) must not
+    /// starve unrelated requests on the same connection.
+    #[test]
+    fn unread_downloads_do_not_block_other_requests() -> anyhow::Result<()> {
+        let tokio_rt = tokio::runtime::Runtime::new()?;
+        tokio_rt.block_on(async {
+            for prefetch_first_chunk in [false, true] {
+                let mut objects = vec![];
+                for (i, key) in ["slow-0", "slow-1", "slow-2", "fast"]
+                    .into_iter()
+                    .enumerate()
+                {
+                    objects.push((key, object(4 * (1 << 20), i as u8)));
+                }
+                let expected = objects[3].1.clone();
+                let storage = Http2ConnectionStorage::serve(objects, prefetch_first_chunk);
+
+                // Start three downloads, read one frame of each, then stop
+                // reading, like a client that stalls mid-download.
+                let mut parked = vec![];
+                for key in ["slow-0", "slow-1", "slow-2"] {
+                    let key: ObjectKey = key.try_into()?;
+                    let mut download = storage.get(&key).await?.context("missing object")?;
+                    tokio::time::timeout(DEADLOCK_TIMEOUT, download.stream.next())
+                        .await
+                        .context("first frame never arrived")?
+                        .context("empty download")??;
+                    parked.push(download);
+                }
+                // Give the server time to fill whatever windows it can.
+                tokio::time::sleep(Duration::from_millis(200)).await;
+
+                let actual = tokio::time::timeout(DEADLOCK_TIMEOUT, read_all(&storage, "fast"))
+                    .await
+                    .context("unread downloads starved the shared HTTP/2 window")??;
+                assert!(
+                    actual == expected,
+                    "prefetch_first_chunk={prefetch_first_chunk}"
+                );
+                drop(parked);
+            }
+            Ok(())
+        })
     }
 }
