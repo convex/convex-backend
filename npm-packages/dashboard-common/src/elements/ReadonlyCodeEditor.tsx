@@ -122,9 +122,9 @@ export function ReadonlyCodeEditor({
     if (!view) {
       return;
     }
-    const lineNumber = Math.min(
-      highlightLines?.startLineNumber ?? 1,
-      view.state.doc.lines,
+    const lineNumber = Math.max(
+      Math.min(highlightLines?.startLineNumber ?? 1, view.state.doc.lines),
+      1,
     );
     view.dispatch({
       effects: EditorView.scrollIntoView(view.state.doc.line(lineNumber).from, {
