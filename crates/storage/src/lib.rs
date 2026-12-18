@@ -1,6 +1,9 @@
 #![feature(try_blocks_heterogeneous)]
 #![feature(coroutines)]
 
+#[cfg(test)]
+mod buffered_upload_tests;
+
 use std::{
     cmp,
     env,
@@ -365,6 +368,7 @@ impl<T: Upload> UploadExt for T {
 #[must_use]
 pub struct BufferedUpload {
     upload: Box<dyn Upload>,
+    has_sent_part: bool,
     buffer: Vec<u8>,
     max_intermediate_part_size: usize,
     target_intermediate_part_size: usize,
@@ -379,6 +383,7 @@ impl BufferedUpload {
         let buffer = Vec::with_capacity(min_intermediate_part_size);
         Self {
             upload: Box::new(upload),
+            has_sent_part: false,
             buffer,
             max_intermediate_part_size,
             target_intermediate_part_size: min_intermediate_part_size,
@@ -438,6 +443,7 @@ impl Upload for BufferedUpload {
     async fn write(&mut self, data: Bytes) -> anyhow::Result<()> {
         if let Some(buf) = self.update_buffer_and_get_next(data) {
             self.upload.write(buf).await?;
+            self.has_sent_part = true;
         }
         Ok(())
     }
@@ -449,7 +455,9 @@ impl Upload for BufferedUpload {
         // Try to keep some buffered data ready in the channel, but not too much.
         let (tx, rx) = mpsc::channel(MAXIMUM_PARALLEL_UPLOADS / 2);
 
-        let mut boxed_rx = ReceiverStream::new(rx).boxed();
+        let mut boxed_rx = ReceiverStream::new(rx)
+            .inspect_ok(|_| self.has_sent_part = true)
+            .boxed();
         let mut upload = self.upload.try_write_parallel(&mut boxed_rx).fuse();
 
         let buffer_bytes = async {
@@ -498,9 +506,13 @@ impl Upload for BufferedUpload {
         let Self {
             buffer: ready,
             mut upload,
+            has_sent_part,
             ..
         } = *self;
-        upload.write(ready.into()).await?;
+        // An empty upload still needs one part.
+        if !ready.is_empty() || !has_sent_part {
+            upload.write(ready.into()).await?;
+        }
         upload.complete().await
     }
 }
