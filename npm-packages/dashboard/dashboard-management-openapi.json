@@ -73,6 +73,23 @@
     "/member_data": {
       "get": {
         "operationId": "get_member_data",
+        "parameters": [
+          {
+            "name": "teamSlug",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/TeamSlug"
+                }
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",

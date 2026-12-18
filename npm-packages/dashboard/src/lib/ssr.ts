@@ -82,8 +82,13 @@ const getProps: GetServerSideProps<{
       "Google-Analytics-Client-Id": googleAnalyticsId,
     };
 
+    // On a team page, member_data returns only that team's projects and
+    // deployments.
+    const teamSlug = typeof query.team === "string" ? query.team : undefined;
+    const memberDataQuery =
+      teamSlug === undefined ? "" : `?${new URLSearchParams({ teamSlug })}`;
     const resp = await retryingFetch(
-      `${process.env.NEXT_PUBLIC_BIG_BRAIN_URL}/api/dashboard/member_data`,
+      `${process.env.NEXT_PUBLIC_BIG_BRAIN_URL}/api/dashboard/member_data${memberDataQuery}`,
       {
         headers,
         signal: controller.signal,
@@ -173,8 +178,12 @@ const getProps: GetServerSideProps<{
 
     const projectsByTeam = groupBy(projects, (p: ProjectDetails) => p.teamId);
 
+    // A seeded list counts as loaded, so only seed the teams the response
+    // has projects for.
+    const seededTeams =
+      teamSlug === undefined ? teams : teams.filter((t) => t.slug === teamSlug);
     const initialProjectsByTeam = Object.fromEntries(
-      teams.map(({ id: teamId }) => [
+      seededTeams.map(({ id: teamId }) => [
         `/teams/${teamId}/projects`,
         {
           items: projectsByTeam[teamId] ?? [],

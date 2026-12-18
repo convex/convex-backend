@@ -3618,7 +3618,9 @@ export interface operations {
     };
     get_member_data: {
         parameters: {
-            query?: never;
+            query?: {
+                teamSlug?: null | components["schemas"]["TeamSlug"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
