@@ -25,7 +25,6 @@ sb.mock(import("dashboard/src/api/workos.ts"), { spy: true });
 sb.mock(import("dashboard/src/api/integrationLinks.ts"), { spy: true });
 sb.mock(import("dashboard/src/api/billing.ts"), { spy: true });
 sb.mock(import("dashboard/src/api/accessTokens.ts"), { spy: true });
-sb.mock(import("dashboard/src/api/legacyAdminKeys.ts"), { spy: true });
 sb.mock(import("dashboard/src/api/teamAccessTokens.ts"), { spy: true });
 sb.mock(import("dashboard/src/api/personalAccessTokens.ts"), {
   spy: true,
