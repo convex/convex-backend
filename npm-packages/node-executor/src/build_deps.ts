@@ -123,7 +123,7 @@ async function buildDepsInner(
 
   // Run "npm install"
   const startInstall = performance.now();
-  execSync("npm install", {
+  execSync("npm install --no-audit", {
     cwd: dir,
     // file: is used for local backends that are using local node rather than lambda to execute.
     env:
