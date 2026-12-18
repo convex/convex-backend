@@ -8,6 +8,7 @@ use common::{
     backoff::Backoff,
     errors::{
         is_db_deadlock_error,
+        is_duplicate_write_error,
         is_transient_db_error,
         recapture_stacktrace_noreport,
         report_error,
@@ -246,6 +247,9 @@ async fn write_batch<RT: Runtime>(runtime: RT, persistence: Arc<dyn Persistence>
         })
         .collect();
     let result = async {
+        // Whether an earlier attempt failed without telling us if it committed,
+        // see the duplicate-write case below.
+        let mut may_have_committed = false;
         loop {
             let timer = metrics::commit_persistence_write_timer();
             match persistence
@@ -256,14 +260,27 @@ async fn write_batch<RT: Runtime>(runtime: RT, persistence: Arc<dyn Persistence>
                     timer.finish();
                     break Ok(());
                 },
+                // A duplicate-write error after an attempt whose result we lost
+                // proves that attempt landed durably. Otherwise (on the first
+                // attempt, or after only deadlocks, which always roll back) it is
+                // a genuine collision and must surface as an error.
+                Err(e) if may_have_committed && is_duplicate_write_error(&e) => {
+                    timer.finish();
+                    tracing::warn!(
+                        "Write already applied on an earlier attempt after a lost connection: \
+                         {e:#}"
+                    );
+                    break Ok(());
+                },
                 Err(mut e) => {
                     // MySQL rolls back the deadlock victim's entire transaction, so
                     // retrying the batch with the same timestamps is safe.
                     if !is_transient_db_error(&e) && !is_db_deadlock_error(&e) {
                         break Err(e);
                     }
+                    may_have_committed |= is_transient_db_error(&e);
                     let delay = backoff.fail(&mut runtime.rng());
-                    tracing::error!("Failed to write to persistence, retrying");
+                    tracing::error!("Failed to write to persistence, retrying: {e:#}");
                     report_error(&mut e).await;
                     runtime.wait(delay).await;
                 },
