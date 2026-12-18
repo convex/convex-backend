@@ -136,6 +136,10 @@ use model::{
 };
 use parking_lot::Mutex;
 use prometheus::VMHistogram;
+use sentry::{
+    Hub,
+    SentryFutureExt as _,
+};
 use sync_types::CanonicalizedModulePath;
 use tokio::sync::{
     mpsc,
@@ -1575,19 +1579,20 @@ pub trait IsolateWorker<RT: Runtime>: Clone + Send + 'static {
         let pause_client = self.rt().pause_client();
         pause_client.wait(PAUSE_REQUEST).await;
         let client_id = &request.client_id;
-        // Set the scope to be tagged with the client_id just for the duration of
-        // handling the request. It would be nice to get sentry::with_scope to work, but
-        // it uses a synchronous callback and we need `report_error` in the future to
-        // have the client_id tag.
-        sentry::configure_scope(|scope| scope.set_tag("client_id", client_id));
+        // Worker threads inherit the hub they were spawned under, which every
+        // worker shares (in funrun, the process hub). Tagging that hub's scope
+        // would race with concurrent requests on other workers, and every
+        // thread hub Sentry forks from the process hub while the tag is set
+        // keeps it for the life of that thread. A hub per request scopes the
+        // tag to this request, including errors reported from inside it.
+        let hub = Arc::new(Hub::new_from_top(Hub::current()));
+        hub.configure_scope(|scope| scope.set_tag("client_id", client_id));
         // Also add the tag to tracing so it shows up in DataDog logs.
         let span = tracing::info_span!("isolate_worker_handle_request", instance_name = client_id);
-        let result = self
-            .handle_request_inner(isolate, context_cache, request, permit)
+        self.handle_request_inner(isolate, context_cache, request, permit)
+            .bind_hub(hub)
             .instrument(span)
-            .await;
-        sentry::configure_scope(|scope| scope.remove_tag("client_id"));
-        result
+            .await
     }
 
     async fn handle_request_inner(
