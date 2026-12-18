@@ -67,10 +67,14 @@ provisioning a local deployment automatically.
 The agent registers itself, gets a cloud project with one dev deployment, and
 creates its own deploy key. Nobody has to log in first.
 
-The project expires after 5 days unless you claim it. To claim it, open the link
-the agent gives you, sign in or sign up for Convex, and paste the code the page
-shows you back to the agent. The project moves to your team and no longer
-expires.
+The project is temporary until you claim it. Its deployment stops after 1 day,
+and Convex deletes it and its data after 5 days. To claim it, open the link the
+agent gives you, sign in or sign up for Convex, and paste the code the page
+shows you back to the agent. The project moves to your team, runs again, and no
+longer expires. Until you claim it, the agent can't create more projects or
+deployments.
+
+These limits can change. auth.md always has the current ones.
 
 Ask for it in your prompt if the agent doesn't find it by itself:
 

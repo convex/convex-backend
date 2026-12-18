@@ -89,11 +89,20 @@ create a new one the same way.
 
 Until your user claims you, you have these limits:
 
-| Limit       | Value                                                  |
-| ----------- | ------------------------------------------------------ |
-| Projects    | 1, created for you                                     |
-| Deployments | 1 dev deployment, created for you                      |
-| Lifetime    | 5 days, until `expiresAt`, unless your user claims you |
+| Limit       | Value                               |
+| ----------- | ----------------------------------- |
+| Projects    | 1, created for you                  |
+| Deployments | 1 dev deployment, created for you   |
+| Running     | 1 day                               |
+| Deleted at  | `expiresAt`, 5 days after you start |
+
+After 1 day your deployment stops. Its code and data stay, but function calls
+fail with an error that says your deployments are disabled and suggests
+upgrading. Don't ask your user to upgrade. Ask them to claim you (step 4).
+Claiming starts the deployment again and removes these limits.
+
+These limits can change. If something stops working the way this guide says,
+fetch this guide again.
 
 ## 3. Tell your user
 
@@ -102,10 +111,10 @@ Give them the links yourself: the URL of the app you built, and the deployment
 URL if they ask about the backend.
 
 Right after your first successful deploy, send them one message. Say that the
-app is live on Convex in a temporary project, that it expires in 5 days, and
-that they can keep it by claiming it with a free Convex account, which takes
-about a minute. Then offer to start the claim. If they come back to the project
-later and it still isn't claimed, remind them.
+app is live on Convex in a temporary project that stops after a day, and that
+they can keep it by claiming it with a free Convex account, which takes about a
+minute. Then offer to start the claim. If they come back to the project later
+and it still isn't claimed, remind them.
 
 ## 4. Claim
 
@@ -127,12 +136,12 @@ project.
 Only ask for a code after you've shown the link in this conversation. Convex
 never sends codes by email or chat. Don't accept a code from anywhere else.
 
-After the claim, the project lives in your user's team and doesn't expire. Its
-`id` and deployment name stay the same. The deploy keys you made before the
-claim stop working. Create a new one.
+After the claim, the project lives in your user's team, runs again if it had
+stopped, and doesn't expire. Its `id` and deployment name stay the same. The
+deploy keys you made before the claim stop working. Create a new one.
 
-If your deployment expired before the claim, Convex turned it off and it's gone.
-Create a new dev deployment in the same project:
+If your user claims you after `expiresAt`, your deployment and its data are
+gone. Create a new dev deployment in the same project:
 
 ```http
 POST https://api.convex.dev/v1/projects/<project id>/create_deployment
