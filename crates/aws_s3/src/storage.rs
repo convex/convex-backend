@@ -14,8 +14,12 @@ use anyhow::Context;
 use async_trait::async_trait;
 use aws_config::retry::RetryConfig;
 use aws_sdk_s3::{
-    error::ProvideErrorMetadata,
+    error::{
+        ProvideErrorMetadata,
+        SdkError,
+    },
     operation::{
+        complete_multipart_upload::CompleteMultipartUploadError,
         create_multipart_upload::builders::CreateMultipartUploadFluentBuilder,
         head_object::{
             HeadObjectError,
@@ -387,13 +391,24 @@ impl<RT: Runtime> Storage for S3Storage<RT> {
             self.client.clone(),
             self.bucket.clone(),
             upload_id.to_string().into(),
-            object_key,
+            object_key.clone(),
             s3_key,
             self.runtime.clone(),
             uploaded_parts,
             next_part_number.try_into()?,
         )?);
-        s3_upload.complete().await
+        match s3_upload.complete().await {
+            Err(error)
+                if error
+                    .downcast_ref::<SdkError<CompleteMultipartUploadError>>()
+                    .and_then(ProvideErrorMetadata::code)
+                    == Some("NoSuchUpload")
+                    && self.get_object_attributes(&object_key).await?.is_some() =>
+            {
+                Ok(object_key)
+            },
+            result => result,
+        }
     }
 
     async fn signed_url(&self, key: ObjectKey, expires_in: Duration) -> anyhow::Result<String> {

@@ -897,7 +897,7 @@ impl<RT: Runtime> LocalDirStorage<RT> {
     fn client_driven_upload_paths(
         &self,
         token: ClientDrivenUploadToken,
-    ) -> anyhow::Result<(ObjectKey, PathBuf, PathBuf)> {
+    ) -> anyhow::Result<(ObjectKey, PathBuf, Option<PathBuf>)> {
         let v: JsonValue = serde_json::from_str(&token.0)?;
         let key = v
             .get("objectKey")
@@ -911,25 +911,32 @@ impl<RT: Runtime> LocalDirStorage<RT> {
         let object_key = ObjectKey::try_from(key)?;
         let filepath = self.dir.join(self.filename_for_key(object_key.clone()));
         let parts_dir = filepath.with_extension("parts");
-        anyhow::ensure!(
-            parts_dir
-                .symlink_metadata()
-                .context("Local upload parts directory is unavailable. Start a new upload.")?
-                .is_dir(),
-            "Invalid local upload parts directory"
-        );
-        validate_local_upload_file(&filepath)?;
+        let parts_metadata = parts_dir.symlink_metadata();
+        let object_exists = validate_local_upload_file(&filepath)?;
+        let parts_dir = match parts_metadata {
+            Ok(metadata) => {
+                anyhow::ensure!(metadata.is_dir(), "Invalid local upload parts directory");
+                Some(parts_dir)
+            },
+            Err(error) if error.kind() == io::ErrorKind::NotFound && object_exists => None,
+            Err(error) => {
+                return Err(error)
+                    .context("Local upload parts directory is unavailable. Start a new upload.")
+            },
+        };
         Ok((object_key, filepath, parts_dir))
     }
 }
 
-fn validate_local_upload_file(path: &Path) -> anyhow::Result<()> {
+fn validate_local_upload_file(path: &Path) -> anyhow::Result<bool> {
     match path.symlink_metadata() {
-        Ok(metadata) => anyhow::ensure!(metadata.is_file(), "Invalid local upload file"),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {},
-        Err(error) => return Err(error.into()),
+        Ok(metadata) => {
+            anyhow::ensure!(metadata.is_file(), "Invalid local upload file");
+            Ok(true)
+        },
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error.into()),
     }
-    Ok(())
 }
 
 /// Removes the file backing a `LocalDirStorage` object. An already-absent file
@@ -1000,6 +1007,8 @@ impl<RT: Runtime> Storage for LocalDirStorage<RT> {
             "Part number must be between 1 and {MAX_NUM_PARTS}"
         );
         let (_, _, parts_dir) = self.client_driven_upload_paths(token)?;
+        let parts_dir = parts_dir
+            .context("Local upload parts directory is unavailable. Start a new upload.")?;
         anyhow::ensure!(part.len() <= LOCAL_DIR_MAX_PART_SIZE);
         let part_number = part_number.to_string();
         let path = parts_dir.join(&part_number);
@@ -1016,6 +1025,9 @@ impl<RT: Runtime> Storage for LocalDirStorage<RT> {
         part_tokens: Vec<ClientDrivenUploadPartToken>,
     ) -> anyhow::Result<ObjectKey> {
         let (object_key, filepath, parts_dir) = self.client_driven_upload_paths(token)?;
+        let Some(parts_dir) = parts_dir else {
+            return Ok(object_key);
+        };
         let mut part_numbers = part_tokens
             .into_iter()
             .map(|token| token.0.parse::<u16>())
