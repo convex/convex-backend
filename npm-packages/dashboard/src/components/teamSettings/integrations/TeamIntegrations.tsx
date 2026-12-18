@@ -110,6 +110,7 @@ export function TeamIntegrations({ team }: { team: TeamResponse }) {
               slug={slug}
               team={team}
               canConnect={isTeamAdmin || canConnectCustom === true}
+              canDisconnect={isTeamAdmin || canDisconnectCustom === true}
             />
           ))}
         </CatalogSection>

@@ -1,4 +1,5 @@
 import { Callout } from "@ui/Callout";
+import { ConfirmationDialog } from "@ui/ConfirmationDialog";
 import { MenuItem } from "@ui/Menu";
 import { Modal } from "@ui/Modal";
 import { formatDate } from "@common/lib/format";
@@ -6,6 +7,7 @@ import { useCurrentTheme } from "@common/lib/useCurrentTheme";
 import {
   useStartIntegrationAuthorization,
   useTeamIntegrationLinks,
+  useUnlinkIntegration,
 } from "api/integrationLinks";
 import { IntegrationLinkResponse, TeamResponse } from "generatedApi";
 import { useLaunchDarkly } from "hooks/useLaunchDarkly";
@@ -65,13 +67,16 @@ export function IntegrationLinkCard({
   slug,
   team,
   canConnect,
+  canDisconnect,
 }: {
   slug: IntegrationLinkSlug;
   team: TeamResponse;
   canConnect: boolean;
+  canDisconnect: boolean;
 }) {
   const { name, category, description } = INTEGRATION_LINKS[slug];
   const startAuthorization = useStartIntegrationAuthorization(team, slug);
+  const unlink = useUnlinkIntegration(team.id, slug, name);
   const links = useTeamIntegrationLinks(team.id);
   const link =
     links?.find(
@@ -80,6 +85,7 @@ export function IntegrationLinkCard({
         (l.status === "active" || l.status === "unlinkPending"),
     ) ?? null;
   const [showDetails, setShowDetails] = useState(false);
+  const [showDisconnectDialog, setShowDisconnectDialog] = useState(false);
   const active = link?.status === "active";
 
   return (
@@ -108,9 +114,15 @@ export function IntegrationLinkCard({
             {link ? (
               <MenuItem
                 variant="danger"
-                action={() => {}}
-                disabled
-                tip={`Disconnecting ${name} isn't available yet.`}
+                action={() => setShowDisconnectDialog(true)}
+                disabled={!canDisconnect || !active}
+                tip={
+                  !canDisconnect
+                    ? managePermissionTip(name)
+                    : !active
+                      ? `${name} is being disconnected.`
+                      : undefined
+                }
                 tipSide="left"
               >
                 Disconnect
@@ -139,6 +151,22 @@ export function IntegrationLinkCard({
         >
           <IntegrationLinkDetails name={name} link={link} />
         </Modal>
+      )}
+      {showDisconnectDialog && link && (
+        <ConfirmationDialog
+          onClose={() => setShowDisconnectDialog(false)}
+          onConfirm={async () => {
+            await unlink();
+          }}
+          confirmText="Disconnect"
+          dialogTitle={`Disconnect ${name}`}
+          dialogBody={
+            <p className="text-sm">
+              Deployments in this team will no longer have access to the
+              integration.
+            </p>
+          }
+        />
       )}
     </>
   );

@@ -7,6 +7,7 @@ import {
 import {
   useStartIntegrationAuthorization,
   useTeamIntegrationLinks,
+  useUnlinkIntegration,
 } from "api/integrationLinks";
 import {
   useDisconnectWorkOSTeam,
@@ -72,6 +73,7 @@ const meta = {
     mocked(useDisconnectWorkOSTeam).mockReturnValue(fn());
     mocked(useStartIntegrationAuthorization).mockReturnValue(fn());
     mocked(useTeamIntegrationLinks).mockReturnValue([]);
+    mocked(useUnlinkIntegration).mockReturnValue(fn());
   },
 } satisfies Meta<typeof TeamIntegrations>;
 
@@ -119,6 +121,18 @@ export const IntegrationLinkDetails: Story = {
     );
     await userEvent.click(
       await screen.findByRole("menuitem", { name: "View details" }),
+    );
+  },
+};
+
+export const DisconnectIntegrationLink: Story = {
+  beforeEach: WithConnectedIntegrationLinks.beforeEach,
+  play: async () => {
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Daytona options" }),
+    );
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "Disconnect" }),
     );
   },
 };

@@ -31,6 +31,20 @@ export function useTeamIntegrationLinks(teamId: number) {
   return data?.links;
 }
 
+export function useUnlinkIntegration(
+  teamId: number,
+  integration: string,
+  name: string,
+) {
+  return useBBMutation({
+    path: "/teams/{team_id}/integrations/{integration}/unlink",
+    pathParams: { team_id: teamId, integration },
+    mutateKey: "/teams/{team_id}/integrations",
+    mutatePathParams: { team_id: teamId },
+    successToast: `Scheduled disconnection for ${name}.`,
+  });
+}
+
 export function useStartIntegrationAuthorization(
   team: TeamResponse,
   integration: string,
