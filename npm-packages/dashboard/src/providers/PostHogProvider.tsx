@@ -5,6 +5,8 @@ import posthog from "posthog-js";
 import { PostHogProvider as PHProvider } from "posthog-js/react";
 import React, { useEffect, useState } from "react";
 
+const INTERACTION_EVENTS = ["pointerdown", "keydown", "wheel"] as const;
+
 export function PostHogProvider({
   children,
 }: {
@@ -30,30 +32,51 @@ export function PostHogProvider({
       return;
     }
 
-    // See https://posthog.com/docs/libraries/js#config
-    posthog.init(key, {
-      api_host,
-      ui_host: "https://us.posthog.com/",
-      // Logs event details to the console.
-      debug: isDebugMode,
-      // Capture pageviews for initial load and client-side route changes.
-      // See https://posthog.com/tutorials/single-page-app-pageviews
-      capture_pageview: "history_change",
-      respect_dnt: true,
-      mask_all_text: true,
-      mask_all_element_attributes: true,
-      session_recording: {
-        recordHeaders: false,
-        maskTextSelector: "*", // Masks all text elements (not including inputs)
-        // Records the text of containers marked as safe, e.g. integration
-        // setup steps. See `@common/lib/sessionReplay`.
-        maskTextFn: maskReplayText,
-        maskAllInputs: true, // Masks all input elements
-      },
-      loaded() {
-        setPostHogReady(true);
-      },
-    });
+    // Loads on the first user interaction to avoid contention with the
+    // network requests made while the dashboard initializes.
+    const init = () => {
+      removeListeners();
+      // See https://posthog.com/docs/libraries/js#config
+      posthog.init(key, {
+        api_host,
+        // Feature flags come from LaunchDarkly, and the dashboard has no surveys.
+        advanced_disable_feature_flags: true,
+        disable_surveys: true,
+        // Web vitals are collected by Vercel Speed Insights and Sentry.
+        capture_performance: { web_vitals: false },
+        // Turning off heatmaps also skips loading dead-click autocapture.
+        capture_heatmaps: false,
+        ui_host: "https://us.posthog.com/",
+        // Logs event details to the console.
+        debug: isDebugMode,
+        // Capture pageviews for initial load and client-side route changes.
+        // See https://posthog.com/tutorials/single-page-app-pageviews
+        capture_pageview: "history_change",
+        respect_dnt: true,
+        mask_all_text: true,
+        mask_all_element_attributes: true,
+        session_recording: {
+          recordHeaders: false,
+          maskTextSelector: "*", // Masks all text elements (not including inputs)
+          // Records the text of containers marked as safe, e.g. integration
+          // setup steps. See `@common/lib/sessionReplay`.
+          maskTextFn: maskReplayText,
+          maskAllInputs: true, // Masks all input elements
+        },
+        loaded() {
+          setPostHogReady(true);
+        },
+      });
+    };
+    const removeListeners = () => {
+      for (const type of INTERACTION_EVENTS) {
+        window.removeEventListener(type, init, true);
+      }
+    };
+    for (const type of INTERACTION_EVENTS) {
+      window.addEventListener(type, init, { capture: true, passive: true });
+    }
+    return removeListeners;
   }, []);
 
   // Associates events with the selected team ("company" in PostHog).
