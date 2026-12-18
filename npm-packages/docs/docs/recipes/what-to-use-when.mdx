@@ -97,9 +97,16 @@ stop searching.
   transaction as the write. Can't: fire for writes through the raw `mutation`
   import, the dashboard or `npx convex import`. Export a wrapped `mutation` and
   ban the raw one with ESLint `no-restricted-imports`.
-- **Delete children when a parent is deleted** → nothing official yet. Small
-  fan-out: delete the children in the same mutation (or a Trigger). Large:
-  delete a batch, then `ctx.scheduler.runAfter(0, ...)` to continue — see
+- **Delete children when a parent is deleted (`ON DELETE CASCADE` / `SET NULL` /
+  `RESTRICT`, or TTL range sweeps)** →
+  [`@convex-dev/cascade-delete`](https://www.convex.dev/components/cascade-delete),
+  agent guide at `node_modules/@convex-dev/cascade-delete/llms.txt` and README
+  at `node_modules/@convex-dev/cascade-delete/README.md`. Needs
+  `convex@^1.49.0`. Declare one rule per `v.id` field once; small deletes finish
+  atomically in your mutation and big ones continue in bounded Workpool batches
+  with adaptive batch shrinking and progress. Wrap
+  `triggers.wrapDB(rules.wrapDB(ctx))` so counts/aggregates stay right and
+  direct `ctx.db.delete` on protected parents is guarded. See
   [Porting from SQL](https://docs.convex.dev/recipes/porting-from-sql#foreign-keys-and-on-delete).
 - **Change or backfill existing documents** →
   [`@convex-dev/migrations`](https://www.convex.dev/components/migrations),
@@ -188,12 +195,13 @@ stop searching.
 
 Porting a PostgreSQL, MySQL, SQLite, Prisma, Drizzle, or Rails schema? Read
 [Porting from SQL](https://docs.convex.dev/recipes/porting-from-sql) for
-copyable Convex patterns (batched `ON DELETE`, join tables + multi-tag
-pagination, compound `UNIQUE`, maintained counts/sums, and filtered pagination).
+copyable Convex patterns (`@convex-dev/cascade-delete` for `ON DELETE`, join
+tables + multi-tag pagination, compound `UNIQUE`, maintained counts/sums, and
+filtered pagination).
 
 | SQL habit                        | On Convex                                                                                                                                                                                                                                                                                                        |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ON DELETE CASCADE` / `SET NULL` | Nothing official yet. See "Delete children" above.                                                                                                                                                                                                                                                               |
+| `ON DELETE CASCADE` / `SET NULL` | `@convex-dev/cascade-delete` (see [Porting from SQL](https://docs.convex.dev/recipes/porting-from-sql#foreign-keys-and-on-delete)).                                                                                                                                                                              |
 | `COUNT(*) WHERE ...`, `OFFSET`   | `@convex-dev/aggregate`. Not `.collect().length`.                                                                                                                                                                                                                                                                |
 | Triggers                         | convex-helpers Triggers (same transaction, wrapped `mutation` only).                                                                                                                                                                                                                                             |
 | Array/tag column with an index   | No array indexes. Join table plus `getManyVia`.                                                                                                                                                                                                                                                                  |

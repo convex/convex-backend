@@ -1,8 +1,9 @@
 ---
 title: "Porting from SQL to Convex"
 description:
-  "Convex patterns for SQL schemas: batched ON DELETE, UNIQUE constraints, tag
-  join tables, maintained counts, and filtered pagination"
+  "Convex patterns for SQL schemas: @convex-dev/cascade-delete for ON DELETE,
+  UNIQUE constraints, tag join tables, maintained counts, and filtered
+  pagination"
 ---
 
 # Porting from SQL to Convex
@@ -17,201 +18,128 @@ unbounded `.collect()`, `.collect().length`, or full-table `.filter()` scans.
 
 ## Foreign keys and ON DELETE
 
-Every `v.id("parent")` field in a child table that needs `ON DELETE CASCADE`,
-`SET NULL`, or `RESTRICT` requires an index starting with that field (for
-example `.index("by_workspaceId", ["workspaceId"])`).
+Use
+[`@convex-dev/cascade-delete`](https://www.convex.dev/components/cascade-delete)
+(`npm install @convex-dev/cascade-delete`, needs `convex@^1.49.0`; agent guide
+at `node_modules/@convex-dev/cascade-delete/llms.txt`, README at
+`node_modules/@convex-dev/cascade-delete/README.md`) for `ON DELETE CASCADE`,
+`SET NULL`, and `RESTRICT` across any parent size, instead of hand-rolling
+`.collect()` or self-rescheduling delete loops.
 
-For parents that can own many documents across nested tables (for example
-`workspaces` → `channels` → `messages` → `reactions`), **never** delete children
-with `.collect()` in one mutation — Convex caps per-transaction reads and
-writes, so large parents will fail.
+Why: you declare one rule for every `v.id(...)` field in your schema once (use
+`"noAction"` to opt out explicitly; a missing rule fails typecheck and module
+load, and a missing index fails module load with the exact `.index(...)` line to
+add). Small deletes finish atomically inside your mutation; large parents
+continue automatically in bounded Workpool batches with adaptive batch shrinking
+after a failed batch, `RESTRICT` enforcement, and progress tracking.
+`cascade.wrapDB` also guards `ctx.db.delete` against accidentally bypassing
+cascade rules on protected parent tables.
 
-Use a bounded, resumable delete pattern instead:
-
-1. **Check `RESTRICT` first** before deleting anything: query each restricting
-   child table with `.withIndex(...).first()`. If a document exists, throw a
-   clear error so the mutation rolls back untouched. Note that checking direct
-   children only enforces top-level `RESTRICT`; if a `RESTRICT` constraint sits
-   underneath a cascaded child (such as `invoices.userId` → `users`), check it
-   before deleting each child document in the cleanup worker (or track a
-   per-root count of restricting references) and stop if blocked.
-2. **Delete the parent document immediately**, then clear direct and nested
-   children in bounded batches sharing one write budget per mutation (for
-   example `BATCH_SIZE = 100`). Because intermediate children (such as
-   `channels`) stay alive while cleanup runs, child-insert mutations and child
-   reads should verify that the root parent (`workspaces`) still exists so
-   concurrent writes cannot create orphans and UI queries see the workspace gone
-   immediately.
-3. **Continue in the background when a batch spends its budget:** schedule an
-   `internalMutation` with
-   `ctx.scheduler.runAfter(0, internal.workspaces.cleanupWorkspace, ...)`.
-   Convex automatically retries scheduled mutations on transient internal
-   errors, but a thrown application error or transaction-limit error stops a
-   self-rescheduling chain permanently. If you need automatic recovery from
-   limit errors (halving the batch size and re-enqueueing), run steps through
-   [`@convex-dev/workpool`](https://www.convex.dev/components/workpool) and
-   handle failure in its `onComplete` callback.
-4. **No cursors needed:** every batch deletes or nulls the first `N` matching
-   child documents, removing them from the index range, so the next batch simply
-   queries `.take(budget)` again until empty.
-5. **Delete bottom-up below the root:** for a non-leaf child table (such as
-   `channels`, which owns `messages`), clear each channel's `messages` (and each
-   message's `reactions`) before deleting the `channel` document itself.
-6. **`ON DELETE SET NULL`:** make the field `v.optional(v.id("users"))` (unset
-   with `undefined`) or `v.union(v.id("users"), v.null())` (patch to `null`).
-   Query by the child index in batches and
-   `ctx.db.patch(table, doc._id, { authorId: undefined })`.
-7. **Keep counters and aggregates in sync during cascades:** import `mutation`
-   and `internalMutation` from your trigger-wrapped `./functions` module (see
-   [Counts, sums, and triggers](#counts-sums-and-triggers) below) so every
-   background delete fires your Triggers. Because the root is deleted first,
-   child-table triggers must tolerate a missing parent document (never assume
-   `await ctx.db.get("workspaces", workspaceId)` is non-null, or a thrown error
-   will stop the cleanup chain).
+1. Mount the component in `convex/convex.config.ts`:
 
 ```ts
-// convex/workspaces.ts — bounded resumable delete helper (no .collect())
-import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import { internalMutation, mutation } from "./functions"; // trigger-wrapped builders
+import { defineApp } from "convex/server";
+import cascadeDelete from "@convex-dev/cascade-delete/convex.config.js";
 
-const BATCH_SIZE = 100;
-
-export const removeWorkspace = mutation({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId }) => {
-    // 1. Enforce top-level ON DELETE RESTRICT before mutating anything.
-    const invoice = await ctx.db
-      .query("invoices")
-      .withIndex("by_workspaceId", (q) => q.eq("workspaceId", workspaceId))
-      .first();
-    if (invoice) {
-      throw new Error("Cannot delete workspace with existing invoices");
-    }
-
-    // 2. Delete the root immediately, then schedule bounded cleanup.
-    const ws = await ctx.db.get("workspaces", workspaceId);
-    if (!ws) return null;
-    await ctx.db.delete("workspaces", workspaceId);
-    await ctx.scheduler.runAfter(0, internal.workspaces.cleanupWorkspace, {
-      workspaceId,
-    });
-    return null;
-  },
-});
-
-export const cleanupWorkspace = internalMutation({
-  args: { workspaceId: v.id("workspaces") },
-  returns: v.null(),
-  handler: async (ctx, { workspaceId }) => {
-    let budget = BATCH_SIZE;
-
-    // Clear channels -> messages -> reactions bottom-up using one shared budget.
-    while (budget > 0) {
-      const channel = await ctx.db
-        .query("channels")
-        .withIndex("by_workspaceId", (q) => q.eq("workspaceId", workspaceId))
-        .first();
-      if (!channel) break;
-
-      while (budget > 0) {
-        const messages = await ctx.db
-          .query("messages")
-          .withIndex("by_channelId", (q) => q.eq("channelId", channel._id))
-          .take(budget);
-        if (messages.length === 0) break;
-
-        for (const msg of messages) {
-          if (budget <= 0) break;
-          const reactions = await ctx.db
-            .query("reactions")
-            .withIndex("by_messageId", (q) => q.eq("messageId", msg._id))
-            .take(budget);
-          for (const r of reactions) {
-            await ctx.db.delete("reactions", r._id);
-            budget--;
-          }
-          if (reactions.length === 0 && budget > 0) {
-            await ctx.db.delete("messages", msg._id);
-            budget--;
-          } else if (budget > 0) {
-            const more = await ctx.db
-              .query("reactions")
-              .withIndex("by_messageId", (q) => q.eq("messageId", msg._id))
-              .first();
-            if (!more) {
-              await ctx.db.delete("messages", msg._id);
-              budget--;
-            }
-          }
-        }
-      }
-
-      if (budget > 0) {
-        const moreMsgs = await ctx.db
-          .query("messages")
-          .withIndex("by_channelId", (q) => q.eq("channelId", channel._id))
-          .first();
-        if (!moreMsgs) {
-          await ctx.db.delete("channels", channel._id);
-          budget--;
-        }
-      }
-    }
-
-    // Clear users: SET NULL on remaining messages (including other workspaces),
-    // delete reactions, then delete the user document.
-    while (budget > 0) {
-      const user = await ctx.db
-        .query("users")
-        .withIndex("by_workspaceId", (q) => q.eq("workspaceId", workspaceId))
-        .first();
-      if (!user) break;
-
-      const authored = await ctx.db
-        .query("messages")
-        .withIndex("by_authorId", (q) => q.eq("authorId", user._id))
-        .take(budget);
-      for (const m of authored) {
-        await ctx.db.patch("messages", m._id, { authorId: undefined });
-        budget--;
-      }
-      if (budget <= 0) break;
-
-      const reactions = await ctx.db
-        .query("reactions")
-        .withIndex("by_userId", (q) => q.eq("userId", user._id))
-        .take(budget);
-      for (const r of reactions) {
-        await ctx.db.delete("reactions", r._id);
-        budget--;
-      }
-      if (budget <= 0) break;
-
-      const moreAuthored = await ctx.db
-        .query("messages")
-        .withIndex("by_authorId", (q) => q.eq("authorId", user._id))
-        .first();
-      const moreReactions = await ctx.db
-        .query("reactions")
-        .withIndex("by_userId", (q) => q.eq("userId", user._id))
-        .first();
-      if (!moreAuthored && !moreReactions) {
-        await ctx.db.delete("users", user._id);
-        budget--;
-      }
-    }
-
-    if (budget <= 0) {
-      await ctx.scheduler.runAfter(0, internal.workspaces.cleanupWorkspace, {
-        workspaceId,
-      });
-    }
-    return null;
-  },
-});
+const app = defineApp();
+app.use(cascadeDelete);
+export default app;
 ```
+
+2. Add an index starting with every child `v.id(...)` field that acts (for
+   example `.index("by_workspaceId", ["workspaceId"])`). For `"setNull"`, make
+   the field `v.optional(v.id(...))` (removes the field) or
+   `v.union(v.id(...), v.null())` (patches to `null`). Every field that holds an
+   id of an app table must have a rule (`"cascade"`, `"setNull"`, `"restrict"`,
+   or `"noAction"`).
+
+3. Declare your rules once in `convex/cascade.ts`. When pairing with
+   `convex-helpers` `Triggers` (so counts and aggregates stay exact for every
+   document the cascade deletes), keep `triggers` in `convex/triggers.ts` and
+   wrap `triggers.wrapDB` **outside** `rules.wrapDB` so there is no import cycle
+   and deletes inside trigger handlers are guarded too:
+
+```ts
+// convex/triggers.ts
+import { Triggers } from "convex-helpers/server/triggers";
+import type { DataModel } from "./_generated/dataModel";
+
+export const triggers = new Triggers<DataModel>();
+// triggers.register("messages", async (ctx, change) => { ... });
+```
+
+```ts
+// convex/cascade.ts
+import { defineCascade } from "@convex-dev/cascade-delete";
+import {
+  customCtx,
+  customMutation,
+} from "convex-helpers/server/customFunctions";
+import { components, internal } from "./_generated/api";
+import {
+  internalMutation as rawInternalMutation,
+  type MutationCtx,
+} from "./_generated/server";
+import schema from "./schema";
+import { triggers } from "./triggers";
+
+const rules = defineCascade(components.cascadeDelete, schema, {
+  users: { workspaceId: "cascade" },
+  channels: { workspaceId: "cascade" },
+  messages: { channelId: "cascade", authorId: "setNull" },
+  reactions: { messageId: "cascade", userId: "cascade" },
+  invoices: { workspaceId: "restrict" },
+});
+
+export function wrapMutationCtx<Ctx extends MutationCtx>(ctx: Ctx): Ctx {
+  return triggers.wrapDB(rules.wrapDB(ctx));
+}
+
+export const step = rules.step(
+  customMutation(rawInternalMutation, customCtx(wrapMutationCtx)),
+);
+export const cascade = rules.client(internal.cascade.step);
+```
+
+```ts
+// convex/functions.ts
+import {
+  customCtx,
+  customMutation,
+} from "convex-helpers/server/customFunctions";
+import {
+  internalMutation as rawInternalMutation,
+  mutation as rawMutation,
+} from "./_generated/server";
+import { wrapMutationCtx } from "./cascade";
+
+export const mutation = customMutation(rawMutation, customCtx(wrapMutationCtx));
+export const internalMutation = customMutation(
+  rawInternalMutation,
+  customCtx(wrapMutationCtx),
+);
+```
+
+4. Delete protected parents through `cascade.delete(ctx, "workspaces", id)` (and
+   use `vDeleteResult` if your mutation returns the result):
+   - Check permission to delete the whole tree in the calling mutation. Build
+     `step` from an `internalMutation` that sees every document (no read
+     filters), or a filter can hide children and leave them behind.
+   - The root document is deleted in the first transaction; descendants are
+     deleted bottom-up (post-order). Because the root is deleted first, child
+     delete triggers must tolerate a missing parent document (never assume
+     `await ctx.db.get("workspaces", workspaceId)` is non-null).
+   - If an inline `restrict` rule blocks the delete in the first transaction, it
+     throws a `ConvexError` (`isRestrictedError(e)`) and rolls the entire delete
+     back.
+   - If a `restrict` sits underneath a `cascade` path, opt in explicitly with
+     `{ action: "restrict", allowPartialBlock: true }` so a background delete
+     pauses in `state: "blocked"` when it hits one (module load fails without
+     it). Clear the blocker, then call `cascade.retry(ctx, jobId)`.
+   - Use `cascade.deleteRange(...)` for batched TTL clean-up over an index
+     range.
+   - Read `node_modules/@convex-dev/cascade-delete/llms.txt` for full setup,
+     ESLint guard rule, React hooks, and `convex-test` registration.
 
 ## UNIQUE and compound unique constraints
 
@@ -373,9 +301,10 @@ Never compute counts or sums with `.collect().length` or
   [Triggers](https://github.com/get-convex/convex-helpers#triggers)
   (`convex-helpers/server/triggers` + `convex-helpers/server/customFunctions`)
   in a central `convex/functions.ts` that exports wrapped `mutation` and
-  `internalMutation`. Every module — including background cascade workers — must
-  import `mutation` and `internalMutation` from `./functions`, never from
-  `./_generated/server`.
+  `internalMutation`. Every module must import `mutation` and `internalMutation`
+  from `./functions`, never from `./_generated/server` (except the cascade
+  `step` in `convex/cascade.ts`, shown above, which wraps the raw builder
+  itself).
 
 ```ts
 // convex/functions.ts
