@@ -161,9 +161,10 @@ export function ProjectAdminFormModal({
                 const isOriginalAdmin = originalAdmins.includes(member.id);
                 const isNewAdmin = newAdmins.includes(member.id);
                 return (
-                  <div
+                  <label
                     key={member.id}
-                    className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-background-tertiary"
+                    htmlFor={checkboxId}
+                    className="flex cursor-pointer items-center gap-3 px-4 py-3 transition-colors hover:bg-background-tertiary"
                   >
                     <Checkbox
                       id={checkboxId}
@@ -177,10 +178,7 @@ export function ProjectAdminFormModal({
                         );
                       }}
                     />
-                    <label
-                      htmlFor={checkboxId}
-                      className="flex min-w-0 grow cursor-pointer flex-col"
-                    >
+                    <span className="flex min-w-0 grow flex-col">
                       {member.name && (
                         <span className="truncate text-sm text-content-primary">
                           {member.name}
@@ -195,12 +193,12 @@ export function ProjectAdminFormModal({
                       >
                         {member.email}
                       </span>
-                    </label>
+                    </span>
                     <PendingRoleChangeBadge
                       isOriginalAdmin={isOriginalAdmin}
                       isNewAdmin={isNewAdmin}
                     />
-                  </div>
+                  </label>
                 );
               })
             )}

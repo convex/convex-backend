@@ -308,11 +308,12 @@ function ProjectRoleItem({
   const hasAdminPermissions = useHasProjectAdminPermissions(project.id);
   const checkboxId = `memberProjectRole-${project.id}`;
   const row = (
-    <div
+    <label
+      htmlFor={checkboxId}
       className={cn(
         "flex items-center gap-3 px-4 py-3",
         hasAdminPermissions
-          ? "transition-colors hover:bg-background-tertiary"
+          ? "cursor-pointer transition-colors hover:bg-background-tertiary"
           : "cursor-not-allowed opacity-50",
       )}
     >
@@ -327,13 +328,7 @@ function ProjectRoleItem({
         // The row is already dimmed; don't dim the checkbox a second time.
         className="aria-disabled:opacity-100"
       />
-      <label
-        htmlFor={checkboxId}
-        className={cn(
-          "flex min-w-0 grow flex-col",
-          hasAdminPermissions ? "cursor-pointer" : "cursor-not-allowed",
-        )}
-      >
+      <span className="flex min-w-0 grow flex-col">
         <span className="truncate text-sm text-content-primary">
           {project.name}
         </span>
@@ -342,12 +337,12 @@ function ProjectRoleItem({
             {project.slug}
           </span>
         )}
-      </label>
+      </span>
       <PendingRoleChangeBadge
         isOriginalAdmin={originalProjectRoles.includes(project.id)}
         isNewAdmin={newProjectRoles.includes(project.id)}
       />
-    </div>
+    </label>
   );
   if (hasAdminPermissions) {
     return row;
