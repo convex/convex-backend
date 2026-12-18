@@ -16,7 +16,7 @@ import { useProfile } from "api/profile";
 import { useRouter } from "next/router";
 import { SupportWidget, useSupportFormOpen } from "elements/SupportWidget";
 import { FeedbackForm } from "elements/FeedbackForm";
-import { AskAIScript, openAskAI } from "elements/AskAI";
+import { openAskAI, preloadAskAI } from "elements/AskAI";
 import { Portal } from "@headlessui/react";
 import { logout } from "lib/logout";
 
@@ -30,9 +30,8 @@ export function UserMenu() {
   const [, setSupportFormOpen] = useSupportFormOpen();
   return (
     <>
-      {/* Ask AI and Support live in this menu, so mount their widgets here
-          (persistently, outside the dropdown) instead of in the header. */}
-      <AskAIScript />
+      {/* Support lives in this menu, so mount its widgets here (persistently,
+          outside the dropdown) instead of in the header. */}
       <Portal>
         <SupportWidget />
         <FeedbackForm />
@@ -124,7 +123,10 @@ export function UserMenu() {
         ) : null}
         <hr className="mx-4" />
         <MenuItem action={() => openAskAI()}>
-          <div className="flex w-full items-center justify-between">
+          <div
+            className="flex w-full items-center justify-between"
+            onPointerEnter={preloadAskAI}
+          >
             Ask AI
             <SparklesIcon className="size-4 text-content-secondary" />
           </div>

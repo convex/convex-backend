@@ -1,4 +1,5 @@
 import { Command, useCommandState } from "cmdk";
+import { useEffect } from "react";
 import { useRouter } from "next/router";
 import {
   CaretSortIcon,
@@ -13,7 +14,7 @@ import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 import { useCurrentTeam } from "api/teams";
 import { useCurrentProject } from "api/projects";
 import { useSupportFormOpen } from "elements/SupportWidget";
-import { openAskAI } from "elements/AskAI";
+import { openAskAI, preloadAskAI } from "elements/AskAI";
 import { logout } from "lib/logout";
 import {
   deploymentNavigation,
@@ -104,6 +105,7 @@ export function RootCommands({
 
   return (
     <>
+      <PreloadAskAIOnHighlight />
       {currentPage && (
         <Command.Group heading="Current Page">
           <NavigationItem target={currentPage} onNavigate={onNavigate} />
@@ -275,7 +277,7 @@ export function RootCommands({
       </Command.Group>
       <Command.Group heading="Help">
         <ActionItem
-          value="action:ask-ai"
+          value={ASK_AI_VALUE}
           onSelect={() => {
             onClose();
             openAskAI();
@@ -316,6 +318,23 @@ function SwitchProjectItem({
   );
 }
 
+const ASK_AI_VALUE = "action:ask-ai";
+const ASK_AI_QUERY_VALUE = `${REMOTE_VALUE_PREFIX}ask-ai-query`;
+
+// Starts loading the Ask AI widget when one of its items is highlighted, by
+// pointer or keyboard.
+function PreloadAskAIOnHighlight() {
+  const highlighted = useCommandState((state) => state.value);
+  const isAskAI =
+    highlighted === ASK_AI_VALUE || highlighted === ASK_AI_QUERY_VALUE;
+  useEffect(() => {
+    if (isAskAI) {
+      preloadAskAI();
+    }
+  }, [isAskAI]);
+  return null;
+}
+
 export function AskAIQueryItem({ onClose }: { onClose: () => void }) {
   const search = useCommandState((state) => state.search).trim();
   const visibleCount = useCommandState((state) => state.filtered.count);
@@ -326,7 +345,7 @@ export function AskAIQueryItem({ onClose }: { onClose: () => void }) {
   return (
     <>
       <Command.Item
-        value={`${REMOTE_VALUE_PREFIX}ask-ai-query`}
+        value={ASK_AI_QUERY_VALUE}
         className="animate-fadeInFromLoading"
         onSelect={() => {
           trackSelected("ask-ai-query");
