@@ -124,6 +124,7 @@ use model::{
             ImportRequestor,
             ImportState,
             SnapshotImport,
+            SnapshotImportObjectKey,
         },
         SnapshotImportModel,
     },
@@ -385,12 +386,12 @@ impl<RT: Runtime> SnapshotImportExecutor<RT> {
             .as_ref()
             .context("missing object key")?;
         let object_attributes = (match object_key {
-            Ok(key) => {
+            SnapshotImportObjectKey::FullyQualified(key) => {
                 self.snapshot_imports_storage
                     .get_fq_object_attributes(key)
                     .await
             },
-            Err(key) => {
+            SnapshotImportObjectKey::Legacy(key) => {
                 self.snapshot_imports_storage
                     .get_object_attributes(key)
                     .await
@@ -475,8 +476,10 @@ impl<RT: Runtime> SnapshotImportExecutor<RT> {
                 .into_value()
         };
         let fq_key = match object_key.context("missing object key")? {
-            Ok(key) => key,
-            Err(key) => self.snapshot_imports_storage.fully_qualified_key(&key),
+            SnapshotImportObjectKey::FullyQualified(key) => key,
+            SnapshotImportObjectKey::Legacy(key) => {
+                self.snapshot_imports_storage.fully_qualified_key(&key)
+            },
         };
         let import = parse_import_file(
             format.clone(),

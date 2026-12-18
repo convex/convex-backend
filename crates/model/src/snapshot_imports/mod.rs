@@ -44,6 +44,7 @@ use self::types::{
     ImportState,
     ImportTableCheckpoint,
     SnapshotImport,
+    SnapshotImportObjectKey,
 };
 use crate::{
     snapshot_import_parts::{
@@ -159,7 +160,7 @@ impl<'a, RT: Runtime> SnapshotImportModel<'a, RT> {
             format,
             mode,
             component_path,
-            object_key: object_key.map(Ok),
+            object_key: object_key.map(SnapshotImportObjectKey::FullyQualified),
             member_id: self.tx.identity().member_id(),
             checkpoints: None,
             requestor,
@@ -315,7 +316,7 @@ impl<'a, RT: Runtime> SnapshotImportModel<'a, RT> {
         let (id, mut import) = self.must_get(id).await?.into_id_and_value();
         if matches!(import.state, ImportState::Uploading { .. }) {
             import.state = ImportState::Uploaded;
-            import.object_key = Some(Ok(object_key));
+            import.object_key = Some(SnapshotImportObjectKey::FullyQualified(object_key));
             SystemMetadataModel::new_global(self.tx)
                 .replace(id, import.try_into()?)
                 .await?;

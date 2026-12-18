@@ -25,10 +25,16 @@ pub struct SnapshotImport {
     pub mode: ImportMode,
     pub component_path: ComponentPath,
     // TODO: this should always be FullyQualifiedObjectKey
-    pub object_key: Option<Result<FullyQualifiedObjectKey, ObjectKey>>,
+    pub object_key: Option<SnapshotImportObjectKey>,
     pub member_id: Option<MemberId>,
     pub checkpoints: Option<Vec<ImportTableCheckpoint>>,
     pub requestor: ImportRequestor,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum SnapshotImportObjectKey {
+    FullyQualified(FullyQualifiedObjectKey),
+    Legacy(ObjectKey),
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
@@ -51,8 +57,8 @@ pub struct SerializedSnapshotImport {
 impl From<SnapshotImport> for SerializedSnapshotImport {
     fn from(import: SnapshotImport) -> SerializedSnapshotImport {
         let (object_key, fq_object_key) = match import.object_key {
-            Some(Ok(key)) => (None, Some(key.into())),
-            Some(Err(key)) => (Some(key.into()), None),
+            Some(SnapshotImportObjectKey::FullyQualified(key)) => (None, Some(key.into())),
+            Some(SnapshotImportObjectKey::Legacy(key)) => (Some(key.into()), None),
             None => (None, None),
         };
         SerializedSnapshotImport {
@@ -79,8 +85,8 @@ impl TryFrom<SerializedSnapshotImport> for SnapshotImport {
         let object_key = match (import.object_key, import.fq_object_key) {
             (None, None) if state.requires_object_key() => anyhow::bail!("missing object key"),
             (None, None) => None,
-            (None, Some(key)) => Some(Ok(key.into())),
-            (Some(key), None) => Some(Err(key.try_into()?)),
+            (None, Some(key)) => Some(SnapshotImportObjectKey::FullyQualified(key.into())),
+            (Some(key), None) => Some(SnapshotImportObjectKey::Legacy(key.try_into()?)),
             (Some(_), Some(_)) => anyhow::bail!("can't have both unqualified and fq object key"),
         };
         Ok(SnapshotImport {
