@@ -242,12 +242,11 @@ export class RequestManager {
   }
 
   /**
-   * @returns true if there are any requests that have been requested but have
-   * not be completed yet.
+   * @returns true if any queued or sent requests are still pending on the server.
    */
   hasIncompleteRequests(): boolean {
     for (const requestInfo of this.inflightRequests.values()) {
-      if (requestInfo.status.status === "Requested") {
+      if (requestInfo.status.status !== "Completed") {
         return true;
       }
     }
