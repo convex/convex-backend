@@ -96,7 +96,11 @@ export function FunctionNameOption({
   );
 
   if (isTruncated) {
-    return <Tooltip tip={fullName}>{content}</Tooltip>;
+    return (
+      <Tooltip tip={fullName} className="w-full text-left">
+        {content}
+      </Tooltip>
+    );
   }
 
   return content;

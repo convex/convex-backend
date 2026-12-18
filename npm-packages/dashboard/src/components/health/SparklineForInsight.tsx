@@ -64,6 +64,8 @@ function Sparkline({
           data={data}
           height={height}
           width={width}
+          svgHeight={height}
+          svgWidth={width}
           margin={0}
           min={min}
           max={max}
