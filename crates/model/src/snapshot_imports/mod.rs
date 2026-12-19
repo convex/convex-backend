@@ -356,18 +356,25 @@ impl<'a, RT: Runtime> SnapshotImportModel<'a, RT> {
             .await
     }
 
-    pub async fn expire_uploads(
+    pub async fn expire_stale_imports(
         &mut self,
         now: CreationTime,
         max_age: Duration,
         limit: usize,
     ) -> anyhow::Result<usize> {
+        let state_field = Expression::Field("state.state".parse()?);
+        let is_state = |state| {
+            Expression::Eq(
+                Box::new(state_field.clone()),
+                Box::new(Expression::Literal(state)),
+            )
+        };
         let query =
             common::query::Query::full_table_scan(SNAPSHOT_IMPORTS_TABLE.clone(), Order::Asc)
-                .filter(Expression::Eq(
-                    Box::new(Expression::Field("state.state".parse()?)),
-                    Box::new(Expression::Literal(maybe_val!("uploading"))),
-                ));
+                .filter(Expression::Or(vec![
+                    is_state(maybe_val!("uploading")),
+                    is_state(maybe_val!("waiting_for_confirmation")),
+                ]));
         let mut query_stream = ResolvedQuery::new(self.tx, TableNamespace::Global, query)?;
         let mut expired = 0;
         while expired < limit
@@ -376,11 +383,14 @@ impl<'a, RT: Runtime> SnapshotImportModel<'a, RT> {
             let age =
                 Duration::from_millis((f64::from(now) - f64::from(import.creation_time())) as u64);
             if age > max_age {
-                self.fail_import(
-                    import.id().developer_id,
-                    "Import upload expired. Start a new import to try again.".to_string(),
-                )
-                .await?;
+                let import: ParsedDocument<SnapshotImport> = import.parse()?;
+                let message = if matches!(import.state, ImportState::Uploading { .. }) {
+                    "Import upload expired. Start a new import to try again."
+                } else {
+                    "Import expired before confirmation. Start a new import to try again."
+                };
+                self.fail_import(import.developer_id(), message.to_string())
+                    .await?;
                 expired += 1;
             }
         }

@@ -529,11 +529,11 @@ impl<RT: Runtime> SystemTableCleanupWorker<RT> {
                     Identity::system(),
                     FunctionUsageTracker::new(),
                     MAX_OCC_FAILURES,
-                    "expire_import_uploads",
+                    "expire_stale_imports",
                     |tx| {
                         async move {
                             SnapshotImportModel::new(tx)
-                                .expire_uploads(now, *MAX_IMPORT_AGE, limit)
+                                .expire_stale_imports(now, *MAX_IMPORT_AGE, limit)
                                 .await
                         }
                         .into()
