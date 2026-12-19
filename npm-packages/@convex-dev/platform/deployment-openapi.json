@@ -1620,6 +1620,227 @@
         ]
       }
     },
+    "/backups/schedule": {
+      "get": {
+        "tags": [
+          "Backups",
+          "alpha"
+        ],
+        "summary": "Get the deployment's backup schedule",
+        "description": "Returns null when no schedule is configured.\nRequires `deployment:backups:view`.",
+        "operationId": "get_backup_schedule",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BackupSchedule"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permission denied"
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Backups",
+          "alpha"
+        ],
+        "summary": "Set the deployment's backup schedule",
+        "description": "Creates or replaces the deployment's single schedule. Requires\n`deployment:backups:configurePeriodic`.",
+        "operationId": "set_backup_schedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "frequency"
+                        ],
+                        "properties": {
+                          "frequency": {
+                            "type": "string",
+                            "enum": [
+                              "daily"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "dayOfWeek",
+                          "frequency"
+                        ],
+                        "properties": {
+                          "dayOfWeek": {
+                            "oneOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "sunday",
+                                  "monday",
+                                  "tuesday",
+                                  "wednesday",
+                                  "thursday",
+                                  "friday",
+                                  "saturday"
+                                ]
+                              }
+                            ],
+                            "description": "Day of the week in UTC."
+                          },
+                          "frequency": {
+                            "type": "string",
+                            "enum": [
+                              "weekly"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "hourUtc",
+                      "minuteUtc"
+                    ],
+                    "properties": {
+                      "hourUtc": {
+                        "type": "integer",
+                        "format": "int32",
+                        "description": "Hour of the day in UTC.",
+                        "maximum": 23,
+                        "minimum": 0
+                      },
+                      "minuteUtc": {
+                        "type": "integer",
+                        "format": "int32",
+                        "description": "Minute of the hour in UTC.",
+                        "maximum": 59,
+                        "minimum": 0
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "expirationDeltaSecs": {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "How long to keep each backup, in seconds.",
+                        "default": 604800,
+                        "maximum": 2592000,
+                        "minimum": 604800
+                      },
+                      "includeStorage": {
+                        "type": "boolean",
+                        "description": "Whether to include file storage in each backup.",
+                        "default": true
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupSchedule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadJsonBody, InvalidBackupSchedule, InvalidCronspec, ExpirationTooShort, ExpirationTooLong, or ScheduledBackupsDisabled"
+          },
+          "403": {
+            "description": "Permission denied"
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Backups",
+          "alpha"
+        ],
+        "summary": "Disable the deployment's backup schedule",
+        "description": "Requires `deployment:backups:disablePeriodic`.",
+        "operationId": "delete_backup_schedule",
+        "responses": {
+          "200": {
+            "description": "Backup scheduling disabled"
+          },
+          "403": {
+            "description": "Permission denied"
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      }
+    },
     "/data/sync": {
       "post": {
         "tags": [
@@ -2133,6 +2354,108 @@
             "description": "The topics this log stream is subscribed to. `null` means subscribed to\nall topics, including ones added in the future."
           }
         }
+      },
+      "BackupSchedule": {
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "frequency"
+                ],
+                "properties": {
+                  "frequency": {
+                    "type": "string",
+                    "enum": [
+                      "daily"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "dayOfWeek",
+                  "frequency"
+                ],
+                "properties": {
+                  "dayOfWeek": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "sunday",
+                          "monday",
+                          "tuesday",
+                          "wednesday",
+                          "thursday",
+                          "friday",
+                          "saturday"
+                        ]
+                      }
+                    ],
+                    "description": "Day of the week in UTC."
+                  },
+                  "frequency": {
+                    "type": "string",
+                    "enum": [
+                      "weekly"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "required": [
+              "hourUtc",
+              "minuteUtc"
+            ],
+            "properties": {
+              "hourUtc": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Hour of the day in UTC.",
+                "maximum": 23,
+                "minimum": 0
+              },
+              "minuteUtc": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Minute of the hour in UTC.",
+                "maximum": 59,
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "expirationDeltaSecs",
+              "includeStorage",
+              "nextRun"
+            ],
+            "properties": {
+              "expirationDeltaSecs": {
+                "type": "integer",
+                "format": "int64",
+                "description": "How long each backup is kept, in seconds (7 to 30 days).",
+                "minimum": 0
+              },
+              "includeStorage": {
+                "type": "boolean",
+                "description": "Whether file storage is included in each backup."
+              },
+              "nextRun": {
+                "type": "integer",
+                "format": "int64",
+                "description": "When the next backup starts, in milliseconds since the Unix epoch."
+              }
+            }
+          }
+        ]
       },
       "ColumnSelection": {
         "type": "string",

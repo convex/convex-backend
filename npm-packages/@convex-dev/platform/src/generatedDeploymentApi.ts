@@ -642,6 +642,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backups/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the deployment's backup schedule
+         * @description Returns null when no schedule is configured.
+         *     Requires `deployment:backups:view`.
+         */
+        get: operations["get_backup_schedule"];
+        /**
+         * Set the deployment's backup schedule
+         * @description Creates or replaces the deployment's single schedule. Requires
+         *     `deployment:backups:configurePeriodic`.
+         */
+        put: operations["set_backup_schedule"];
+        post?: never;
+        /**
+         * Disable the deployment's backup schedule
+         * @description Requires `deployment:backups:disablePeriodic`.
+         */
+        delete: operations["delete_backup_schedule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/data/sync": {
         parameters: {
             query?: never;
@@ -887,6 +917,39 @@ export interface components {
             /** @description The topics this log stream is subscribed to. `null` means subscribed to
              *     all topics, including ones added in the future. */
             topics?: components["schemas"]["LogTopic"][] | null;
+        };
+        BackupSchedule: ({
+            /** @enum {string} */
+            frequency: "daily";
+        } | {
+            /** @description Day of the week in UTC. */
+            dayOfWeek: "sunday" | "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday";
+            /** @enum {string} */
+            frequency: "weekly";
+        }) & {
+            /**
+             * Format: int32
+             * @description Hour of the day in UTC.
+             */
+            hourUtc: number;
+            /**
+             * Format: int32
+             * @description Minute of the hour in UTC.
+             */
+            minuteUtc: number;
+        } & {
+            /**
+             * Format: int64
+             * @description How long each backup is kept, in seconds (7 to 30 days).
+             */
+            expirationDeltaSecs: number;
+            /** @description Whether file storage is included in each backup. */
+            includeStorage: boolean;
+            /**
+             * Format: int64
+             * @description When the next backup starts, in milliseconds since the Unix epoch.
+             */
+            nextRun: number;
         };
         /**
          * @description Whether the column is exported.
@@ -1716,6 +1779,7 @@ export type ActiveDataSyncUpToDate = components['schemas']['ActiveDataSyncUpToDa
 export type AuditLogActor = components['schemas']['AuditLogActor'];
 export type AxiomAttribute = components['schemas']['AxiomAttribute'];
 export type AxiomLogStreamConfig = components['schemas']['AxiomLogStreamConfig'];
+export type BackupSchedule = components['schemas']['BackupSchedule'];
 export type ColumnSelection = components['schemas']['ColumnSelection'];
 export type ComponentSelection = components['schemas']['ComponentSelection'];
 export type CreateAxiomLogStreamArgs = components['schemas']['CreateAxiomLogStreamArgs'];
@@ -2671,6 +2735,125 @@ export interface operations {
             };
             /** @description Import job not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_backup_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["BackupSchedule"];
+                };
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_backup_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": ({
+                    /** @enum {string} */
+                    frequency: "daily";
+                } | {
+                    /** @description Day of the week in UTC. */
+                    dayOfWeek: "sunday" | "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday";
+                    /** @enum {string} */
+                    frequency: "weekly";
+                }) & {
+                    /**
+                     * Format: int32
+                     * @description Hour of the day in UTC.
+                     */
+                    hourUtc: number;
+                    /**
+                     * Format: int32
+                     * @description Minute of the hour in UTC.
+                     */
+                    minuteUtc: number;
+                } & {
+                    /**
+                     * Format: int64
+                     * @description How long to keep each backup, in seconds.
+                     * @default 604800
+                     */
+                    expirationDeltaSecs?: number;
+                    /**
+                     * @description Whether to include file storage in each backup.
+                     * @default true
+                     */
+                    includeStorage?: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupSchedule"];
+                };
+            };
+            /** @description BadJsonBody, InvalidBackupSchedule, InvalidCronspec, ExpirationTooShort, ExpirationTooLong, or ScheduledBackupsDisabled */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_backup_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Backup scheduling disabled */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

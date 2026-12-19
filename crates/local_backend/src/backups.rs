@@ -2,7 +2,10 @@ use std::time::Duration;
 
 use anyhow::Context;
 use application::ExportRequest;
-use axum::response::IntoResponse;
+use axum::{
+    extract::FromRef,
+    response::IntoResponse,
+};
 use chrono::{
     TimeZone,
     Utc,
@@ -20,9 +23,13 @@ use common::{
     knobs::CLOUD_BACKUP_DEFAULT_EXPIRATION,
     runtime::Runtime,
     types::{
+        BackupScheduleBody,
+        BackupScheduleRequest,
         BackupScheduleResponse,
+        PublishedBackupSchedule,
         RequestCloudExportResponse,
         SetBackupScheduleRequest,
+        SetPublishedBackupScheduleRequest,
     },
 };
 use database::unauthorized_error;
@@ -43,6 +50,7 @@ use model::{
 };
 use roles::RequireDeploymentOp;
 use serde::Deserialize;
+use utoipa_axum::router::OpenApiRouter;
 
 use crate::{
     authentication::ExtractIdentity,
@@ -87,16 +95,8 @@ fn schedule_actor(identity: Identity) -> Identity {
     }
 }
 
-pub async fn get_backup_schedule(
-    MtState(st): MtState<LocalAppState>,
-    ExtractIdentity(identity): ExtractIdentity,
-) -> Result<Json<Option<BackupScheduleResponse>>, HttpResponseError> {
-    identity.require_operation(DeploymentOp::ViewBackups)?;
-    let mut tx = st.application.begin(identity).await?;
-    let Some(schedule) = BackupScheduleModel::new(&mut tx).get().await? else {
-        return Ok(Json(None));
-    };
-    Ok(Json(Some(BackupScheduleResponse {
+fn schedule_response(schedule: &BackupSchedule) -> anyhow::Result<BackupScheduleBody> {
+    Ok(BackupScheduleResponse {
         cronspec: schedule.cronspec.clone(),
         expiration_delta_secs: u64::try_from(schedule.expiration_delta_seconds)
             .context("Invalid stored backup retention")?,
@@ -104,20 +104,76 @@ pub async fn get_backup_schedule(
         next_run: Utc
             .timestamp_nanos(schedule.next_run.into())
             .timestamp_millis(),
-    })))
+    }
+    .into())
 }
 
+/// Get the deployment's backup schedule
+///
+/// Returns null when no schedule is configured.
+/// Requires `deployment:backups:view`.
+#[utoipa::path(
+    get,
+    path = "/backups/schedule",
+    tags = ["Backups", "alpha"],
+    responses(
+        (status = 200, body = Option<PublishedBackupSchedule>),
+        (status = 403, description = "Permission denied"),
+    ),
+    security(
+        ("Deploy Key" = []),
+        ("OAuth Team Token" = []),
+        ("Team Token" = []),
+        ("OAuth Project Token" = []),
+    ),
+)]
+pub async fn get_backup_schedule(
+    MtState(st): MtState<LocalAppState>,
+    ExtractIdentity(identity): ExtractIdentity,
+) -> Result<Json<Option<BackupScheduleBody>>, HttpResponseError> {
+    identity.require_operation(DeploymentOp::ViewBackups)?;
+    let mut tx = st.application.begin(identity).await?;
+    let schedule = BackupScheduleModel::new(&mut tx).get().await?;
+    Ok(Json(
+        schedule
+            .map(|schedule| schedule_response(&schedule))
+            .transpose()?,
+    ))
+}
+
+/// Set the deployment's backup schedule
+///
+/// Creates or replaces the deployment's single schedule. Requires
+/// `deployment:backups:configurePeriodic`.
+#[utoipa::path(
+    put,
+    path = "/backups/schedule",
+    tags = ["Backups", "alpha"],
+    request_body = inline(SetPublishedBackupScheduleRequest),
+    responses(
+        (status = 200, body = PublishedBackupSchedule),
+        (status = 400, description = "BadJsonBody, InvalidBackupSchedule, InvalidCronspec, ExpirationTooShort, ExpirationTooLong, or ScheduledBackupsDisabled"),
+        (status = 403, description = "Permission denied"),
+    ),
+    security(
+        ("Deploy Key" = []),
+        ("OAuth Team Token" = []),
+        ("Team Token" = []),
+        ("OAuth Project Token" = []),
+    ),
+)]
 pub async fn set_backup_schedule(
     MtState(st): MtState<LocalAppState>,
     ExtractIdentity(identity): ExtractIdentity,
     ExtractRequestMetadata(request_metadata): ExtractRequestMetadata,
-    Json(SetBackupScheduleRequest {
+    Json(request): Json<BackupScheduleRequest>,
+) -> Result<Json<BackupScheduleBody>, HttpResponseError> {
+    identity.require_operation(DeploymentOp::ConfigurePeriodicBackups)?;
+    let SetBackupScheduleRequest {
         cronspec,
         expiration_delta_secs,
         include_storage,
-    }): Json<SetBackupScheduleRequest>,
-) -> Result<StatusCode, HttpResponseError> {
-    identity.require_operation(DeploymentOp::ConfigurePeriodicBackups)?;
+    } = request.into_cron_request()?;
     let default_expiration = *CLOUD_BACKUP_DEFAULT_EXPIRATION;
     let expiration_delta = expiration_delta_secs
         .map(Duration::from_secs)
@@ -161,8 +217,10 @@ pub async fn set_backup_schedule(
         next_run: existing.map_or(now, |schedule| schedule.next_run),
     };
     // An identical PUT must preserve a due run while the worker catches up.
-    if existing == Some(&schedule) {
-        return Ok(StatusCode::OK);
+    if let Some(existing) = existing
+        && existing == &schedule
+    {
+        return Ok(Json(schedule_response(existing)?));
     }
     schedule.next_run = schedule.next_run_after(now).with_context(|| {
         ErrorMetadata::bad_request(
@@ -181,6 +239,7 @@ pub async fn set_backup_schedule(
         previous: existing.map(Into::into),
         current: (&schedule).into(),
     });
+    let response = schedule_response(&schedule)?;
     model.set(schedule).await?;
     app.commit_with_audit_log_events(
         tx,
@@ -189,9 +248,27 @@ pub async fn set_backup_schedule(
         "set_backup_schedule",
     )
     .await?;
-    Ok(StatusCode::OK)
+    Ok(Json(response))
 }
 
+/// Disable the deployment's backup schedule
+///
+/// Requires `deployment:backups:disablePeriodic`.
+#[utoipa::path(
+    delete,
+    path = "/backups/schedule",
+    tags = ["Backups", "alpha"],
+    responses(
+        (status = 200, description = "Backup scheduling disabled"),
+        (status = 403, description = "Permission denied"),
+    ),
+    security(
+        ("Deploy Key" = []),
+        ("OAuth Team Token" = []),
+        ("Team Token" = []),
+        ("OAuth Project Token" = []),
+    ),
+)]
 pub async fn delete_backup_schedule(
     MtState(st): MtState<LocalAppState>,
     ExtractIdentity(identity): ExtractIdentity,
@@ -214,4 +291,16 @@ pub async fn delete_backup_schedule(
     )
     .await?;
     Ok(StatusCode::OK)
+}
+
+pub fn platform_router<S>() -> OpenApiRouter<S>
+where
+    LocalAppState: FromRef<S>,
+    S: Clone + Send + Sync + 'static,
+{
+    OpenApiRouter::new().routes(utoipa_axum::routes!(
+        get_backup_schedule,
+        set_backup_schedule,
+        delete_backup_schedule
+    ))
 }

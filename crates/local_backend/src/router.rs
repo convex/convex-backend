@@ -72,12 +72,7 @@ use crate::{
         table_rate,
         udf_rate,
     },
-    backups::{
-        delete_backup_schedule,
-        get_backup_schedule,
-        request_cloud_backup,
-        set_backup_schedule,
-    },
+    backups::request_cloud_backup,
     canonical_urls::update_canonical_url,
     dashboard::{
         common_dashboard_api_router,
@@ -388,6 +383,7 @@ pub fn router(st: LocalAppState) -> Router {
             .merge(crate::integrations::platform_router())
             .merge(crate::deployment_state::platform_router())
             .merge(crate::snapshot_import::platform_router())
+            .merge(crate::backups::platform_router())
             // Streaming export ("data sync") API at /api/v1/data/sync.
             .merge(crate::streaming_export::platform_router())
             .split_for_parts();
@@ -398,13 +394,7 @@ pub fn router(st: LocalAppState) -> Router {
             "/openapi.json",
             axum::routing::get(move || async { platform_openapi_spec }),
         )
-        .route("/backups/request", post(request_cloud_backup))
-        .route(
-            "/backups/schedule",
-            get(get_backup_schedule)
-                .put(set_backup_schedule)
-                .delete(delete_backup_schedule),
-        );
+        .route("/backups/request", post(request_cloud_backup));
 
     let api_routes = Router::new()
         .merge(cli_routes)
