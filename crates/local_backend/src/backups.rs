@@ -1,7 +1,11 @@
 use std::time::Duration;
 
 use anyhow::Context;
-use application::ExportRequest;
+use application::{
+    snapshot_import::start_stored_import,
+    Application,
+    ExportRequest,
+};
 use axum::{
     extract::FromRef,
     response::IntoResponse,
@@ -11,7 +15,10 @@ use chrono::{
     Utc,
 };
 use common::{
-    components::ComponentId,
+    components::{
+        ComponentId,
+        ComponentPath,
+    },
     document::ParsedDocument,
     http::{
         extract::{
@@ -56,11 +63,19 @@ use model::{
         types::{
             Export,
             ExportFormat,
+            ExportRequestor,
         },
         ExportsModel,
     },
+    snapshot_imports::types::{
+        ImportFormat,
+        ImportMode,
+        ImportRequestor,
+        RestoreSource,
+    },
 };
 use roles::RequireDeploymentOp;
+use runtime::prod::ProdRuntime;
 use serde::{
     Deserialize,
     Serialize,
@@ -70,6 +85,7 @@ use utoipa::{
     ToSchema,
 };
 use utoipa_axum::router::OpenApiRouter;
+use value::DeveloperDocumentId;
 
 use crate::{
     authentication::ExtractIdentity,
@@ -274,6 +290,160 @@ pub async fn request_cloud_backup(
     Ok(Json(RequestCloudExportResponse {
         snapshot_id: snapshot_id.to_string(),
     }))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RestoreBackupRequest {
+    /// The ID of a completed, unexpired backup.
+    #[serde(alias = "exportId")]
+    pub backup_id: String,
+    /// If provided, restore from this deployment. Defaults to the current
+    /// deployment.
+    #[schema(nullable = false)]
+    pub source_deployment_name: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreBackupResponse {
+    /// The ID of the import. Use it to check progress and confirm the restore.
+    pub import_id: String,
+}
+
+/// Start restoring a backup
+///
+/// Creates an import that replaces all tables once confirmed through the import
+/// API. Requires the `deployment:backups:import` permission.
+#[utoipa::path(
+    post,
+    path = "/backups/restore",
+    tag = "Backups",
+    request_body = RestoreBackupRequest,
+    responses(
+        (status = 200, body = RestoreBackupResponse),
+        (status = 400, description = "Invalid or unrestorable backup, or unsupported restore"),
+        (status = 403, description = "Permission denied"),
+        (status = 404, description = "Backup not found"),
+    ),
+    security(
+        ("Deploy Key" = []),
+        ("OAuth Team Token" = []),
+        ("Team Token" = []),
+        ("OAuth Project Token" = []),
+    ),
+)]
+pub async fn restore_backup(
+    MtState(st): MtState<LocalAppState>,
+    ExtractIdentity(identity): ExtractIdentity,
+    Json(RestoreBackupRequest {
+        backup_id,
+        source_deployment_name,
+    }): Json<RestoreBackupRequest>,
+) -> Result<Json<RestoreBackupResponse>, HttpResponseError> {
+    if source_deployment_name.is_some_and(|name| name != st.instance_name) {
+        identity.require_operation(DeploymentOp::ImportBackups)?;
+        return Err(anyhow::anyhow!(ErrorMetadata::bad_request(
+            "CrossDeploymentRestoreUnavailable",
+            "Cross-deployment restores are unavailable for this deployment.",
+        ))
+        .into());
+    }
+    Ok(Json(
+        restore_local_backup(&st.application, identity, &backup_id).await?,
+    ))
+}
+
+pub fn parse_backup_id(backup_id: &str) -> anyhow::Result<DeveloperDocumentId> {
+    backup_id.parse().context(ErrorMetadata::bad_request(
+        "InvalidExportId",
+        "Invalid backup export id.",
+    ))
+}
+
+pub fn require_deployment_backup(export: &Export) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        export.requestor() == ExportRequestor::CloudBackup && export.component().is_root(),
+        ErrorMetadata::bad_request(
+            "BackupNotRestorable",
+            "Only deployment-wide cloud backups can be restored.",
+        ),
+    );
+    Ok(())
+}
+
+pub async fn restore_local_backup(
+    app: &Application<ProdRuntime>,
+    identity: Identity,
+    backup_id: &str,
+) -> anyhow::Result<RestoreBackupResponse> {
+    identity.require_operation(DeploymentOp::ImportBackups)?;
+    anyhow::ensure!(
+        !identity.is_acting_as_user(),
+        ErrorMetadata::forbidden(
+            "CloudImportForbidden",
+            "Cannot restore a backup while acting as a user.",
+        ),
+    );
+    let export_id = parse_backup_id(backup_id)?;
+    anyhow::ensure!(
+        !app.deployment().class.is_dedicated(),
+        ErrorMetadata::bad_request(
+            "DedicatedDeploymentRestoreNotSupported",
+            "Contact the Convex team to restore a dedicated deployment from a physical backup.",
+        ),
+    );
+    let mut tx = app.begin(identity.clone()).await?;
+    let mut exports = ExportsModel::new(&mut tx);
+    let export = exports
+        .get(export_id)
+        .await?
+        .context(ErrorMetadata::not_found(
+            "SnapshotNotFound",
+            "Requested snapshot not found",
+        ))?;
+    let source_requested_time = f64::from(export.creation_time()) as i64;
+    let export = export.into_value();
+    require_deployment_backup(&export)?;
+    let Export::Completed {
+        zip_object_key,
+        expiration_ts,
+        format: ExportFormat::Zip { include_storage },
+        ..
+    } = export
+    else {
+        anyhow::bail!(ErrorMetadata::bad_request(
+            "BackupNotRestorable",
+            "Only completed exports can be restored.",
+        ));
+    };
+    anyhow::ensure!(
+        !exports.is_expired(expiration_ts),
+        ErrorMetadata::bad_request(
+            "BackupExpired",
+            "This backup has expired and can no longer be restored.",
+        ),
+    );
+    drop(tx);
+
+    let import_id = start_stored_import(
+        app,
+        identity,
+        ImportFormat::Zip,
+        ImportMode::ReplaceAll,
+        ComponentPath::root(),
+        app.cloud_export_key(zip_object_key),
+        ImportRequestor::Restore(RestoreSource {
+            source_deployment_name: app.deployment().name.clone(),
+            source_export_id: export_id.to_string(),
+            source_requested_time,
+            source_include_storage: Some(include_storage),
+        }),
+    )
+    .await?;
+    Ok(RestoreBackupResponse {
+        import_id: import_id.to_string(),
+    })
 }
 
 fn schedule_actor(identity: Identity) -> Identity {
@@ -494,4 +664,5 @@ where
             set_backup_schedule,
             delete_backup_schedule
         ))
+        .routes(utoipa_axum::routes!(restore_backup))
 }

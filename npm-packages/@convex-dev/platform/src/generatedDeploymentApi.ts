@@ -712,6 +712,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backups/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start restoring a backup
+         * @description Creates an import that replaces all tables once confirmed through the import
+         *     API. Requires the `deployment:backups:import` permission.
+         */
+        post: operations["restore_backup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/data/sync": {
         parameters: {
             query?: never;
@@ -1602,6 +1623,17 @@ export interface components {
         ProjectId: number;
         /** @enum {string} */
         RequestDestination: "convexCloud" | "convexSite";
+        RestoreBackupRequest: {
+            /** @description The ID of a completed, unexpired backup. */
+            backupId: string;
+            /** @description If provided, restore from this deployment. Defaults to the current
+             *     deployment. */
+            sourceDeploymentName?: string;
+        };
+        RestoreBackupResponse: {
+            /** @description The ID of the import. Use it to check progress and confirm the restore. */
+            importId: string;
+        };
         RotateLogStreamSecretResponse: {
             hmacSecret: string;
             /** @enum {string} */
@@ -1940,6 +1972,8 @@ export type PostHogErrorTrackingLogStreamConfig = components['schemas']['PostHog
 export type PostHogLogsLogStreamConfig = components['schemas']['PostHogLogsLogStreamConfig'];
 export type ProjectId = components['schemas']['ProjectId'];
 export type RequestDestination = components['schemas']['RequestDestination'];
+export type RestoreBackupRequest = components['schemas']['RestoreBackupRequest'];
+export type RestoreBackupResponse = components['schemas']['RestoreBackupResponse'];
 export type RotateLogStreamSecretResponse = components['schemas']['RotateLogStreamSecretResponse'];
 export type S3ExportLogStreamConfig = components['schemas']['S3ExportLogStreamConfig'];
 export type SeedStatusResponse = components['schemas']['SeedStatusResponse'];
@@ -3037,6 +3071,50 @@ export interface operations {
             };
             /** @description Permission denied */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    restore_backup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreBackupRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoreBackupResponse"];
+                };
+            };
+            /** @description Invalid or unrestorable backup, or unsupported restore */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Backup not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1967,6 +1967,61 @@
         ]
       }
     },
+    "/backups/restore": {
+      "post": {
+        "tags": [
+          "Backups"
+        ],
+        "summary": "Start restoring a backup",
+        "description": "Creates an import that replaces all tables once confirmed through the import\nAPI. Requires the `deployment:backups:import` permission.",
+        "operationId": "restore_backup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreBackupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreBackupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unrestorable backup, or unsupported restore"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Backup not found"
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      }
+    },
     "/data/sync": {
       "post": {
         "tags": [
@@ -4688,6 +4743,35 @@
           "convexCloud",
           "convexSite"
         ]
+      },
+      "RestoreBackupRequest": {
+        "type": "object",
+        "required": [
+          "backupId"
+        ],
+        "properties": {
+          "backupId": {
+            "type": "string",
+            "description": "The ID of a completed, unexpired backup."
+          },
+          "sourceDeploymentName": {
+            "type": "string",
+            "description": "If provided, restore from this deployment. Defaults to the current\ndeployment."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RestoreBackupResponse": {
+        "type": "object",
+        "required": [
+          "importId"
+        ],
+        "properties": {
+          "importId": {
+            "type": "string",
+            "description": "The ID of the import. Use it to check progress and confirm the restore."
+          }
+        }
       },
       "RotateLogStreamSecretResponse": {
         "oneOf": [
