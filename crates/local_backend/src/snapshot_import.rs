@@ -412,7 +412,9 @@ struct CreateImportForm {
 
 /// Create an import job
 ///
-/// Send JSON for a chunked upload or multipart form data for a whole file.
+/// Send multipart form data to upload a whole file in one request. The entire
+/// multipart request body is limited to 64 MiB by default. For larger files,
+/// create the job with JSON and upload the file in parts.
 #[utoipa::path(
     post,
     path = "/imports",
@@ -423,7 +425,7 @@ struct CreateImportForm {
     )),
     responses(
         (status = 200, body = inline(ImportFinishUploadResponse)),
-        (status = 400, description = "Invalid request body or import options"),
+        (status = 400, description = "Invalid request body or import options, or multipart body exceeds the upload limit (`ImportRequestTooLarge`)"),
         (status = 403, description = "Permission denied"),
         (status = 413, description = "Request body exceeds the gateway upload limit"),
     ),

@@ -1182,7 +1182,7 @@
           "Imports"
         ],
         "summary": "Create an import job",
-        "description": "Send JSON for a chunked upload or multipart form data for a whole file.",
+        "description": "Send multipart form data to upload a whole file in one request. The entire\nmultipart request body is limited to 64 MiB by default. For larger files,\ncreate the job with JSON and upload the file in parts.",
         "operationId": "create_import",
         "requestBody": {
           "content": {
@@ -1291,7 +1291,7 @@
             }
           },
           "400": {
-            "description": "Invalid request body or import options"
+            "description": "Invalid request body or import options, or multipart body exceeds the upload limit (`ImportRequestTooLarge`)"
           },
           "403": {
             "description": "Permission denied"

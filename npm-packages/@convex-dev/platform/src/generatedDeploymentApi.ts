@@ -540,7 +540,9 @@ export interface paths {
         put?: never;
         /**
          * Create an import job
-         * @description Send JSON for a chunked upload or multipart form data for a whole file.
+         * @description Send multipart form data to upload a whole file in one request. The entire
+         *     multipart request body is limited to 64 MiB by default. For larger files,
+         *     create the job with JSON and upload the file in parts.
          */
         post: operations["create_import"];
         delete?: never;
@@ -2585,7 +2587,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid request body or import options */
+            /** @description Invalid request body or import options, or multipart body exceeds the upload limit (`ImportRequestTooLarge`) */
             400: {
                 headers: {
                     [name: string]: unknown;
