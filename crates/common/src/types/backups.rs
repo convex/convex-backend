@@ -14,6 +14,61 @@ use serde::{
 };
 use utoipa::ToSchema;
 
+/// A cloud backup. All times are milliseconds since the Unix epoch.
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum Backup {
+    #[serde(rename_all = "camelCase")]
+    Requested {
+        #[serde(flatten)]
+        base: BackupBase,
+        expiration_time: i64,
+    },
+    #[serde(rename_all = "camelCase")]
+    InProgress {
+        #[serde(flatten)]
+        base: BackupBase,
+        start_time: i64,
+        expiration_time: i64,
+        #[schema(required = true)]
+        progress_message: Option<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    Complete {
+        #[serde(flatten)]
+        base: BackupBase,
+        start_time: i64,
+        completed_time: i64,
+        expiration_time: i64,
+        /// Size in bytes. Legacy backups with no stored size report zero.
+        size_bytes: u64,
+    },
+    #[serde(rename_all = "camelCase")]
+    Failed {
+        #[serde(flatten)]
+        base: BackupBase,
+        start_time: i64,
+        failed_time: i64,
+    },
+    #[serde(rename_all = "camelCase")]
+    Canceled {
+        #[serde(flatten)]
+        base: BackupBase,
+        #[schema(required = true)]
+        start_time: Option<i64>,
+        canceled_time: i64,
+    },
+}
+
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupBase {
+    pub id: String,
+    pub source_deployment_name: String,
+    pub include_storage: bool,
+    pub requested_time: i64,
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestCloudExportResponse {

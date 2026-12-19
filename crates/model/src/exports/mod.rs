@@ -11,8 +11,10 @@ use common::{
         ParsedDocument,
         CREATION_TIME_FIELD_PATH,
     },
+    knobs::MAX_EXPIRED_SNAPSHOT_AGE,
     maybe_val,
     query::{
+        Cursor,
         Expression,
         IndexRange,
         IndexRangeExpression,
@@ -26,6 +28,10 @@ use common::{
     types::ObjectKey,
 };
 use database::{
+    query::{
+        PaginationOptions,
+        TableFilter,
+    },
     ResolvedQuery,
     SystemMetadataModel,
     Transaction,
@@ -174,6 +180,85 @@ impl<'a, RT: Runtime> ExportsModel<'a, RT> {
             result.push(row);
         }
         Ok(result)
+    }
+
+    pub async fn list_cloud_backups(
+        &mut self,
+        cursor: Option<Cursor>,
+        limit: usize,
+    ) -> anyhow::Result<(Vec<ParsedDocument<Export>>, Option<Cursor>)> {
+        let query = Query::index_range(IndexRange {
+            index_name: EXPORTS_BY_REQUESTOR.name(),
+            range: vec![IndexRangeExpression::Eq(
+                EXPORTS_REQUESTOR_FIELD.clone(),
+                ConvexValue::try_from(ExportRequestor::CloudBackup.to_string())?.into(),
+            )],
+            order: Order::Desc,
+        });
+        let mut query_stream = ResolvedQuery::new_bounded(
+            self.tx,
+            TableNamespace::Global,
+            query,
+            PaginationOptions::ManualPagination {
+                start_cursor: cursor,
+                maximum_rows_read: None,
+                maximum_bytes_read: None,
+            },
+            None,
+            TableFilter::IncludePrivateSystemTables,
+        )?;
+
+        let mut backups = Vec::with_capacity(limit);
+        let mut next_cursor = None;
+        while let Some(document) = query_stream.next(self.tx, None).await? {
+            let backup: ParsedDocument<Export> = document.parse()?;
+            if !self.is_visible_cloud_backup(&backup) {
+                continue;
+            }
+            // Look ahead for a visible backup before returning a cursor.
+            if backups.len() == limit {
+                return Ok((backups, next_cursor));
+            }
+            backups.push(backup);
+            if backups.len() == limit {
+                next_cursor = query_stream.cursor();
+            }
+        }
+        Ok((backups, None))
+    }
+
+    pub async fn get_cloud_backup(
+        &mut self,
+        id: DeveloperDocumentId,
+    ) -> anyhow::Result<Option<ParsedDocument<Export>>> {
+        Ok(self
+            .get(id)
+            .await?
+            .filter(|backup| self.is_visible_cloud_backup(backup)))
+    }
+
+    fn is_visible_cloud_backup(&self, export: &Export) -> bool {
+        if export.requestor() != ExportRequestor::CloudBackup {
+            return false;
+        }
+        match export {
+            Export::Requested { .. } | Export::InProgress { .. } => true,
+            Export::Completed { expiration_ts, .. } => !self.is_expired(*expiration_ts),
+            Export::Failed {
+                failed_ts: ended_ts,
+                ..
+            }
+            | Export::Canceled {
+                canceled_ts: ended_ts,
+                ..
+            } => {
+                // Cleanup runs asynchronously, so enforce retention on reads.
+                let retention_ns =
+                    u64::try_from(MAX_EXPIRED_SNAPSHOT_AGE.as_nanos()).unwrap_or(u64::MAX);
+                let expiration_ts = u64::from(*ended_ts).saturating_add(retention_ns);
+                !self.is_expired(expiration_ts)
+            },
+        }
     }
 
     pub async fn latest_requested(&mut self) -> anyhow::Result<Option<ParsedDocument<Export>>> {

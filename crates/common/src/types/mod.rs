@@ -72,6 +72,8 @@ pub use backend_state::{
     UserStopState,
 };
 pub use backups::{
+    Backup,
+    BackupBase,
     BackupScheduleBody,
     BackupScheduleRequest,
     BackupScheduleResponse,

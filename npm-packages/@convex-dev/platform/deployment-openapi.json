@@ -1620,6 +1620,132 @@
         ]
       }
     },
+    "/backups": {
+      "get": {
+        "tags": [
+          "Backups"
+        ],
+        "summary": "List cloud backups",
+        "description": "Backups are returned newest first. Completed backups are visible until\nthey expire. Failed and canceled backups are visible for 30 days by default.",
+        "operationId": "list_backups",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum number of backups to return.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Cursor from a previous response to fetch the next page.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListBackupsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid limit or cursor"
+          },
+          "403": {
+            "description": "Permission denied"
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      }
+    },
+    "/backups/{id}": {
+      "get": {
+        "tags": [
+          "Backups"
+        ],
+        "summary": "Get a cloud backup",
+        "operationId": "get_backup",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Backup ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid backup ID"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Backup not found"
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      }
+    },
     "/backups/schedule": {
       "get": {
         "tags": [
@@ -2352,6 +2478,242 @@
               "$ref": "#/components/schemas/LogTopic"
             },
             "description": "The topics this log stream is subscribed to. `null` means subscribed to\nall topics, including ones added in the future."
+          }
+        }
+      },
+      "Backup": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackupBase"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "expirationTime"
+                ],
+                "properties": {
+                  "expirationTime": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "requested"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackupBase"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "startTime",
+                  "expirationTime",
+                  "progressMessage"
+                ],
+                "properties": {
+                  "startTime": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "expirationTime": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "progressMessage": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "inProgress"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackupBase"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "startTime",
+                  "completedTime",
+                  "expirationTime",
+                  "sizeBytes"
+                ],
+                "properties": {
+                  "startTime": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "completedTime": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "expirationTime": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "sizeBytes": {
+                    "type": "integer",
+                    "format": "int64",
+                    "description": "Size in bytes. Legacy backups with no stored size report zero.",
+                    "minimum": 0
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "complete"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackupBase"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "startTime",
+                  "failedTime"
+                ],
+                "properties": {
+                  "startTime": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "failedTime": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "failed"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BackupBase"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "startTime",
+                  "canceledTime"
+                ],
+                "properties": {
+                  "startTime": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "format": "int64"
+                  },
+                  "canceledTime": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "state"
+                ],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "canceled"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "description": "A cloud backup. All times are milliseconds since the Unix epoch."
+      },
+      "BackupBase": {
+        "type": "object",
+        "required": [
+          "id",
+          "sourceDeploymentName",
+          "includeStorage",
+          "requestedTime"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sourceDeploymentName": {
+            "type": "string"
+          },
+          "includeStorage": {
+            "type": "boolean"
+          },
+          "requestedTime": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -3852,6 +4214,24 @@
               "$ref": "#/components/schemas/EnvVarResponse"
             },
             "description": "Every environment variable in the deployment, sorted by name."
+          }
+        }
+      },
+      "ListBackupsResponse": {
+        "type": "object",
+        "required": [
+          "backups",
+          "pagination"
+        ],
+        "properties": {
+          "backups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Backup"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMetadata"
           }
         }
       },

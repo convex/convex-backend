@@ -642,6 +642,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List cloud backups
+         * @description Backups are returned newest first. Completed backups are visible until
+         *     they expire. Failed and canceled backups are visible for 30 days by default.
+         */
+        get: operations["list_backups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/backups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a cloud backup */
+        get: operations["get_backup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/backups/schedule": {
         parameters: {
             query?: never;
@@ -917,6 +955,61 @@ export interface components {
             /** @description The topics this log stream is subscribed to. `null` means subscribed to
              *     all topics, including ones added in the future. */
             topics?: components["schemas"]["LogTopic"][] | null;
+        };
+        /** @description A cloud backup. All times are milliseconds since the Unix epoch. */
+        Backup: (components["schemas"]["BackupBase"] & {
+            /** Format: int64 */
+            expirationTime: number;
+        } & {
+            /** @enum {string} */
+            state: "requested";
+        }) | (components["schemas"]["BackupBase"] & {
+            /** Format: int64 */
+            startTime: number;
+            /** Format: int64 */
+            expirationTime: number;
+            progressMessage: string | null;
+        } & {
+            /** @enum {string} */
+            state: "inProgress";
+        }) | (components["schemas"]["BackupBase"] & {
+            /** Format: int64 */
+            startTime: number;
+            /** Format: int64 */
+            completedTime: number;
+            /** Format: int64 */
+            expirationTime: number;
+            /**
+             * Format: int64
+             * @description Size in bytes. Legacy backups with no stored size report zero.
+             */
+            sizeBytes: number;
+        } & {
+            /** @enum {string} */
+            state: "complete";
+        }) | (components["schemas"]["BackupBase"] & {
+            /** Format: int64 */
+            startTime: number;
+            /** Format: int64 */
+            failedTime: number;
+        } & {
+            /** @enum {string} */
+            state: "failed";
+        }) | (components["schemas"]["BackupBase"] & {
+            /** Format: int64 */
+            startTime: number | null;
+            /** Format: int64 */
+            canceledTime: number;
+        } & {
+            /** @enum {string} */
+            state: "canceled";
+        });
+        BackupBase: {
+            id: string;
+            sourceDeploymentName: string;
+            includeStorage: boolean;
+            /** Format: int64 */
+            requestedTime: number;
         };
         BackupSchedule: ({
             /** @enum {string} */
@@ -1393,6 +1486,10 @@ export interface components {
             /** @description Every environment variable in the deployment, sorted by name. */
             items: components["schemas"]["EnvVarResponse"][];
         };
+        ListBackupsResponse: {
+            backups: components["schemas"]["Backup"][];
+            pagination: components["schemas"]["PaginationMetadata"];
+        };
         ListDeploymentAuditLogEventsResponse: {
             /** @description The audit log events for this page, from least to most recent. */
             items: components["schemas"]["DeploymentAuditLogEventResponse"][];
@@ -1779,6 +1876,8 @@ export type ActiveDataSyncUpToDate = components['schemas']['ActiveDataSyncUpToDa
 export type AuditLogActor = components['schemas']['AuditLogActor'];
 export type AxiomAttribute = components['schemas']['AxiomAttribute'];
 export type AxiomLogStreamConfig = components['schemas']['AxiomLogStreamConfig'];
+export type Backup = components['schemas']['Backup'];
+export type BackupBase = components['schemas']['BackupBase'];
 export type BackupSchedule = components['schemas']['BackupSchedule'];
 export type ColumnSelection = components['schemas']['ColumnSelection'];
 export type ComponentSelection = components['schemas']['ComponentSelection'];
@@ -1823,6 +1922,7 @@ export type ImportResult = components['schemas']['ImportResult'];
 export type InclusionDefault = components['schemas']['InclusionDefault'];
 export type ListActiveSyncsResponse = components['schemas']['ListActiveSyncsResponse'];
 export type ListAllEnvVarsResponse = components['schemas']['ListAllEnvVarsResponse'];
+export type ListBackupsResponse = components['schemas']['ListBackupsResponse'];
 export type ListDeploymentAuditLogEventsResponse = components['schemas']['ListDeploymentAuditLogEventsResponse'];
 export type ListEnvVarsResponse = components['schemas']['ListEnvVarsResponse'];
 export type ListUsageLimitsResponse = components['schemas']['ListUsageLimitsResponse'];
@@ -2734,6 +2834,87 @@ export interface operations {
                 content?: never;
             };
             /** @description Import job not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_backups: {
+        parameters: {
+            query?: {
+                /** @description Maximum number of backups to return. */
+                limit?: number | null;
+                /** @description Cursor from a previous response to fetch the next page. */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListBackupsResponse"];
+                };
+            };
+            /** @description Invalid limit or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_backup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Backup ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Backup"];
+                };
+            };
+            /** @description Invalid backup ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Permission denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Backup not found */
             404: {
                 headers: {
                     [name: string]: unknown;

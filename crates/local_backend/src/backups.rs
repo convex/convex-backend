@@ -12,17 +12,23 @@ use chrono::{
 };
 use common::{
     components::ComponentId,
+    document::ParsedDocument,
     http::{
         extract::{
             Json,
             MtState,
+            Path,
+            Query,
         },
         ExtractRequestMetadata,
         HttpResponseError,
+        PaginationMetadata,
     },
     knobs::CLOUD_BACKUP_DEFAULT_EXPIRATION,
     runtime::Runtime,
     types::{
+        Backup,
+        BackupBase,
         BackupScheduleBody,
         BackupScheduleRequest,
         BackupScheduleResponse,
@@ -46,16 +52,198 @@ use model::{
         BackupScheduleModel,
     },
     deployment_audit_log::types::DeploymentAuditLogEvent,
-    exports::types::ExportFormat,
+    exports::{
+        types::{
+            Export,
+            ExportFormat,
+        },
+        ExportsModel,
+    },
 };
 use roles::RequireDeploymentOp;
-use serde::Deserialize;
+use serde::{
+    Deserialize,
+    Serialize,
+};
+use utoipa::{
+    IntoParams,
+    ToSchema,
+};
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::{
     authentication::ExtractIdentity,
     LocalAppState,
 };
+
+#[derive(Deserialize, IntoParams)]
+pub struct ListBackupsArgs {
+    /// Maximum number of backups to return.
+    #[param(default = 50, minimum = 1, maximum = 100)]
+    limit: Option<usize>,
+    /// Cursor from a previous response to fetch the next page.
+    cursor: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct ListBackupsResponse {
+    backups: Vec<Backup>,
+    pagination: PaginationMetadata,
+}
+
+/// List cloud backups
+///
+/// Backups are returned newest first. Completed backups are visible until
+/// they expire. Failed and canceled backups are visible for 30 days by default.
+#[utoipa::path(
+    get,
+    path = "/backups",
+    tag = "Backups",
+    params(ListBackupsArgs),
+    responses(
+        (status = 200, body = ListBackupsResponse),
+        (status = 400, description = "Invalid limit or cursor"),
+        (status = 403, description = "Permission denied"),
+    ),
+    security(
+        ("Deploy Key" = []),
+        ("OAuth Team Token" = []),
+        ("Team Token" = []),
+        ("OAuth Project Token" = []),
+    ),
+)]
+pub async fn list_backups(
+    MtState(st): MtState<LocalAppState>,
+    ExtractIdentity(identity): ExtractIdentity,
+    Query(ListBackupsArgs { limit, cursor }): Query<ListBackupsArgs>,
+) -> Result<Json<ListBackupsResponse>, HttpResponseError> {
+    identity.require_operation(DeploymentOp::ViewBackups)?;
+    let limit = limit.unwrap_or(50);
+    if !(1..=100).contains(&limit) {
+        return Err(anyhow::anyhow!(ErrorMetadata::bad_request(
+            "LimitOutOfRange",
+            "The limit for backups must be between 1 and 100",
+        ))
+        .into());
+    }
+    let app = &st.application;
+    let cursor = cursor
+        .map(|cursor| app.key_broker().decrypt_cursor(cursor))
+        .transpose()?;
+    let mut tx = app.begin(identity).await?;
+    let (backups, next_cursor) = ExportsModel::new(&mut tx)
+        .list_cloud_backups(cursor, limit)
+        .await?;
+    Ok(Json(ListBackupsResponse {
+        backups: backups
+            .into_iter()
+            .map(|backup| backup_response(backup, &st.instance_name))
+            .collect(),
+        pagination: PaginationMetadata {
+            has_more: next_cursor.is_some(),
+            next_cursor: next_cursor.map(|cursor| app.key_broker().encrypt_cursor(&cursor)),
+        },
+    }))
+}
+
+/// Get a cloud backup
+#[utoipa::path(
+    get,
+    path = "/backups/{id}",
+    tag = "Backups",
+    params(("id" = String, Path, description = "Backup ID")),
+    responses(
+        (status = 200, body = Backup),
+        (status = 400, description = "Invalid backup ID"),
+        (status = 403, description = "Permission denied"),
+        (status = 404, description = "Backup not found"),
+    ),
+    security(
+        ("Deploy Key" = []),
+        ("OAuth Team Token" = []),
+        ("Team Token" = []),
+        ("OAuth Project Token" = []),
+    ),
+)]
+pub async fn get_backup(
+    MtState(st): MtState<LocalAppState>,
+    ExtractIdentity(identity): ExtractIdentity,
+    Path(id): Path<String>,
+) -> Result<Json<Backup>, HttpResponseError> {
+    identity.require_operation(DeploymentOp::ViewBackups)?;
+    let id = id.parse().context(ErrorMetadata::bad_request(
+        "InvalidBackupId",
+        "Invalid backup ID",
+    ))?;
+    let mut tx = st.application.begin(identity).await?;
+    let backup = ExportsModel::new(&mut tx)
+        .get_cloud_backup(id)
+        .await?
+        .context(ErrorMetadata::not_found(
+            "BackupNotFound",
+            "Backup not found",
+        ))?;
+    Ok(Json(backup_response(backup, &st.instance_name)))
+}
+
+fn backup_response(backup: ParsedDocument<Export>, source_deployment_name: &str) -> Backup {
+    let ExportFormat::Zip { include_storage } = backup.format();
+    let base = BackupBase {
+        id: backup.developer_id().to_string(),
+        source_deployment_name: source_deployment_name.to_owned(),
+        include_storage,
+        requested_time: f64::from(backup.creation_time()) as i64,
+    };
+    let millis = |nanos| Duration::from_nanos(nanos).as_millis() as i64;
+    match backup.into_value() {
+        Export::Requested { expiration_ts, .. } => Backup::Requested {
+            base,
+            expiration_time: millis(expiration_ts),
+        },
+        Export::InProgress {
+            start_ts,
+            expiration_ts,
+            progress_message,
+            ..
+        } => Backup::InProgress {
+            base,
+            start_time: millis(start_ts.into()),
+            expiration_time: millis(expiration_ts),
+            progress_message,
+        },
+        Export::Completed {
+            start_ts,
+            complete_ts,
+            expiration_ts,
+            size,
+            ..
+        } => Backup::Complete {
+            base,
+            start_time: millis(start_ts.into()),
+            completed_time: millis(complete_ts.into()),
+            expiration_time: millis(expiration_ts),
+            size_bytes: size,
+        },
+        Export::Failed {
+            start_ts,
+            failed_ts,
+            ..
+        } => Backup::Failed {
+            base,
+            start_time: millis(start_ts.into()),
+            failed_time: millis(failed_ts.into()),
+        },
+        Export::Canceled {
+            start_ts,
+            canceled_ts,
+            ..
+        } => Backup::Canceled {
+            base,
+            start_time: start_ts.map(|ts| millis(ts.into())),
+            canceled_time: millis(canceled_ts.into()),
+        },
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -298,9 +486,12 @@ where
     LocalAppState: FromRef<S>,
     S: Clone + Send + Sync + 'static,
 {
-    OpenApiRouter::new().routes(utoipa_axum::routes!(
-        get_backup_schedule,
-        set_backup_schedule,
-        delete_backup_schedule
-    ))
+    OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(list_backups))
+        .routes(utoipa_axum::routes!(get_backup))
+        .routes(utoipa_axum::routes!(
+            get_backup_schedule,
+            set_backup_schedule,
+            delete_backup_schedule
+        ))
 }
