@@ -2120,6 +2120,14 @@ pub static SYNC_WORKER_UPDATE_QUERIES_RETRY_MAX_BACKOFF_SECS: LazyLock<Duration>
 pub static MAX_IMPORT_AGE: LazyLock<Duration> =
     LazyLock::new(|| Duration::from_secs(env_config("MAX_IMPORT_AGE_SECONDS", 7 * 24 * 60 * 60)));
 
+/// Retention for finished imports, measured from job creation.
+pub static MAX_FINISHED_IMPORT_AGE: LazyLock<Duration> = LazyLock::new(|| {
+    Duration::from_secs(env_config(
+        "MAX_FINISHED_IMPORT_AGE_SECONDS",
+        30 * 24 * 60 * 60,
+    ))
+});
+
 /// Maximum bytes in an imported JSONL or logical CSV line, including line
 /// endings. Quoted CSV fields can span physical lines.
 pub static SNAPSHOT_IMPORT_MAX_LINE_SIZE_BYTES: LazyLock<usize> =
