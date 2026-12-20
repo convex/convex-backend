@@ -115,67 +115,69 @@ export function AddFilterMenu({
             className="w-full bg-transparent py-0.5 text-xs text-content-primary placeholder:text-content-tertiary focus:outline-none"
           />
         </div>
-        {shownFields.length === 0 && (
-          <div className="px-3 py-1.5 text-xs text-content-tertiary">
-            No matching fields.
-          </div>
-        )}
-        {shownFields.map((field) => {
-          const options = optionsFor(field);
-          // A scan is the only option every field has; on its own it needs no
-          // submenu to choose from.
-          if (options.length === 1) {
+        <div className="scrollbar max-h-80 overflow-y-auto">
+          {shownFields.length === 0 && (
+            <div className="px-3 py-1.5 text-xs text-content-tertiary">
+              No matching fields.
+            </div>
+          )}
+          {shownFields.map((field) => {
+            const options = optionsFor(field);
+            // A scan is the only option every field has; on its own it needs no
+            // submenu to choose from.
+            if (options.length === 1) {
+              return (
+                <ContextMenu.Item
+                  key={field}
+                  label={<code>{field}</code>}
+                  action={() => onAddScan(field)}
+                />
+              );
+            }
+            // Options that drop existing filters are shown after table scan so
+            // users see the safe choices first.
+            const safeOptions = options.filter(
+              (o) =>
+                o.kind === "searchFilter" ||
+                (o.kind === "index" && o.dropped === 0) ||
+                (o.kind === "search" && o.dropped === 0) ||
+                o.kind === "scan",
+            );
+            const destructiveOptions = options.filter(
+              (o) =>
+                (o.kind === "index" && o.dropped > 0) ||
+                (o.kind === "search" && o.dropped > 0),
+            );
             return (
-              <ContextMenu.Item
+              <ContextMenu.Submenu
                 key={field}
                 label={<code>{field}</code>}
-                action={() => onAddScan(field)}
-              />
+                action={() => addBest(field)}
+              >
+                {safeOptions.map((option) => (
+                  <ContextMenu.Item
+                    key={optionKey(option)}
+                    icon={optionIcon(option)}
+                    label={optionLabel(option)}
+                    tip={optionTip(option)}
+                    tipSide="right"
+                    action={() => apply(field, option)}
+                  />
+                ))}
+                {destructiveOptions.map((option) => (
+                  <ContextMenu.Item
+                    key={optionKey(option)}
+                    icon={optionIcon(option)}
+                    label={optionLabel(option, true)}
+                    tip={optionTip(option)}
+                    tipSide="right"
+                    action={() => apply(field, option)}
+                  />
+                ))}
+              </ContextMenu.Submenu>
             );
-          }
-          // Options that drop existing filters are shown after table scan so
-          // users see the safe choices first.
-          const safeOptions = options.filter(
-            (o) =>
-              o.kind === "searchFilter" ||
-              (o.kind === "index" && o.dropped === 0) ||
-              (o.kind === "search" && o.dropped === 0) ||
-              o.kind === "scan",
-          );
-          const destructiveOptions = options.filter(
-            (o) =>
-              (o.kind === "index" && o.dropped > 0) ||
-              (o.kind === "search" && o.dropped > 0),
-          );
-          return (
-            <ContextMenu.Submenu
-              key={field}
-              label={<code>{field}</code>}
-              action={() => addBest(field)}
-            >
-              {safeOptions.map((option) => (
-                <ContextMenu.Item
-                  key={optionKey(option)}
-                  icon={optionIcon(option)}
-                  label={optionLabel(option)}
-                  tip={optionTip(option)}
-                  tipSide="right"
-                  action={() => apply(field, option)}
-                />
-              ))}
-              {destructiveOptions.map((option) => (
-                <ContextMenu.Item
-                  key={optionKey(option)}
-                  icon={optionIcon(option)}
-                  label={optionLabel(option, true)}
-                  tip={optionTip(option)}
-                  tipSide="right"
-                  action={() => apply(field, option)}
-                />
-              ))}
-            </ContextMenu.Submenu>
-          );
-        })}
+          })}
+        </div>
       </ContextMenu>
     </>
   );
