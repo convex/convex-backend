@@ -179,10 +179,17 @@ fn reusable_udf_module<RT: Runtime>(
     request: &Request<RT>,
 ) -> Option<CanonicalizedComponentModulePath> {
     match &request.inner {
-        RequestType::Udf { request: inner, .. } if inner.path_and_args.reuse_context() => {
-            request.module()
-        },
-        _ => None,
+        RequestType::Udf { request: inner, .. } => inner
+            .path_and_args
+            .reuse_context()
+            .then(|| request.module())
+            .flatten(),
+        RequestType::Action { .. }
+        | RequestType::HttpAction { .. }
+        | RequestType::Analyze { .. }
+        | RequestType::EvaluateSchema { .. }
+        | RequestType::EvaluateAuthConfig { .. }
+        | RequestType::EvaluateAppDefinitions { .. } => None,
     }
 }
 
