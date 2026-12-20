@@ -530,12 +530,23 @@ function specifierMatches(
 
 // --- Evaluation ---------------------------------------------------------
 
+export const BACKUP_ACTION_ALIASES: Partial<
+  Record<RoleStatementAction, string>
+> = {
+  "deployment:backups:configurePeriodic":
+    "deployment:backups:configureSchedule",
+  "deployment:backups:disablePeriodic": "deployment:backups:disableSchedule",
+};
+
 function actionMatches(
   pattern: RoleStatementActions,
   action: RoleStatementAction,
 ): boolean {
   if (pattern === "*") return true;
-  return pattern.includes(action);
+  const alias = BACKUP_ACTION_ALIASES[action];
+  return pattern.some(
+    (candidate) => candidate === action || candidate === alias,
+  );
 }
 
 /**

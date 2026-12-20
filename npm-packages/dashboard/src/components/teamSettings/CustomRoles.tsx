@@ -38,7 +38,7 @@ import {
   useIsCurrentMemberTeamAdmin,
 } from "api/roles";
 import { NoPermissionMessage } from "elements/NoPermissionMessage";
-import { CUSTOM_ROLE_RESOURCE } from "lib/permissions";
+import { BACKUP_ACTION_ALIASES, CUSTOM_ROLE_RESOURCE } from "lib/permissions";
 import { ActionCategory, ACTIONS_BY_CATEGORY } from "./customRoleActions";
 import {
   CUSTOM_ROLE_TEMPLATES,
@@ -129,7 +129,12 @@ const actionsForCategory = (category: ActionCategory) => ({
     // docs there is enough.
     items: {
       type: "string",
-      pattern: `^(${ACTIONS_BY_CATEGORY[category].join("|")})$`,
+      pattern: `^(${[
+        ...ACTIONS_BY_CATEGORY[category],
+        ...(category === "deployment"
+          ? Object.values(BACKUP_ACTION_ALIASES)
+          : []),
+      ].join("|")})$`,
       patternErrorMessage: "Not a valid action for this resource.",
     },
   },
