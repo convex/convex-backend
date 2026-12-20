@@ -473,7 +473,7 @@ fn schedule_response(schedule: &BackupSchedule) -> anyhow::Result<BackupSchedule
 #[utoipa::path(
     get,
     path = "/backups/schedule",
-    tags = ["Backups", "alpha"],
+    tag = "Backups",
     responses(
         (status = 200, body = Option<PublishedBackupSchedule>),
         (status = 403, description = "Permission denied"),
@@ -506,7 +506,7 @@ pub async fn get_backup_schedule(
 #[utoipa::path(
     put,
     path = "/backups/schedule",
-    tags = ["Backups", "alpha"],
+    tag = "Backups",
     request_body = inline(SetPublishedBackupScheduleRequest),
     responses(
         (status = 200, body = PublishedBackupSchedule),
@@ -615,7 +615,7 @@ pub async fn set_backup_schedule(
 #[utoipa::path(
     delete,
     path = "/backups/schedule",
-    tags = ["Backups", "alpha"],
+    tag = "Backups",
     responses(
         (status = 200, description = "Backup scheduling disabled"),
         (status = 403, description = "Permission denied"),

@@ -1747,8 +1747,7 @@
     "/backups/schedule": {
       "get": {
         "tags": [
-          "Backups",
-          "alpha"
+          "Backups"
         ],
         "summary": "Get the deployment's backup schedule",
         "description": "Returns null when no schedule is configured.\nRequires `deployment:backups:view`.",
@@ -1792,8 +1791,7 @@
       },
       "put": {
         "tags": [
-          "Backups",
-          "alpha"
+          "Backups"
         ],
         "summary": "Set the deployment's backup schedule",
         "description": "Creates or replaces the deployment's single schedule. Requires\n`deployment:backups:configurePeriodic`.",
@@ -1935,8 +1933,7 @@
       },
       "delete": {
         "tags": [
-          "Backups",
-          "alpha"
+          "Backups"
         ],
         "summary": "Disable the deployment's backup schedule",
         "description": "Requires `deployment:backups:disablePeriodic`.",
