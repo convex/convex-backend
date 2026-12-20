@@ -497,32 +497,65 @@ html [data-sonner-toaster][dir="ltr"] {
   --toast-close-button-transform: translate(35%, -35%);
 }
 
-/* Use the colors from our custom palette for toasts */
-html [data-sonner-toast],
-html [data-sonner-toast] [data-close-button] {
-  @apply bg-background-secondary
-      border-background-tertiary
-      text-content-primary;
+/* Use the colors from our custom palette for toasts. Sonner styles toasts from
+   these variables, and its themed defaults outrank plain selectors. */
+html [data-sonner-toaster][data-sonner-theme] {
+  --normal-bg: var(--background-secondary);
+  --normal-bg-hover: var(--background-tertiary);
+  --normal-border: var(--border-transparent);
+  --normal-border-hover: var(--border-transparent);
+  --normal-text: var(--content-primary);
 }
 
-html [data-sonner-toast][data-type="success"],
-html [data-sonner-toast][data-type="success"] [data-close-button] {
-  @apply bg-green-50
-      border-green-100
-      text-green-700
-      dark:bg-green-950
-      dark:border-green-900
-      dark:text-green-200;
+/* Typed toasts are the neutral toast with a slight tint and a colored icon,
+   matching Callout. */
+html [data-sonner-toaster] [data-sonner-toast][data-type="success"] {
+  --toast-tint: var(--green-500);
 }
 
-html [data-sonner-toast][data-type="error"],
-html [data-sonner-toast][data-type="error"] [data-close-button] {
-  @apply bg-red-50
-      border-red-100
-      text-red-700
-      dark:bg-red-950
-      dark:border-red-900
-      dark:text-red-200;
+html [data-sonner-toaster] [data-sonner-toast][data-type="error"] {
+  --toast-tint: var(--red-500);
+}
+
+html [data-sonner-toaster] [data-sonner-toast][data-type="warning"] {
+  --toast-tint: var(--yellow-500);
+}
+
+html
+  [data-sonner-toaster]
+  [data-sonner-toast]:is(
+    [data-type="success"],
+    [data-type="error"],
+    [data-type="warning"]
+  ) {
+  --normal-bg: color-mix(
+    in srgb,
+    var(--toast-tint) 6%,
+    var(--background-secondary)
+  );
+  --normal-bg-hover: color-mix(
+    in srgb,
+    var(--toast-tint) 6%,
+    var(--background-tertiary)
+  );
+  --normal-border: color-mix(
+    in srgb,
+    var(--toast-tint) 12%,
+    var(--border-transparent)
+  );
+  --normal-border-hover: var(--normal-border);
+}
+
+html [data-sonner-toast][data-type="success"] [data-icon] {
+  @apply text-content-success;
+}
+
+html [data-sonner-toast][data-type="error"] [data-icon] {
+  @apply text-content-error;
+}
+
+html [data-sonner-toast][data-type="warning"] [data-icon] {
+  @apply text-content-warning;
 }
 
 /* Used for elements that need to fade in to a specific opacity
