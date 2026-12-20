@@ -219,7 +219,6 @@ impl IsolateConfig {
     pub fn max_user_timeout(&self) -> Option<Duration> {
         self.max_user_timeout
     }
-
 }
 
 pub struct UdfRequest<RT: Runtime> {
@@ -1535,6 +1534,19 @@ pub trait IsolateWorker<RT: Runtime>: Clone + Send + 'static {
                             metrics::log_recreate_isolate("client_id_changed");
                             continue 'recreate_isolate;
                         } else if reused {
+                            if !context_cache.can_reuse_for(req) {
+                                // Clear any saved UDF context that this request will not reuse so
+                                // the cleanliness check below measures real available heap before
+                                // accepting `req` from the queue.
+                                context_cache.clear_saved_udf_context();
+                            }
+                            if should_recreate_isolate(
+                                &mut isolate,
+                                &mut context_cache,
+                                last_request.as_deref().unwrap_or(""),
+                            ) {
+                                continue 'recreate_isolate;
+                            }
                             tracing::debug!("Reusing isolate for client {}", req.client_id);
                         }
                         // Ok, we're ready to accept the request for real.
@@ -1636,4 +1648,200 @@ pub fn should_recreate_isolate<RT: Runtime>(
     }
 
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{
+        atomic::{
+            AtomicUsize,
+            Ordering,
+        },
+        Arc,
+    };
+
+    use async_trait::async_trait;
+    use common::{
+        components::CanonicalizedComponentModulePath,
+        knobs::ISOLATE_MAX_USER_HEAP_SIZE,
+        types::ModuleEnvironment,
+    };
+    use database::TransactionReadSet;
+    use deno_core::v8;
+    use maplit::btreemap;
+    use model::{
+        config::types::ModuleConfig,
+        modules::module_versions::ModuleSource,
+    };
+    use runtime::prod::ProdRuntime;
+    use sync_types::CanonicalizedModulePath;
+    use tokio::sync::oneshot;
+
+    use super::{
+        EncodedSpan,
+        IsolateClient,
+        IsolateConfig,
+        IsolateWorker,
+        Request,
+        RequestType,
+        UnixTimestamp,
+    };
+    use crate::{
+        context_cache::{
+            ContextCache,
+            ContextReadSet,
+        },
+        isolate::Isolate,
+        module_map::ModuleMap,
+        ConcurrencyLimiter,
+        ConcurrencyPermit,
+    };
+
+    #[derive(Clone)]
+    struct SavedContextCarryOverWorker {
+        rt: ProdRuntime,
+        config: IsolateConfig,
+        start_requests: Arc<AtomicUsize>,
+    }
+
+    #[async_trait(?Send)]
+    impl IsolateWorker<ProdRuntime> for SavedContextCarryOverWorker {
+        async fn handle_request_inner(
+            &self,
+            isolate: &mut Isolate<ProdRuntime>,
+            context_cache: &mut ContextCache,
+            Request { inner, .. }: Request<ProdRuntime>,
+            permit: ConcurrencyPermit,
+        ) -> (String, bool) {
+            match inner {
+                RequestType::EvaluateSchema { response, .. } => {
+                    // Request 1 warms a `DatabaseUdf` context whose retained state pushes
+                    // `total_available_size()` below `*ISOLATE_MAX_USER_HEAP_SIZE`.
+                    let context = {
+                        v8::scope!(let handle_scope, isolate.isolate());
+                        let context = v8::Context::new(handle_scope, v8::ContextOptions::default());
+                        let scope = &mut v8::ContextScope::new(handle_scope, context);
+                        let code = v8::String::new(
+                            scope,
+                            "globalThis.__retained = Array.from({ length: 36000 }, (_, i) => new \
+                             Array(128).fill(i));",
+                        )
+                        .unwrap();
+                        let script = v8::Script::compile(scope, code, None).unwrap();
+                        script.run(scope).unwrap();
+                        v8::Global::new(scope, context)
+                    };
+                    assert!(
+                        isolate
+                            .isolate()
+                            .get_heap_statistics()
+                            .total_available_size()
+                            < *ISOLATE_MAX_USER_HEAP_SIZE,
+                        "expected retained context to drop available heap below limit"
+                    );
+                    let module_path: CanonicalizedModulePath = "test.js".parse().unwrap();
+                    context_cache.save_context(
+                        CanonicalizedComponentModulePath {
+                            component: common::components::ComponentId::Root,
+                            module_path,
+                        },
+                        context,
+                        ModuleMap::new(),
+                        ContextReadSet {
+                            read_set: TransactionReadSet::new(),
+                            range_hashes: vec![],
+                        },
+                    );
+                    drop(permit);
+                    let _ = response.send(Err(anyhow::anyhow!("warmed")));
+                    ("WarmSavedContext".to_string(), true)
+                },
+                RequestType::EvaluateAppDefinitions { response, .. } => {
+                    // Mimic `FunctionRunnerIsolateWorker::EvaluateAppDefinitions`: clears
+                    // `context_cache` before `check_isolate_clean`. Without pre-dequeue eviction
+                    // on the reused worker, this request would see `TooMuchMemoryCarryOver`.
+                    self.start_requests.fetch_add(1, Ordering::SeqCst);
+                    context_cache.clear();
+                    let clean_res = isolate.check_isolate_clean(context_cache);
+                    drop(permit);
+                    let _ = response.send(
+                        clean_res
+                            .map(|()| btreemap! {})
+                            .map_err(|e| anyhow::anyhow!("{e}")),
+                    );
+                    ("EvaluateAppDefinitions".to_string(), true)
+                },
+                _ => unreachable!("unexpected request type in test"),
+            }
+        }
+
+        fn config(&self) -> &IsolateConfig {
+            &self.config
+        }
+
+        fn rt(&self) -> &ProdRuntime {
+            &self.rt
+        }
+    }
+
+    #[test]
+    fn test_reused_isolate_recreates_before_accepting_non_reusing_request() -> anyhow::Result<()> {
+        let tokio_rt = ProdRuntime::init_tokio()?;
+        let rt = ProdRuntime::new(&tokio_rt);
+        let start_requests = Arc::new(AtomicUsize::new(0));
+        let worker = SavedContextCarryOverWorker {
+            rt: rt.clone(),
+            config: IsolateConfig::new("test", ConcurrencyLimiter::unlimited()),
+            start_requests: Arc::clone(&start_requests),
+        };
+        let client = IsolateClient::new(rt.clone(), 100, 1, worker)?;
+
+        rt.block_on("test_reused_isolate_recreates", async {
+            // Request 1 warms a heavy saved UDF context and exits cleanly.
+            let (tx1, rx1) = oneshot::channel();
+            client.send_request(Request::new(
+                "client1".to_string(),
+                RequestType::EvaluateSchema {
+                    schema_bundle: ModuleSource::new(""),
+                    source_map: None,
+                    rng_seed: [0; 32],
+                    unix_timestamp: UnixTimestamp::from_secs_f64(0.0)?,
+                    response: tx1,
+                },
+                EncodedSpan::empty(),
+            ))?;
+            let _ = IsolateClient::<ProdRuntime>::receive_response(rx1).await?;
+
+            // Request 2 (single shot, no client retry) must land on a recreated fresh
+            // isolate instead of failing `check_isolate_clean` after clearing
+            // the unused saved context.
+            let (tx2, rx2) = oneshot::channel();
+            client.send_request(Request::new(
+                "client1".to_string(),
+                RequestType::EvaluateAppDefinitions {
+                    app_definition: ModuleConfig {
+                        path: "convex.config.js".parse()?,
+                        source: ModuleSource::new(""),
+                        source_map: None,
+                        environment: ModuleEnvironment::Isolate,
+                    },
+                    component_definitions: btreemap! {},
+                    dependency_graph: Default::default(),
+                    user_environment_variables: btreemap! {},
+                    system_env_vars: btreemap! {},
+                    response: tx2,
+                },
+                EncodedSpan::empty(),
+            ))?;
+            let res = IsolateClient::<ProdRuntime>::receive_response(rx2).await?;
+            assert!(
+                res.is_ok(),
+                "expected recreated isolate to serve request cleanly, got {res:?}"
+            );
+            assert_eq!(start_requests.load(Ordering::SeqCst), 1);
+
+            client.shutdown().await?;
+            Ok(())
+        })
+    }
 }

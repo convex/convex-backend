@@ -92,6 +92,21 @@ impl ContextCache {
         matches!(self.saved_context, Some(SavedContext::DatabaseUdf { .. }))
     }
 
+    pub(crate) fn can_reuse_for<RT: Runtime>(&self, request: &Request<RT>) -> bool {
+        match (&self.saved_context, reusable_udf_module(request)) {
+            (Some(SavedContext::DatabaseUdf { module_path, .. }), Some(req_module)) => {
+                module_path == &req_module
+            },
+            _ => false,
+        }
+    }
+
+    pub(crate) fn clear_saved_udf_context(&mut self) {
+        if matches!(self.saved_context, Some(SavedContext::DatabaseUdf { .. })) {
+            self.clear();
+        }
+    }
+
     pub(crate) fn clear(&mut self) {
         self.saved_context = None;
         self.cached_contexts.inner.lock().saved_database_udf_context = None;
@@ -160,17 +175,25 @@ impl ContextCache {
     }
 }
 
+fn reusable_udf_module<RT: Runtime>(
+    request: &Request<RT>,
+) -> Option<CanonicalizedComponentModulePath> {
+    match &request.inner {
+        RequestType::Udf { request: inner, .. } if inner.path_and_args.reuse_context() => {
+            request.module()
+        },
+        _ => None,
+    }
+}
+
 impl CachedContexts {
     pub fn can_serve_request<RT: Runtime>(&self, request: &Request<RT>) -> bool {
         let this = self.inner.lock();
-        match &request.inner {
-            RequestType::Udf { request: inner, .. } if inner.path_and_args.reuse_context() => {
-                request
-                    .module()
-                    .is_some_and(|m| this.saved_database_udf_context.as_ref() == Some(&m))
-            },
+        if let Some(module) = reusable_udf_module(request) {
+            this.saved_database_udf_context.as_ref() == Some(&module)
+        } else {
             // Prefer routing other requests to isolates that don't have warmed contexts
-            _ => this.saved_database_udf_context.is_none(),
+            this.saved_database_udf_context.is_none()
         }
     }
 }
