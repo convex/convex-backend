@@ -4,7 +4,10 @@ use anyhow::Context;
 use application::ExportRequest;
 use axum::{
     body::Body,
-    response::IntoResponse,
+    response::{
+        IntoResponse,
+        Response,
+    },
 };
 use axum_extra::{
     headers::{
@@ -15,6 +18,7 @@ use axum_extra::{
 };
 use common::{
     components::ComponentId,
+    execution_context::RequestMetadata,
     http::{
         extract::{
             Json,
@@ -27,6 +31,7 @@ use common::{
     },
     types::SetExportExpirationRequest,
 };
+use database::Transaction;
 use either::Either;
 use errors::ErrorMetadata;
 use http::StatusCode;
@@ -38,6 +43,7 @@ use model::{
     },
 };
 use roles::RequireDeploymentOp;
+use runtime::prod::ProdRuntime;
 use serde::{
     Deserialize,
     Serialize,
@@ -157,18 +163,20 @@ pub async fn get_zip_export(
             "Snapshot Id did not parse to an ID.",
         ))?),
     };
-    let (
-        StorageGetStream {
-            content_length,
-            stream,
-        },
-        filename,
-    ) = st
+    let (stream, filename) = st
         .application
         .get_zip_export(identity, request_metadata, id)
         .await?;
+    Ok(zip_export_response(stream, filename))
+}
+
+pub(crate) fn zip_export_response(stream: StorageGetStream, filename: String) -> Response {
+    let StorageGetStream {
+        content_length,
+        stream,
+    } = stream;
     let content_length = ContentLength(content_length as u64);
-    Ok((
+    (
         TypedHeader(content_length),
         // `ContentDisposition::attachment()` is not implemented in the headers library yet!
         // so we handroll it:
@@ -179,7 +187,8 @@ pub async fn get_zip_export(
                 .with_max_age(MAX_CACHE_AGE),
         ),
         Body::from_stream(stream),
-    ))
+    )
+        .into_response()
 }
 
 #[derive(Deserialize)]
@@ -232,7 +241,16 @@ pub async fn delete_export(
                 "InvalidExportId",
                 "Invalid export id",
             ))?;
-    let mut tx = st.application.begin(identity).await?;
+    let tx = st.application.begin(identity).await?;
+    delete_export_with_audit(&st, tx, request_metadata, snapshot_id).await
+}
+
+pub(crate) async fn delete_export_with_audit(
+    st: &LocalAppState,
+    mut tx: Transaction<ProdRuntime>,
+    request_metadata: RequestMetadata,
+    snapshot_id: DeveloperDocumentId,
+) -> Result<StatusCode, HttpResponseError> {
     ExportsModel::new(&mut tx).delete(snapshot_id).await?;
     st.application
         .commit_with_audit_log_events(
@@ -258,7 +276,16 @@ pub async fn cancel_export(
     let snapshot_id: DeveloperDocumentId = snapshot_id
         .parse::<DeveloperDocumentId>()
         .map_err(|e| anyhow::anyhow!(e))?;
-    let mut tx = st.application.begin(identity).await?;
+    let tx = st.application.begin(identity).await?;
+    cancel_export_with_audit(&st, tx, request_metadata, snapshot_id).await
+}
+
+pub(crate) async fn cancel_export_with_audit(
+    st: &LocalAppState,
+    mut tx: Transaction<ProdRuntime>,
+    request_metadata: RequestMetadata,
+    snapshot_id: DeveloperDocumentId,
+) -> Result<StatusCode, HttpResponseError> {
     ExportsModel::new(&mut tx).cancel(snapshot_id).await?;
     st.application
         .commit_with_audit_log_events(

@@ -8,7 +8,10 @@ use application::{
 };
 use axum::{
     extract::FromRef,
-    response::IntoResponse,
+    response::{
+        IntoResponse,
+        Response,
+    },
 };
 use chrono::{
     TimeZone,
@@ -40,14 +43,19 @@ use common::{
         BackupScheduleRequest,
         BackupScheduleResponse,
         PublishedBackupSchedule,
-        RequestCloudExportResponse,
         SetBackupScheduleRequest,
         SetPublishedBackupScheduleRequest,
     },
 };
-use database::unauthorized_error;
+use database::{
+    unauthorized_error,
+    Transaction,
+};
 use errors::ErrorMetadata;
-use http::StatusCode;
+use http::{
+    header,
+    StatusCode,
+};
 use keybroker::{
     DeploymentOp,
     Identity,
@@ -89,6 +97,11 @@ use value::DeveloperDocumentId;
 
 use crate::{
     authentication::ExtractIdentity,
+    snapshot_export::{
+        cancel_export_with_audit,
+        delete_export_with_audit,
+        zip_export_response,
+    },
     LocalAppState,
 };
 
@@ -187,10 +200,7 @@ pub async fn get_backup(
     Path(id): Path<String>,
 ) -> Result<Json<Backup>, HttpResponseError> {
     identity.require_operation(DeploymentOp::ViewBackups)?;
-    let id = id.parse().context(ErrorMetadata::bad_request(
-        "InvalidBackupId",
-        "Invalid backup ID",
-    ))?;
+    let id = parse_id(&id)?;
     let mut tx = st.application.begin(identity).await?;
     let backup = ExportsModel::new(&mut tx)
         .get_cloud_backup(id)
@@ -200,6 +210,13 @@ pub async fn get_backup(
             "Backup not found",
         ))?;
     Ok(Json(backup_response(backup, &st.instance_name)))
+}
+
+fn parse_id(id: &str) -> anyhow::Result<DeveloperDocumentId> {
+    id.parse().context(ErrorMetadata::bad_request(
+        "InvalidBackupId",
+        "Invalid backup ID",
+    ))
 }
 
 fn backup_response(backup: ParsedDocument<Export>, source_deployment_name: &str) -> Backup {
@@ -261,25 +278,53 @@ fn backup_response(backup: ParsedDocument<Export>, source_deployment_name: &str)
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestCloudBackup {
+    /// Whether to include file storage.
+    #[serde(default = "default_include_storage")]
+    #[schema(default = true)]
     include_storage: bool,
 }
 
+fn default_include_storage() -> bool {
+    true
+}
+
+/// Request a cloud backup
+///
+/// Requires `deployment:backups:create`.
+#[utoipa::path(
+    post,
+    path = "/backups/request",
+    tag = "Backups",
+    request_body = inline(Option<RequestCloudBackup>),
+    responses(
+        (status = 200, body = Backup),
+        (status = 400, description = "BadJsonBody, ExportInProgress, MaxCloudBackupsReached, or ExportFileStorageTooLarge"),
+        (status = 403, description = "Permission denied or cloud backup entitlement unavailable"),
+    ),
+    security(
+        ("Deploy Key" = []),
+        ("OAuth Team Token" = []),
+        ("Team Token" = []),
+        ("OAuth Project Token" = []),
+    ),
+)]
 #[fastrace::trace]
 pub async fn request_cloud_backup(
     MtState(st): MtState<LocalAppState>,
     ExtractIdentity(identity): ExtractIdentity,
     ExtractRequestMetadata(request_metadata): ExtractRequestMetadata,
-    payload: Option<Json<RequestCloudBackup>>,
-) -> Result<impl IntoResponse, HttpResponseError> {
+    payload: Option<Json<Option<RequestCloudBackup>>>,
+) -> Result<Json<Backup>, HttpResponseError> {
     let include_storage = payload
-        .map(|Json(request)| request.include_storage)
-        .unwrap_or(true);
-    let snapshot_id = st
+        .and_then(|Json(request)| request)
+        .map(|request| request.include_storage)
+        .unwrap_or_else(default_include_storage);
+    let backup = st
         .application
-        .request_export(
+        .request_export_document(
             identity,
             request_metadata,
             ExportFormat::Zip { include_storage },
@@ -287,9 +332,127 @@ pub async fn request_cloud_backup(
             ExportRequest::CloudBackup,
         )
         .await?;
-    Ok(Json(RequestCloudExportResponse {
-        snapshot_id: snapshot_id.to_string(),
-    }))
+    Ok(Json(backup_response(backup, &st.instance_name)))
+}
+
+/// Cancel a cloud backup
+///
+/// Requires `deployment:backups:delete`.
+#[utoipa::path(
+    post,
+    path = "/backups/{id}/cancel",
+    tag = "Backups",
+    params(("id" = String, Path, description = "Backup ID")),
+    responses(
+        (status = 200, description = "Backup canceled"),
+        (status = 400, description = "Invalid backup ID"),
+        (status = 403, description = "Permission denied"),
+        (status = 404, description = "Backup not found"),
+    ),
+    security(
+        ("Deploy Key" = []),
+        ("OAuth Team Token" = []),
+        ("Team Token" = []),
+        ("OAuth Project Token" = []),
+    ),
+)]
+pub async fn cancel_backup(
+    MtState(st): MtState<LocalAppState>,
+    ExtractIdentity(identity): ExtractIdentity,
+    ExtractRequestMetadata(request_metadata): ExtractRequestMetadata,
+    Path(id): Path<String>,
+) -> Result<StatusCode, HttpResponseError> {
+    let (tx, id) = begin_backup_mutation(&st, identity, &id).await?;
+    cancel_export_with_audit(&st, tx, request_metadata, id).await
+}
+
+/// Delete a completed cloud backup
+///
+/// Requires `deployment:backups:delete`.
+#[utoipa::path(
+    delete,
+    path = "/backups/{id}",
+    tag = "Backups",
+    params(("id" = String, Path, description = "Backup ID")),
+    responses(
+        (status = 200, description = "Backup deleted"),
+        (status = 400, description = "Invalid backup ID or backup is not complete"),
+        (status = 403, description = "Permission denied"),
+        (status = 404, description = "Backup not found"),
+    ),
+    security(
+        ("Deploy Key" = []),
+        ("OAuth Team Token" = []),
+        ("Team Token" = []),
+        ("OAuth Project Token" = []),
+    ),
+)]
+pub async fn delete_backup(
+    MtState(st): MtState<LocalAppState>,
+    ExtractIdentity(identity): ExtractIdentity,
+    ExtractRequestMetadata(request_metadata): ExtractRequestMetadata,
+    Path(id): Path<String>,
+) -> Result<StatusCode, HttpResponseError> {
+    let (tx, id) = begin_backup_mutation(&st, identity, &id).await?;
+    delete_export_with_audit(&st, tx, request_metadata, id).await
+}
+
+async fn begin_backup_mutation(
+    st: &LocalAppState,
+    identity: Identity,
+    id: &str,
+) -> anyhow::Result<(Transaction<ProdRuntime>, DeveloperDocumentId)> {
+    identity.require_operation(DeploymentOp::DeleteBackups)?;
+    let id = parse_id(id)?;
+    let mut tx = st.application.begin(identity).await?;
+    ExportsModel::new(&mut tx).require_cloud_backup(id).await?;
+    Ok((tx, id))
+}
+
+#[expect(dead_code)]
+#[derive(ToSchema)]
+#[schema(format = Binary)]
+struct BackupZip(String);
+
+/// Download a cloud backup
+///
+/// Streams the ZIP file for a completed, unexpired backup. Requires
+/// `deployment:backups:download`.
+#[utoipa::path(
+    get,
+    path = "/backups/{id}/download",
+    tag = "Backups",
+    params(("id" = String, Path, description = "Backup ID")),
+    responses(
+        (status = 200, description = "Backup ZIP", body = inline(BackupZip), content_type = "application/octet-stream"),
+        (status = 400, description = "Invalid backup ID, backup is not complete, or backup has expired"),
+        (status = 403, description = "Permission denied"),
+        (status = 404, description = "Backup not found"),
+    ),
+    security(
+        ("Deploy Key" = []),
+        ("OAuth Team Token" = []),
+        ("Team Token" = []),
+        ("OAuth Project Token" = []),
+    ),
+)]
+pub async fn download_backup(
+    MtState(st): MtState<LocalAppState>,
+    ExtractIdentity(identity): ExtractIdentity,
+    ExtractRequestMetadata(request_metadata): ExtractRequestMetadata,
+    Path(id): Path<String>,
+) -> Result<Response, HttpResponseError> {
+    identity.require_operation(DeploymentOp::DownloadBackups)?;
+    let id = parse_id(&id)?;
+    let (stream, filename) = st
+        .application
+        .get_zip_backup(identity, request_metadata, id)
+        .await?;
+    Ok((
+        [(header::CONTENT_TYPE, "application/octet-stream")],
+        zip_export_response(stream, filename),
+    )
+        .into_response())
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -658,7 +821,10 @@ where
 {
     OpenApiRouter::new()
         .routes(utoipa_axum::routes!(list_backups))
-        .routes(utoipa_axum::routes!(get_backup))
+        .routes(utoipa_axum::routes!(get_backup, delete_backup))
+        .routes(utoipa_axum::routes!(request_cloud_backup))
+        .routes(utoipa_axum::routes!(cancel_backup))
+        .routes(utoipa_axum::routes!(download_backup))
         .routes(utoipa_axum::routes!(
             get_backup_schedule,
             set_backup_schedule,

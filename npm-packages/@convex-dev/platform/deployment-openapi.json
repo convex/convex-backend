@@ -1742,6 +1742,224 @@
             "OAuth Project Token": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "Backups"
+        ],
+        "summary": "Delete a completed cloud backup",
+        "description": "Requires `deployment:backups:delete`.",
+        "operationId": "delete_backup",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Backup ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Backup deleted"
+          },
+          "400": {
+            "description": "Invalid backup ID or backup is not complete"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Backup not found"
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      }
+    },
+    "/backups/request": {
+      "post": {
+        "tags": [
+          "Backups"
+        ],
+        "summary": "Request a cloud backup",
+        "description": "Requires `deployment:backups:create`.",
+        "operationId": "request_cloud_backup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "includeStorage": {
+                        "type": "boolean",
+                        "description": "Whether to include file storage.",
+                        "default": true
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backup"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadJsonBody, ExportInProgress, MaxCloudBackupsReached, or ExportFileStorageTooLarge"
+          },
+          "403": {
+            "description": "Permission denied or cloud backup entitlement unavailable"
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      }
+    },
+    "/backups/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Backups"
+        ],
+        "summary": "Cancel a cloud backup",
+        "description": "Requires `deployment:backups:delete`.",
+        "operationId": "cancel_backup",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Backup ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Backup canceled"
+          },
+          "400": {
+            "description": "Invalid backup ID"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Backup not found"
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
+      }
+    },
+    "/backups/{id}/download": {
+      "get": {
+        "tags": [
+          "Backups"
+        ],
+        "summary": "Download a cloud backup",
+        "description": "Streams the ZIP file for a completed, unexpired backup. Requires\n`deployment:backups:download`.",
+        "operationId": "download_backup",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Backup ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Backup ZIP",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid backup ID, backup is not complete, or backup has expired"
+          },
+          "403": {
+            "description": "Permission denied"
+          },
+          "404": {
+            "description": "Backup not found"
+          }
+        },
+        "security": [
+          {
+            "Deploy Key": []
+          },
+          {
+            "OAuth Team Token": []
+          },
+          {
+            "Team Token": []
+          },
+          {
+            "OAuth Project Token": []
+          }
+        ]
       }
     },
     "/backups/schedule": {

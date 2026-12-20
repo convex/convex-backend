@@ -72,7 +72,6 @@ use crate::{
         table_rate,
         udf_rate,
     },
-    backups::request_cloud_backup,
     canonical_urls::update_canonical_url,
     dashboard::{
         common_dashboard_api_router,
@@ -388,13 +387,10 @@ pub fn router(st: LocalAppState) -> Router {
             .merge(crate::streaming_export::platform_router())
             .split_for_parts();
     let platform_openapi_spec = platform_openapi.to_pretty_json().unwrap();
-    let platform_routes = Router::new()
-        .merge(platform_routes)
-        .route(
-            "/openapi.json",
-            axum::routing::get(move || async { platform_openapi_spec }),
-        )
-        .route("/backups/request", post(request_cloud_backup));
+    let platform_routes = Router::new().merge(platform_routes).route(
+        "/openapi.json",
+        axum::routing::get(move || async { platform_openapi_spec }),
+    );
 
     let api_routes = Router::new()
         .merge(cli_routes)

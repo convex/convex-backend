@@ -237,6 +237,19 @@ impl<'a, RT: Runtime> ExportsModel<'a, RT> {
             .filter(|backup| self.is_visible_cloud_backup(backup)))
     }
 
+    pub async fn require_cloud_backup(
+        &mut self,
+        id: DeveloperDocumentId,
+    ) -> anyhow::Result<ParsedDocument<Export>> {
+        self.get(id)
+            .await?
+            .filter(|backup| backup.requestor() == ExportRequestor::CloudBackup)
+            .context(ErrorMetadata::not_found(
+                "BackupNotFound",
+                "Backup not found",
+            ))
+    }
+
     fn is_visible_cloud_backup(&self, export: &Export) -> bool {
         if export.requestor() != ExportRequestor::CloudBackup {
             return false;
