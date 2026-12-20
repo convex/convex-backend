@@ -423,6 +423,7 @@ impl TryFrom<SerializedImportTableCheckpoint> for ImportTableCheckpoint {
     ToSchema,
 )]
 #[serde(rename_all = "camelCase")]
+#[schema(default = "requireEmpty")]
 pub enum ImportMode {
     Append,
     Replace,

@@ -112,22 +112,22 @@ struct ImportPlanTable {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "snake_case", tag = "state")]
 enum ImportJobState {
+    #[schema(title = "Uploading")]
     Uploading,
+    #[schema(title = "Preparing")]
     Preparing,
+    #[schema(title = "Awaiting confirmation")]
     AwaitingConfirmation {
         #[serde(skip_serializing_if = "Option::is_none")]
         #[schema(nullable = false)]
         plan: Option<ImportPlan>,
     },
-    Running {
-        progress: ImportProgress,
-    },
-    Completed {
-        result: ImportResult,
-    },
-    Failed {
-        error: ImportError,
-    },
+    #[schema(title = "Running")]
+    Running { progress: ImportProgress },
+    #[schema(title = "Completed")]
+    Completed { result: ImportResult },
+    #[schema(title = "Failed")]
+    Failed { error: ImportError },
 }
 
 #[derive(Serialize, ToSchema)]
@@ -295,11 +295,11 @@ where
             utoipa_axum::routes!(create_import)
                 .layer(DefaultBodyLimit::max(*MAX_IMPORT_UPLOAD_PART_BYTES)),
         )
+        .routes(utoipa_axum::routes!(upload_import_part))
+        .routes(utoipa_axum::routes!(complete_import_upload))
         .routes(utoipa_axum::routes!(get_import))
         .routes(utoipa_axum::routes!(confirm_import_job))
         .routes(utoipa_axum::routes!(cancel_import_job))
-        .routes(utoipa_axum::routes!(upload_import_part))
-        .routes(utoipa_axum::routes!(complete_import_upload))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -311,7 +311,7 @@ pub struct ImportQueryArgs {
     component_path: Option<String>,
     format: ImportFormatArg,
     #[serde(default)]
-    #[schema(inline, default = "requireEmpty")]
+    #[schema(inline)]
     mode: ImportMode,
 }
 
@@ -397,7 +397,7 @@ fn parse_format_arg(
 #[schema(rename_all = "camelCase")]
 struct CreateImportForm {
     format: ImportFormatArg,
-    #[schema(inline, default = "requireEmpty", nullable = false)]
+    #[schema(inline, nullable = false)]
     mode: Option<ImportMode>,
     /// Required for CSV and JSON imports. Omit for ZIP imports.
     #[schema(nullable = false)]
@@ -415,6 +415,10 @@ struct CreateImportForm {
 /// Send multipart form data to upload a whole file in one request. The entire
 /// multipart request body is limited to 64 MiB by default. For larger files,
 /// create the job with JSON and upload the file in parts.
+///
+/// By default, an import job more than 7 days old is marked failed if it is
+/// still uploading, awaiting confirmation, or starting preparation or
+/// execution.
 #[utoipa::path(
     post,
     path = "/imports",
@@ -577,6 +581,7 @@ pub async fn upload_import_part(
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(examples(json!({"partCount": 1, "totalBytes": 1024})))]
 struct CompleteImportUploadArgs {
     #[schema(minimum = 1, maximum = 10000)]
     part_count: u16,
