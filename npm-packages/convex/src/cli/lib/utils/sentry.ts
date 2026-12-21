@@ -23,17 +23,37 @@ export function initSentry() {
         if (hint.originalException instanceof ZodError) {
           event.fingerprint = zodErrorFingerprint(hint.originalException);
         }
-        return event;
+        return redactEvent(event);
       },
       beforeBreadcrumb: (breadcrumb) => {
         // Strip ANSI color codes from log lines that are sent as breadcrumbs.
         if (breadcrumb.message) {
-          breadcrumb.message = stripVTControlCharacters(breadcrumb.message);
+          breadcrumb.message = redactHeader(
+            stripVTControlCharacters(breadcrumb.message),
+          );
         }
         return breadcrumb;
       },
     });
   }
+}
+
+const HEADER_KEY = /\|[^\s"']+/g;
+
+function redactHeader(text: string): string {
+  return text.replace(HEADER_KEY, "|[Filtered]");
+}
+
+function redactEvent<T extends Sentry.Event>(event: T): T {
+  if (event.message) {
+    event.message = redactHeader(event.message);
+  }
+  for (const exception of event.exception?.values ?? []) {
+    if (exception.value) {
+      exception.value = redactHeader(exception.value);
+    }
+  }
+  return event;
 }
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
