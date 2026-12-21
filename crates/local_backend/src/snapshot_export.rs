@@ -17,7 +17,6 @@ use axum_extra::{
     TypedHeader,
 };
 use common::{
-    components::ComponentId,
     execution_context::RequestMetadata,
     http::{
         extract::{
@@ -70,7 +69,6 @@ const EXPORT_DOWNLOAD_TOKEN_VALIDITY: Duration = Duration::from_secs(5 * 60);
 pub struct RequestZipExport {
     #[serde(default)]
     pub include_storage: bool,
-    pub component: Option<String>,
 }
 
 #[fastrace::trace]
@@ -78,18 +76,13 @@ pub async fn request_zip_export(
     MtState(st): MtState<LocalAppState>,
     ExtractIdentity(identity): ExtractIdentity,
     ExtractRequestMetadata(request_metadata): ExtractRequestMetadata,
-    Query(RequestZipExport {
-        include_storage,
-        component,
-    }): Query<RequestZipExport>,
+    Query(RequestZipExport { include_storage }): Query<RequestZipExport>,
 ) -> Result<impl IntoResponse, HttpResponseError> {
-    let component = ComponentId::deserialize_from_string(component.as_deref())?;
     st.application
         .request_export(
             identity,
             request_metadata,
             ExportFormat::Zip { include_storage },
-            component,
             ExportRequest::SnapshotExport,
         )
         .await?;

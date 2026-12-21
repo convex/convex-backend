@@ -133,7 +133,7 @@ async fn issue_backup<RT: Runtime>(
     let component = ComponentId::Root;
     let requestor = ExportRequestor::CloudBackup;
     let id = exports
-        .insert_requested(format, component, requestor, Some(expiration_ts.into()))
+        .insert_requested(format, requestor, Some(expiration_ts.into()))
         .await?;
     Ok(Some(DeploymentAuditLogEvent::RequestExport {
         id: DeveloperDocumentId::from(id).encode(),

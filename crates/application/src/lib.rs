@@ -1810,11 +1810,10 @@ impl<RT: Runtime> Application<RT> {
         identity: Identity,
         request_metadata: RequestMetadata,
         format: ExportFormat,
-        component: ComponentId,
         request: ExportRequest,
     ) -> anyhow::Result<DeveloperDocumentId> {
         Ok(self
-            .request_export_document(identity, request_metadata, format, component, request)
+            .request_export_document(identity, request_metadata, format, request)
             .await?
             .developer_id())
     }
@@ -1824,7 +1823,6 @@ impl<RT: Runtime> Application<RT> {
         identity: Identity,
         request_metadata: RequestMetadata,
         format: ExportFormat,
-        component: ComponentId,
         request: ExportRequest,
     ) -> anyhow::Result<ParsedDocument<Export>> {
         identity.require_operation(DeploymentOp::CreateBackups)?;
@@ -1899,7 +1897,7 @@ impl<RT: Runtime> Application<RT> {
         let snapshot_id = match (export_requested, export_in_progress) {
             (None, None) => {
                 ExportsModel::new(&mut tx)
-                    .insert_requested(format, component, requestor, expiration_ts_ns)
+                    .insert_requested(format, requestor, expiration_ts_ns)
                     .await
             },
             _ => Err(
@@ -1915,14 +1913,12 @@ impl<RT: Runtime> Application<RT> {
             .await?
             .context("Newly requested export is missing")?
             .parse()?;
-        let component_id = component.serialize_to_string();
-        let component_path = tx.must_component_path(component)?;
         self.commit_with_audit_log_events(
             tx,
             vec![DeploymentAuditLogEvent::RequestExport {
                 id: DeveloperDocumentId::from(snapshot_id).encode(),
-                component_id,
-                component: component_path,
+                component_id: None,
+                component: ComponentPath::root(),
                 format: format.audit_log_format().to_string(),
                 requestor: requestor.usage_tag().to_string(),
             }],

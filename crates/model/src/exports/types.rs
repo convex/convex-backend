@@ -393,15 +393,10 @@ impl ExportRequestor {
 }
 
 impl Export {
-    pub fn requested(
-        format: ExportFormat,
-        component: ComponentId,
-        requestor: ExportRequestor,
-        expiration_ts: u64,
-    ) -> Self {
+    pub fn requested(format: ExportFormat, requestor: ExportRequestor, expiration_ts: u64) -> Self {
         Self::Requested {
             format,
-            component,
+            component: ComponentId::Root,
             requestor,
             expiration_ts,
         }

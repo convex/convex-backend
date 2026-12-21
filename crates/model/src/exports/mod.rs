@@ -5,7 +5,6 @@ use std::{
 
 use anyhow::Context;
 use common::{
-    components::ComponentId,
     document::{
         ParseDocument,
         ParsedDocument,
@@ -120,7 +119,6 @@ impl<'a, RT: Runtime> ExportsModel<'a, RT> {
     pub async fn insert_requested(
         &mut self,
         format: ExportFormat,
-        component: ComponentId,
         requestor: ExportRequestor,
         expiration_ts_ns: Option<u64>,
     ) -> anyhow::Result<ResolvedDocumentId> {
@@ -131,7 +129,7 @@ impl<'a, RT: Runtime> ExportsModel<'a, RT> {
         SystemMetadataModel::new_global(self.tx)
             .insert(
                 &EXPORTS_TABLE,
-                Export::requested(format, component, requestor, expiration_ts_ns).try_into()?,
+                Export::requested(format, requestor, expiration_ts_ns).try_into()?,
             )
             .await
     }

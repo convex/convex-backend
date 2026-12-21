@@ -18,10 +18,7 @@ use chrono::{
     Utc,
 };
 use common::{
-    components::{
-        ComponentId,
-        ComponentPath,
-    },
+    components::ComponentPath,
     document::ParsedDocument,
     http::{
         extract::{
@@ -328,7 +325,6 @@ pub async fn request_cloud_backup(
             identity,
             request_metadata,
             ExportFormat::Zip { include_storage },
-            ComponentId::Root,
             ExportRequest::CloudBackup,
         )
         .await?;
