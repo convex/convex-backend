@@ -226,3 +226,20 @@ export const UnresolvedDeployKeyActor: Story = {
     } as unknown as AuditLogEventResponse,
   },
 };
+
+export const AgentActor: Story = {
+  beforeEach: mockDeployKeyLookups,
+  args: {
+    entry: {
+      id: 1,
+      createTime: new Date().toISOString(),
+      action: "project:create" as AuditLogAction,
+      actor: { kind: "member", member_id: 1 },
+      metadata: {
+        noun: "project",
+        current: project,
+        agentRegistrationId: "reg_1",
+      },
+    } as unknown as AuditLogEventResponse,
+  },
+};

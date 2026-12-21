@@ -31,6 +31,7 @@ type AuditLogEntryMetadata = {
   // Set on `agent:authorize` when the claim moved the agent's guest team
   // project into the team.
   movedProject?: { name: string; slug: string } | null;
+  agentRegistrationId?: string;
 };
 
 export function AuditLogItem({
@@ -982,7 +983,10 @@ function auditLogSource(entry: AuditLogEventResponse) {
     return "OAuth App";
   }
   if (actor.kind === "member") {
-    return "Dashboard";
+    return typeof (entry.metadata as AuditLogEntryMetadata)
+      .agentRegistrationId === "string"
+      ? "AI Agent"
+      : "Dashboard";
   }
   if (
     actor.kind === "token" &&
