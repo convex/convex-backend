@@ -36,6 +36,7 @@ import {
 } from "@common/lib/useDeploymentAuditLog";
 import { DeploymentInfoContext } from "@common/lib/deploymentContext";
 import { AuditLogEntry } from "@common/elements/AuditLogEntry";
+import { DeployKeyAvatar } from "@common/elements/DeployKeyAvatar";
 import { Button } from "@ui/Button";
 import { ReadonlyCode, ReadonlyCodeDiff } from "@common/elements/ReadonlyCode";
 import { NentNameOption } from "@common/elements/NentSwitcher";
@@ -71,9 +72,7 @@ export function DeploymentEventContent({
   event: DeploymentAuditLogEvent;
   inPanel?: boolean;
 }) {
-  const { TeamMemberLink, TeamMemberAvatar, isSelfHosted } = useContext(
-    DeploymentInfoContext,
-  );
+  const { TeamMemberAvatar, isSelfHosted } = useContext(DeploymentInfoContext);
   // Usage limit breaches and the resulting deployment state changes aren't
   // attributable to a member, so the action text reads as a standalone
   // sentence rather than "<actor> did X".
@@ -199,10 +198,7 @@ export function DeploymentEventContent({
     <>
       {hasActor && (
         <>
-          <TeamMemberLink
-            memberId={Number(event.member_id)}
-            name={event.memberName}
-          />{" "}
+          <DeploymentEventActor event={event} />{" "}
         </>
       )}
       <ActionText event={event} />
@@ -225,7 +221,9 @@ export function DeploymentEventContent({
   let leading: ReactNode = null;
   if (isSelfHosted) {
     leading = undefined;
-  } else if (hasActor && actor !== "deployKey" && TeamMemberAvatar) {
+  } else if (hasActor && actor === "deployKey") {
+    leading = <DeployKeyAvatar />;
+  } else if (hasActor && TeamMemberAvatar) {
     leading = (
       <TeamMemberAvatar
         memberId={actor === "member" ? Number(event.member_id) : null}
@@ -255,6 +253,23 @@ export function DeploymentEventContent({
           />
         </div>
       }
+    />
+  );
+}
+
+export function DeploymentEventActor({
+  event,
+}: {
+  event: DeploymentAuditLogEvent;
+}) {
+  const { TeamMemberLink, DeployKeyLink } = useContext(DeploymentInfoContext);
+  if (deploymentAuditLogActor(event) === "deployKey") {
+    return <DeployKeyLink tokenId={Number(event.token_id)} />;
+  }
+  return (
+    <TeamMemberLink
+      memberId={Number(event.member_id)}
+      name={event.memberName}
     />
   );
 }

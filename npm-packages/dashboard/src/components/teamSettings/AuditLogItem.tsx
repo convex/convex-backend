@@ -1,5 +1,6 @@
 import { ArrowRightIcon } from "@radix-ui/react-icons";
 import { AuditLogEntry } from "@common/elements/AuditLogEntry";
+import { DeployKeyAvatar } from "@common/elements/DeployKeyAvatar";
 import { ReadonlyCode } from "@common/elements/ReadonlyCode";
 import { stringifyValue } from "@common/lib/stringifyValue";
 import {
@@ -16,6 +17,7 @@ import { BackupIdentifier } from "elements/BackupIdentifier";
 import { TeamMemberLink } from "elements/TeamMemberLink";
 import { TeamMemberAvatar } from "elements/TeamMemberAvatar";
 import { Avatar } from "elements/Avatar";
+import { DeployKeyLink } from "elements/DeployKeyLink";
 import { HelpTooltip } from "@ui/HelpTooltip";
 import { formatUsd } from "@common/lib/utils";
 import { useProjectById } from "api/projects";
@@ -50,6 +52,8 @@ export function AuditLogItem({
       leading={
         entry.actor.kind === "system" ? (
           <Avatar isSystem />
+        ) : isDeployKeyActor(entry) ? (
+          <DeployKeyAvatar />
         ) : actorMember ? (
           <TeamMemberAvatar
             memberId={actorMember.id}
@@ -964,6 +968,13 @@ function ProjectRoleUpdateEntry({
   );
 }
 
+function isDeployKeyActor(entry: AuditLogEventResponse) {
+  return (
+    entry.actor.kind === "token" &&
+    (entry.actor.member_id === null || entry.actor.member_id === undefined)
+  );
+}
+
 function AuditLogItemActor({
   entry,
   memberId,
@@ -979,12 +990,24 @@ function AuditLogItemActor({
   if (entry.actor.kind === "integration") {
     return <span className="font-semibold">An OAuth application</span>;
   }
-  // A token actor with no associated member is a team-level deploy key.
-  if (
-    entry.actor.kind === "token" &&
-    (entry.actor.member_id === null || entry.actor.member_id === undefined)
-  ) {
-    return <span className="font-semibold">A Deploy Key</span>;
+  // A token actor with no associated member is a deploy key, a preview deploy
+  // key, or an integration-managed token.
+  if (isDeployKeyActor(entry) && entry.actor.kind === "token") {
+    const metadata = entry.metadata as AuditLogEntryMetadata;
+    const entity = metadata.current ?? metadata.previous;
+    return (
+      <DeployKeyLink
+        tokenId={entry.actor.token_id}
+        deploymentName={
+          metadata.noun === "deployment"
+            ? entity?.name
+            : (entity?.deploymentName ??
+              entity?.sourceDeploymentName ??
+              entity?.targetDeploymentName)
+        }
+        projectId={entity?.projectId}
+      />
+    );
   }
   const member = members?.find((m) => m.id === memberId);
   return member ? (

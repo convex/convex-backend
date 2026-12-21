@@ -7,7 +7,10 @@ import { Menu, MenuItem } from "@ui/Menu";
 import { HelpTooltip } from "@ui/HelpTooltip";
 import { PlatformDeployKeyResponse } from "@convex-dev/platform/managementApi";
 import { useCurrentTeam, useTeamMembers } from "api/teams";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useMount } from "react-use";
+import classNames from "classnames";
+import { deployKeyFragment } from "elements/DeployKeyLink";
 import { TeamMemberLink } from "elements/TeamMemberLink";
 import { permissionDeniedTip } from "elements/permissionDeniedTip";
 import { usePostHog } from "hooks/usePostHog";
@@ -35,6 +38,15 @@ export function DeployKeyListItem({
 
   const member = members?.find((m) => m.id === deployKey.creator);
 
+  const isHighlighted =
+    window.location.hash === `#${deployKeyFragment(deployKey.id)}`;
+  const ref = useRef<HTMLDivElement | null>(null);
+  useMount(() => {
+    if (isHighlighted) {
+      ref.current?.scrollIntoView({ block: "center" });
+    }
+  });
+
   const allowedActions: DeployKeyAction[] | undefined =
     deployKey.allowedActions;
 
@@ -46,7 +58,16 @@ export function DeployKeyListItem({
   );
 
   return (
-    <div key={deployKey.name} className="flex w-full flex-col">
+    <div
+      key={deployKey.name}
+      ref={ref}
+      className={classNames(
+        "flex flex-col",
+        isHighlighted
+          ? "-mx-2 rounded-md bg-background-highlight px-2"
+          : "w-full",
+      )}
+    >
       <div className="my-2 flex flex-wrap items-center justify-between gap-2">
         <div>
           {deployKey.name || (

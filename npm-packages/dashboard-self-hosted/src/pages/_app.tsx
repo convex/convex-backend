@@ -203,6 +203,16 @@ App.getInitialProps = async ({ ctx }: { ctx: { req?: any } }) => {
 
 export default App;
 
+function SelfHostedAdmin() {
+  return (
+    <Tooltip tip="Identity management is not available in self-hosted deployments.">
+      <div className="underline decoration-dotted underline-offset-4">
+        An admin
+      </div>
+    </Tooltip>
+  );
+}
+
 const deploymentInfo: Omit<DeploymentInfo, "deploymentUrl" | "adminKey"> = {
   ok: true,
   addBreadcrumb: console.error,
@@ -313,13 +323,8 @@ const deploymentInfo: Omit<DeploymentInfo, "deploymentUrl" | "adminKey"> = {
         : source.sourceDeploymentName}
     </div>
   ),
-  TeamMemberLink: () => (
-    <Tooltip tip="Identity management is not available in self-hosted deployments.">
-      <div className="underline decoration-dotted underline-offset-4">
-        An admin
-      </div>
-    </Tooltip>
-  ),
+  TeamMemberLink: SelfHostedAdmin,
+  DeployKeyLink: SelfHostedAdmin,
   Link,
   ErrorBoundary: ({ children }: { children: React.ReactNode }) => (
     <ErrorBoundary>{children}</ErrorBoundary>

@@ -1,11 +1,12 @@
-import { useContext } from "react";
 import classNames from "classnames";
 import { GearIcon } from "@radix-ui/react-icons";
-import { ActionText } from "@common/elements/DeploymentEventContent";
+import {
+  ActionText,
+  DeploymentEventActor,
+} from "@common/elements/DeploymentEventContent";
 import { ITEM_SIZE } from "@common/features/logs/components/LogListItem";
 import { formatDateTime } from "@common/lib/format";
 import { DeploymentAuditLogEvent } from "@common/lib/useDeploymentAuditLog";
-import { DeploymentInfoContext } from "@common/lib/deploymentContext";
 
 export function DeploymentEventListItem({
   event,
@@ -20,7 +21,6 @@ export function DeploymentEventListItem({
   setShownLog: () => void;
   logKey?: string;
 }) {
-  const { TeamMemberLink } = useContext(DeploymentInfoContext);
   const timestamp = formatDateTime(new Date(event._creationTime));
 
   // Only show boundary animation on the focused item
@@ -79,10 +79,7 @@ export function DeploymentEventListItem({
               "change_usage_limit_stop_state",
             ].includes(event.action) && (
               <>
-                <TeamMemberLink
-                  memberId={Number(event.member_id)}
-                  name={event.memberName}
-                />{" "}
+                <DeploymentEventActor event={event} />{" "}
               </>
             )}
             <ActionText event={event} />

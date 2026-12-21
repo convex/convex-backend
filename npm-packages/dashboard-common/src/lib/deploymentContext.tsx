@@ -342,6 +342,7 @@ export type DeploymentInfo = (
     memberId: number | null;
     name: string;
   }): ReactNode;
+  DeployKeyLink(props: { tokenId: number }): JSX.Element;
   Link(props: {
     href: string;
     className?: string;
