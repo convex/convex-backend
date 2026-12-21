@@ -399,9 +399,10 @@ function CommandPaletteDialog({
                     className={cn("relative -mx-1 -mt-1.5 flex items-center")}
                   >
                     {/* The input's top padding is larger than its bottom, so
-                    center these on its text line (pt-4 + half of the 24px
-                    line box, less half the icon) rather than on its box. */}
-                    <MagnifyingGlassIcon className="pointer-events-none absolute top-4.5 left-3.5 size-5 text-content-tertiary" />
+                    center these on its text line (pt-4 + half of the 20px
+                    line box, or 24px at mobile width, less half the icon)
+                    rather than on its box. */}
+                    <MagnifyingGlassIcon className="pointer-events-none absolute top-4 left-3.5 size-5 text-content-tertiary narrow:top-4.5" />
                     <Command.Input
                       ref={inputRef}
                       autoFocus

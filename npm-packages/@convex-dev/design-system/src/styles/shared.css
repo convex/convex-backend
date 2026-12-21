@@ -14,6 +14,9 @@
 /* Apply the dark mode when the .dark class is present */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Phone-width screens */
+@custom-variant narrow (@media (max-width: 768px));
+
 @theme {
   /* Colors */
   --color-red-100: var(--red-100);

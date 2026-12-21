@@ -318,7 +318,7 @@ export function Combobox<T>({
                               value={query}
                               autoFocus
                               className={cn(
-                                "relative w-full truncate py-1.5 text-left text-xs text-content-primary placeholder:text-content-tertiary disabled:cursor-not-allowed disabled:bg-background-tertiary disabled:text-content-secondary",
+                                "relative w-full truncate py-1.5 text-left text-xs text-content-primary placeholder:text-content-tertiary disabled:cursor-not-allowed disabled:bg-background-tertiary disabled:text-content-secondary narrow:text-base",
                                 "bg-background-secondary focus:outline-hidden",
                               )}
                               placeholder={searchPlaceholder}

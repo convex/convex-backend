@@ -235,7 +235,7 @@ export function FieldSelector({
               placeholder="Search fields..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="flex-1 bg-transparent text-xs text-content-primary placeholder:text-content-tertiary focus:outline-none"
+              className="flex-1 bg-transparent text-xs text-content-primary placeholder:text-content-tertiary focus:outline-none narrow:text-base"
             />
           </div>
 

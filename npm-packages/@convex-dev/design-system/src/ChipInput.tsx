@@ -91,7 +91,7 @@ export function ChipInput<T extends string | number>({
                 }
               }}
               className={cn(
-                "flex w-full cursor-text flex-wrap items-center gap-1.5 rounded-md border bg-background-secondary px-2 py-1.5 text-sm",
+                "flex w-full cursor-text flex-wrap items-center gap-1.5 rounded-md border bg-background-secondary px-2 py-1.5 text-sm narrow:text-base",
                 error
                   ? "focus-within:border-content-error"
                   : "focus-within:border-border-selected",

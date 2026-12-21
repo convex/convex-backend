@@ -212,7 +212,7 @@ const ResultRow = memo(function ResultRow({
       onClick={() => pick(entry)}
       onMouseEnter={() => setActiveIndex(index)}
       className={cn(
-        "flex w-full items-center gap-1.5 px-2.5 text-left text-sm",
+        "flex w-full items-center gap-1.5 px-2.5 text-left text-xs",
         index === activeIndex && "bg-background-tertiary",
       )}
     >
@@ -361,7 +361,7 @@ export function SchemaSearch({
           value={query}
           placeholder={`${SEARCH_HOTKEY} to search`}
           aria-label="Search groups, tables, fields, and indexes"
-          className="h-8 w-full bg-transparent text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none"
+          className="h-8 w-full bg-transparent text-xs text-content-primary placeholder:text-content-tertiary focus:outline-none narrow:text-base"
           onChange={(e) => {
             changeQuery(e.target.value);
             setOpenAndNotify(true);

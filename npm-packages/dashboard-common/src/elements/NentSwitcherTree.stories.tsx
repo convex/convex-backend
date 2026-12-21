@@ -543,14 +543,10 @@ async function expectSearchBar({
   ).toBe(input);
 }
 
-/**
- * The search bar is 38px tall with 14px text, lined up with the
- * rows below it.
- */
 export const SearchBar: Story = {
   play: async ({ canvasElement }) => {
     await openTree(canvasElement);
-    await expectSearchBar({ height: 38, fontSize: "14px" });
+    await expectSearchBar({ height: 38, fontSize: "12px" });
   },
 };
 

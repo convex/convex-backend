@@ -116,7 +116,7 @@ export function AddFilterMenu({
             }}
             placeholder="Filter by..."
             aria-label="Filter by field"
-            className="w-full bg-transparent py-0.5 text-xs text-content-primary placeholder:text-content-tertiary focus:outline-none"
+            className="w-full bg-transparent py-0.5 text-xs text-content-primary placeholder:text-content-tertiary focus:outline-none narrow:text-base"
           />
         </div>
         <div className="scrollbar max-h-80 overflow-y-auto">

@@ -142,6 +142,8 @@ export const TextInput = forwardRef<
               !error && "text-content-primary focus:border-border-selected",
               "block rounded-md bg-background-secondary",
               size === "sm" ? "px-1.5 py-1 text-xs" : "p-1.5 px-2 text-sm",
+              // iOS zooms into inputs with text smaller than 16px.
+              "narrow:text-base",
               "border placeholder-content-tertiary focus:outline-hidden disabled:bg-background-tertiary disabled:text-content-secondary",
               "shrink grow truncate disabled:cursor-not-allowed",
               "min-w-0",

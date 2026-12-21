@@ -61,7 +61,7 @@ export function DataSidebar({
             onChange={(e) => setSearchQuery(e.target.value)}
             type="search"
             className={classNames(
-              "placeholder:text-content-tertiary truncate relative w-full text-left text-xs text-content-primary disabled:bg-background-tertiary disabled:text-content-secondary disabled:cursor-not-allowed",
+              "placeholder:text-content-tertiary truncate relative w-full text-left text-xs narrow:text-base text-content-primary disabled:bg-background-tertiary disabled:text-content-secondary disabled:cursor-not-allowed",
               "focus:outline-hidden bg-background-secondary font-normal",
             )}
           />

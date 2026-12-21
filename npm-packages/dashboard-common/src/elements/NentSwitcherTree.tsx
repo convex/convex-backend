@@ -352,7 +352,7 @@ function TreePanel({
           className={cn(
             "block w-full bg-transparent text-content-primary placeholder:text-content-tertiary focus:outline-hidden",
             // iOS zooms into inputs with text smaller than 16px.
-            isNarrow ? "text-base" : "text-sm",
+            isNarrow ? "text-base" : "text-xs",
           )}
         />
         {expandablePaths.length > 0 && (

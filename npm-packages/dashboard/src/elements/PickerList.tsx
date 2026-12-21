@@ -84,7 +84,7 @@ export function PickerList({
   const renderList = (activeOption: PickerListItem | null) => {
     activeRef.current = activeOption;
     return (
-      <div className="flex flex-col text-sm">
+      <div className="flex flex-col text-xs narrow:text-sm">
         <div
           className={cn(
             "flex items-stretch",
@@ -118,7 +118,7 @@ export function PickerList({
               aria-label={label}
               placeholder={searchPlaceholder}
               readOnly={searchPlaceholder === undefined}
-              className="min-w-0 flex-1 bg-transparent text-xs text-content-primary placeholder:text-content-tertiary focus:outline-hidden"
+              className="min-w-0 flex-1 bg-transparent text-xs text-content-primary placeholder:text-content-tertiary focus:outline-hidden narrow:text-base"
               onChange={(e) => {
                 setQuery(e.target.value);
                 onQueryChange?.(e.target.value);

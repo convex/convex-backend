@@ -226,7 +226,7 @@ function ContextMenuInner({
                         />
                       </div>
                       {/* Scrollable menu content */}
-                      <div className="max-h-[80dvh] overflow-y-auto px-1 pb-[env(safe-area-inset-bottom)] text-xs">
+                      <div className="max-h-[80dvh] overflow-y-auto px-1 pb-[env(safe-area-inset-bottom)] text-sm">
                         <div className="py-2">{children}</div>
                       </div>
                     </div>
@@ -522,7 +522,7 @@ function ContextMenuSubmenu({
           {isMobile
             ? !disabled &&
               isOpen && (
-                <div className="pl-4 text-xs" ref={refs.setFloating}>
+                <div className="pl-4 text-sm" ref={refs.setFloating}>
                   {children}
                 </div>
               )

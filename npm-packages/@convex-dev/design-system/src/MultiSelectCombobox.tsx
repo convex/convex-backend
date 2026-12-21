@@ -233,7 +233,7 @@ export function MultiSelectCombobox({
                               autoFocus
                               placeholder={`Search ${unitPlural}...`}
                               className={classNames(
-                                "placeholder:text-content-tertiary relative w-full py-1.5 text-left text-xs text-content-primary disabled:bg-background-tertiary disabled:text-content-secondary disabled:cursor-not-allowed",
+                                "placeholder:text-content-tertiary relative w-full py-1.5 text-left text-xs narrow:text-base text-content-primary disabled:bg-background-tertiary disabled:text-content-secondary disabled:cursor-not-allowed",
                                 "focus:outline-hidden bg-background-secondary",
                               )}
                             />
