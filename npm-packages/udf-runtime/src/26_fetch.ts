@@ -64,10 +64,6 @@ export const fetch = async function (
     if (!sameOrigin(new URL(request.url), url)) {
       headers.delete("Authorization");
     }
-    const referrerPolicy = response.headers.get("Referrer-Policy");
-    if (referrerPolicy && referrerPolicy.length > 0) {
-      headers.set("Referrer-Policy", referrerPolicy);
-    }
     options.headers = headers;
     request = new Request(url, options);
     response = await fetchWithoutRedirect(request);
