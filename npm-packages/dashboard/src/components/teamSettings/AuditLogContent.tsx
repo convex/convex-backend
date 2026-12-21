@@ -1,6 +1,7 @@
 import { Sheet } from "@ui/Sheet";
 import { AuditLogEventResponse } from "@convex-dev/platform/managementApi";
 import { MemberResponse, TeamResponse } from "generatedApi";
+import { AuditLogDateGroups } from "@common/elements/AuditLogEntry";
 import { AuditLogItem } from "./AuditLogItem";
 
 export function AuditLogContent({
@@ -12,26 +13,28 @@ export function AuditLogContent({
   members: MemberResponse[];
   entries: AuditLogEventResponse[];
 }) {
-  return (
-    <Sheet
-      // Account for the load more button below the content
-      className="flex-col overflow-y-auto py-4"
-      padding={false}
-    >
-      {entries.length === 0 ? (
+  if (entries.length === 0) {
+    return (
+      <Sheet className="flex-col">
         <NoEntries />
-      ) : (
-        entries.map((entry) => (
-          <AuditLogItem
-            team={team}
-            entry={entry}
-            key={entry.createTime}
-            memberId={entryMemberId(entry)}
-            members={members}
-          />
-        ))
+      </Sheet>
+    );
+  }
+
+  return (
+    <AuditLogDateGroups
+      entries={entries}
+      getTime={(entry) => entry.createTime}
+      getKey={(entry) => entry.createTime}
+      renderEntry={(entry) => (
+        <AuditLogItem
+          team={team}
+          entry={entry}
+          memberId={entryMemberId(entry)}
+          members={members}
+        />
       )}
-    </Sheet>
+    />
   );
 }
 

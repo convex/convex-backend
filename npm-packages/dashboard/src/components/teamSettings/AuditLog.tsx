@@ -114,13 +114,13 @@ function AuditLogContents({ team }: { team: TeamResponse }) {
               />
               <Button
                 onClick={loadNextPage}
-                className="ml-auto w-fit"
+                className="mx-auto w-fit"
                 variant="neutral"
                 disabled={!hasMore || isLoading}
                 tip={hasMore ? undefined : "There are no more entries to load."}
                 loading={isLoading}
               >
-                Load more
+                Show more
               </Button>
             </div>
           )}

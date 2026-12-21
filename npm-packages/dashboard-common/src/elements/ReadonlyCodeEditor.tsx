@@ -119,18 +119,20 @@ export function ReadonlyCodeEditor({
   }, [view, code]);
 
   useEffect(() => {
-    if (!view) {
+    // `scrollIntoView` also scrolls the editor's scrollable ancestors, so it
+    // only runs when there is a highlighted range to reveal.
+    if (!view || !highlightLines) {
       return;
     }
     const lineNumber = Math.max(
-      Math.min(highlightLines?.startLineNumber ?? 1, view.state.doc.lines),
+      Math.min(highlightLines.startLineNumber, view.state.doc.lines),
       1,
     );
     view.dispatch({
       effects: EditorView.scrollIntoView(view.state.doc.line(lineNumber).from, {
         y: "start",
         // Keeps a few lines of context above a highlighted range.
-        yMargin: highlightLines ? 54 : 0,
+        yMargin: 54,
       }),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps

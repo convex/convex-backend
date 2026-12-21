@@ -37,7 +37,7 @@ const meta = {
         {
           action: "project:create",
           actor: { kind: "member", member_id: 1 },
-          createTime: new Date("2026-03-10T14:21:00Z").getTime(),
+          createTime: new Date("2026-03-09T18:10:00Z").getTime(),
           metadata: {
             noun: "project",
             current: { id: 7, name: "Amazing SaaS Product" },
@@ -47,7 +47,7 @@ const meta = {
         {
           action: "deployment:create",
           actor: { kind: "member", member_id: 1 },
-          createTime: new Date("2026-03-10T14:20:00Z").getTime(),
+          createTime: new Date("2026-03-09T18:05:00Z").getTime(),
           metadata: {
             current: { deploymentType: "dev", projectId: 7 },
           },
@@ -56,14 +56,14 @@ const meta = {
         {
           action: "billing:subscription:create",
           actor: { kind: "member", member_id: 1 },
-          createTime: new Date("2026-03-10T14:19:00Z").getTime(),
+          createTime: new Date("2026-03-06T16:42:00Z").getTime(),
           metadata: { current: { plan: "Convex Professional" } },
           teamId: 2,
         },
         {
           action: "team:create",
           actor: { kind: "member", member_id: 1 },
-          createTime: new Date("2026-03-10T14:18:00Z").getTime(),
+          createTime: new Date("2026-03-06T16:40:00Z").getTime(),
           metadata: {},
           teamId: 2,
         },

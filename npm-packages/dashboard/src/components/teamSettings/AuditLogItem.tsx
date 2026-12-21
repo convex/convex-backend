@@ -1,16 +1,6 @@
-import {
-  Disclosure,
-  DisclosurePanel,
-  DisclosureButton,
-} from "@headlessui/react";
-import {
-  ChevronUpIcon,
-  ChevronDownIcon,
-  ArrowRightIcon,
-} from "@radix-ui/react-icons";
-import { Button } from "@ui/Button";
+import { ArrowRightIcon } from "@radix-ui/react-icons";
+import { AuditLogEntry } from "@common/elements/AuditLogEntry";
 import { ReadonlyCode } from "@common/elements/ReadonlyCode";
-import { TimestampDistance } from "@common/elements/TimestampDistance";
 import { stringifyValue } from "@common/lib/stringifyValue";
 import {
   PlatformDeploymentResponse,
@@ -24,7 +14,6 @@ import { Link } from "@ui/Link";
 import { useDeploymentByName } from "api/deployments";
 import { BackupIdentifier } from "elements/BackupIdentifier";
 import { TeamMemberLink } from "elements/TeamMemberLink";
-import { Tooltip } from "@ui/Tooltip";
 import { HelpTooltip } from "@ui/HelpTooltip";
 import { formatUsd } from "@common/lib/utils";
 import { useProjectById } from "api/projects";
@@ -52,57 +41,38 @@ export function AuditLogItem({
   members: MemberResponse[];
 }) {
   return (
-    <Disclosure>
-      {({ open }) => (
-        <div
-          className="border-b px-6 py-2 last:border-b-0"
-          data-testid="audit-log-item"
-        >
-          <div className="grid grid-cols-[9fr_3fr]">
-            <span className="text-sm">
-              <AuditLogItemActor
-                entry={entry}
-                memberId={memberId}
-                members={members}
-              />{" "}
-              <EntryAction
-                action={entry.action}
-                metadata={entry.metadata as AuditLogEntryMetadata}
-                team={team}
-                members={members}
-              />
-            </span>
-            <span className="ml-auto flex gap-1">
-              <TimestampDistance date={new Date(entry.createTime)} />
-              <Tooltip tip="View entry" side="left" asChild>
-                <DisclosureButton
-                  as={Button}
-                  inline
-                  variant="neutral"
-                  size="xs"
-                  aria-label={open ? "Hide details" : "Show details"}
-                >
-                  {open ? <ChevronUpIcon /> : <ChevronDownIcon />}
-                </DisclosureButton>
-              </Tooltip>
-            </span>
-          </div>
-          <DisclosurePanel>
-            <ReadonlyCode
-              height={{
-                type: "content",
-              }}
-              disableLineNumbers
-              code={stringifyValue(
-                JSON.stringify(entry, undefined, 2),
-                true,
-              ).slice(1, -1)}
-              path={`${entry.createTime}`}
-            />
-          </DisclosurePanel>
-        </div>
-      )}
-    </Disclosure>
+    <AuditLogEntry
+      data-testid="audit-log-item"
+      time={entry.createTime}
+      summary={
+        <>
+          <AuditLogItemActor
+            entry={entry}
+            memberId={memberId}
+            members={members}
+          />{" "}
+          <EntryAction
+            action={entry.action}
+            metadata={entry.metadata as AuditLogEntryMetadata}
+            team={team}
+            members={members}
+          />
+        </>
+      }
+      details={
+        <ReadonlyCode
+          height={{
+            type: "content",
+          }}
+          disableLineNumbers
+          code={stringifyValue(JSON.stringify(entry, undefined, 2), true).slice(
+            1,
+            -1,
+          )}
+          path={`${entry.createTime}`}
+        />
+      }
+    />
   );
 }
 

@@ -3,6 +3,7 @@ import { Link } from "@ui/Link";
 import { useRouter } from "next/router";
 import { useCallback, useContext, useEffect, useState } from "react";
 import { DeploymentEventContent } from "@common/elements/DeploymentEventContent";
+import { AuditLogDateGroups } from "@common/elements/AuditLogEntry";
 import {
   DateRangePicker,
   useDateFilters,
@@ -175,27 +176,26 @@ function HistoryList({ filters }: { filters: DeploymentAuditLogFilters }) {
   }
 
   return (
-    <Sheet
+    <div
       ref={handleParent}
-      padding={false}
-      className="scrollbar flex h-full max-w-[1200px] min-w-[600px] flex-col overflow-y-auto py-4"
+      className="scrollbar flex h-full max-w-[1200px] min-w-[600px] flex-col overflow-y-auto"
     >
       {results.length === 0 && status !== "LoadingMore" ? (
-        <EmptyHistory />
+        <Sheet padding={false} className="flex h-full flex-col py-4">
+          <EmptyHistory />
+        </Sheet>
       ) : (
-        results.map((deploymentEvent: DeploymentAuditLogEvent) => (
-          <div
-            className="border-b px-6 py-2 last:border-b-0"
-            key={deploymentEvent._id}
-          >
-            <DeploymentEventContent
-              event={deploymentEvent}
-              key={deploymentEvent._id}
-            />
-          </div>
-        ))
+        <AuditLogDateGroups
+          entries={results.filter(
+            (event: DeploymentAuditLogEvent) =>
+              event.action !== "build_indexes",
+          )}
+          getTime={(event) => event._creationTime}
+          getKey={(event) => event._id}
+          renderEntry={(event) => <DeploymentEventContent event={event} />}
+        />
       )}
-    </Sheet>
+    </div>
   );
 }
 

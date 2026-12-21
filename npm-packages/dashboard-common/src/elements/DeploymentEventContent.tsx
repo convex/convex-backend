@@ -32,14 +32,13 @@ import {
 import { SchemaJson, displaySchema } from "@common/lib/format";
 import { DeploymentAuditLogEvent } from "@common/lib/useDeploymentAuditLog";
 import { DeploymentInfoContext } from "@common/lib/deploymentContext";
-import { TimestampDistance } from "@common/elements/TimestampDistance";
+import { AuditLogEntry } from "@common/elements/AuditLogEntry";
 import { Button } from "@ui/Button";
-import { ReadonlyCodeDiff } from "@common/elements/ReadonlyCode";
+import { ReadonlyCode, ReadonlyCodeDiff } from "@common/elements/ReadonlyCode";
 import { NentNameOption } from "@common/elements/NentSwitcher";
 import { NENT_APP_PLACEHOLDER } from "@common/lib/useNents";
 import { Tooltip } from "@ui/Tooltip";
 import { CopyButton } from "@common/elements/CopyButton";
-import { cn } from "@ui/cn";
 
 function useSchemaCode(schema: null | string): string {
   return useMemo(() => {
@@ -191,24 +190,54 @@ export function DeploymentEventContent({
       body = null;
   }
 
-  return (
-    <div className="flex flex-col gap-2 text-sm">
-      <div className="flex items-center justify-between">
-        <span className={cn(!inPanel && "leading-6")}>
-          {hasActor && (
-            <>
-              <TeamMemberLink
-                memberId={Number(event.member_id)}
-                name={event.memberName}
-              />{" "}
-            </>
-          )}
-          <ActionText event={event} />
-        </span>
-        {!inPanel && <TimestampDistance date={new Date(event._creationTime)} />}
+  const summary = (
+    <>
+      {hasActor && (
+        <>
+          <TeamMemberLink
+            memberId={Number(event.member_id)}
+            name={event.memberName}
+          />{" "}
+        </>
+      )}
+      <ActionText event={event} />
+    </>
+  );
+  const details = body && (
+    <div className="rounded-md border px-3 py-2.5 text-sm">{body}</div>
+  );
+
+  if (inPanel) {
+    return (
+      <div className="flex flex-col gap-2 text-sm">
+        <span>{summary}</span>
+        {details}
       </div>
-      {body && <div className="ml-4 rounded-md border px-3 py-2.5">{body}</div>}
-    </div>
+    );
+  }
+
+  const { memberName: _memberName, ...rawEvent } = event;
+  return (
+    <AuditLogEntry
+      time={event._creationTime}
+      summary={summary}
+      details={
+        <div className="flex flex-col gap-2">
+          {details}
+          <ReadonlyCode
+            height={{ type: "content" }}
+            disableLineNumbers
+            code={JSON.stringify(
+              rawEvent,
+              (_key, value) =>
+                typeof value === "bigint" ? Number(value) : value,
+              2,
+            )}
+            path={event._id}
+          />
+        </div>
+      }
+    />
   );
 }
 
