@@ -138,6 +138,9 @@ export default async function handler(
     if (oauthState !== null && !stateMatchesBrowser) {
       return restartOrFail();
     }
+    if (error instanceof Error) {
+      error.message = error.message.replaceAll(code, "[Filtered]");
+    }
     captureException(error);
     // Show the friendly retry page. Without this the handler would fall through
     // without sending a response, hanging the function until Vercel times out.
