@@ -69,44 +69,56 @@ export function AuditLogEntry({
   summary,
   time,
   details,
+  leading,
   ...props
 }: {
   summary: ReactNode;
   time: number;
   details?: ReactNode;
+  leading?: ReactNode;
   "data-testid"?: string;
 }) {
   const date = new Date(time);
   return (
     <Disclosure
       as="div"
-      className="border-b px-6 py-2.5 last:border-b-0"
+      className="flex gap-3 border-b px-6 py-2.5 last:border-b-0"
       data-testid={props["data-testid"]}
     >
       {({ open }) => (
         <>
-          <div className="text-sm">{summary}</div>
-          <div className="mt-0.5 flex items-center gap-1.5 text-xs text-content-secondary">
-            <Tooltip
-              tip={`${date.toLocaleString(undefined, { timeZoneName: "short" })} (${formatDistanceToNow(date, { addSuffix: true })})`}
-            >
-              <time dateTime={date.toISOString()}>{format(date, "p")}</time>
-            </Tooltip>
+          {leading !== undefined && (
+            <div className="flex size-7 shrink-0 items-center justify-center">
+              {leading}
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <div className="text-sm">{summary}</div>
+            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-content-secondary">
+              <Tooltip
+                tip={`${date.toLocaleString(undefined, { timeZoneName: "short" })} (${formatDistanceToNow(date, { addSuffix: true })})`}
+              >
+                <time dateTime={date.toISOString()}>{format(date, "p")}</time>
+              </Tooltip>
+              {details && (
+                <>
+                  <span aria-hidden>·</span>
+                  <DisclosureButton className="flex items-center gap-0.5 rounded-sm hover:text-content-primary focus-visible:outline-2 focus-visible:outline-border-selected">
+                    {open ? "Hide JSON" : "View JSON"}
+                    <ChevronDownIcon
+                      className={cn(
+                        "transition-transform",
+                        open && "rotate-180",
+                      )}
+                    />
+                  </DisclosureButton>
+                </>
+              )}
+            </div>
             {details && (
-              <>
-                <span aria-hidden>·</span>
-                <DisclosureButton className="flex items-center gap-0.5 rounded-sm hover:text-content-primary focus-visible:outline-2 focus-visible:outline-border-selected">
-                  {open ? "Hide JSON" : "View JSON"}
-                  <ChevronDownIcon
-                    className={cn("transition-transform", open && "rotate-180")}
-                  />
-                </DisclosureButton>
-              </>
+              <DisclosurePanel className="mt-2">{details}</DisclosurePanel>
             )}
           </div>
-          {details && (
-            <DisclosurePanel className="mt-2">{details}</DisclosurePanel>
-          )}
         </>
       )}
     </Disclosure>

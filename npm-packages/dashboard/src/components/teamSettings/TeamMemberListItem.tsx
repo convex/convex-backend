@@ -18,6 +18,7 @@ import { useMount } from "react-use";
 import classNames from "classnames";
 import startCase from "lodash/startCase";
 import { permissionDeniedTip } from "elements/permissionDeniedTip";
+import { Avatar } from "elements/Avatar";
 import { MemberProjectRolesModal } from "./MemberProjectRolesModal";
 import { EditTeamRoleDialog } from "./EditTeamRoleDialog";
 import { RoleDisplay } from "./RoleDisplay";
@@ -127,18 +128,24 @@ export function TeamMemberListItem({
         isHighlighted && "bg-highlight",
       )}
     >
-      <div className="flex max-w-[40%] flex-col sm:max-w-[50%] md:max-w-[80%]">
-        {member.name && (
-          <div className="text-sm text-content-primary">{member.name}</div>
-        )}
-        <div
-          className={`${
-            member.name
-              ? "text-xs text-content-secondary"
-              : "text-sm text-content-primary"
-          }`}
-        >
-          {member.email}
+      <div className="flex max-w-[40%] items-center gap-3 sm:max-w-[50%] md:max-w-[80%]">
+        <Avatar
+          name={member.name || member.email}
+          hashKey={member.id.toString()}
+        />
+        <div className="flex min-w-0 flex-col">
+          {member.name && (
+            <div className="text-sm text-content-primary">{member.name}</div>
+          )}
+          <div
+            className={`${
+              member.name
+                ? "text-xs text-content-secondary"
+                : "text-sm text-content-primary"
+            }`}
+          >
+            {member.email}
+          </div>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">

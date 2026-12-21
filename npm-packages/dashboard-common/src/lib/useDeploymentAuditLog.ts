@@ -17,6 +17,20 @@ export type DeploymentAuditLogEvent = Doc<"_deployment_audit_log"> & {
   };
 };
 
+// A `member_id` or `token_id` of 0 is a legacy id, so these check for
+// null/undefined instead of truthiness.
+export function deploymentAuditLogActor(
+  event: Pick<Doc<"_deployment_audit_log">, "member_id" | "token_id">,
+): "member" | "deployKey" | "convex" {
+  if (event.member_id !== null && event.member_id !== undefined) {
+    return "member";
+  }
+  if (event.token_id !== null && event.token_id !== undefined) {
+    return "deployKey";
+  }
+  return "convex";
+}
+
 function getMemberName(
   auditLogEvent: Doc<"_deployment_audit_log">,
   teamMembers: { id: number; name?: string | null; email?: string }[],

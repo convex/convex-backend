@@ -14,6 +14,8 @@ import { Link } from "@ui/Link";
 import { useDeploymentByName } from "api/deployments";
 import { BackupIdentifier } from "elements/BackupIdentifier";
 import { TeamMemberLink } from "elements/TeamMemberLink";
+import { TeamMemberAvatar } from "elements/TeamMemberAvatar";
+import { Avatar } from "elements/Avatar";
 import { HelpTooltip } from "@ui/HelpTooltip";
 import { formatUsd } from "@common/lib/utils";
 import { useProjectById } from "api/projects";
@@ -40,10 +42,21 @@ export function AuditLogItem({
   memberId: number | null;
   members: MemberResponse[];
 }) {
+  const actorMember = members?.find((m) => m.id === memberId);
   return (
     <AuditLogEntry
       data-testid="audit-log-item"
       time={entry.createTime}
+      leading={
+        entry.actor.kind === "system" ? (
+          <Avatar isSystem />
+        ) : actorMember ? (
+          <TeamMemberAvatar
+            memberId={actorMember.id}
+            name={actorMember.name || actorMember.email}
+          />
+        ) : null
+      }
       summary={
         <>
           <AuditLogItemActor

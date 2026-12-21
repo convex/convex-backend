@@ -6,7 +6,7 @@ import {
   PlusIcon,
   UpdateIcon,
 } from "@radix-ui/react-icons";
-import { useContext, useMemo } from "react";
+import { ReactNode, useContext, useMemo } from "react";
 import { Infer } from "convex/values";
 import {
   Disclosure,
@@ -30,7 +30,10 @@ import {
   type UsageLimitType,
 } from "@common/features/settings/components/UsageLimits";
 import { SchemaJson, displaySchema } from "@common/lib/format";
-import { DeploymentAuditLogEvent } from "@common/lib/useDeploymentAuditLog";
+import {
+  DeploymentAuditLogEvent,
+  deploymentAuditLogActor,
+} from "@common/lib/useDeploymentAuditLog";
 import { DeploymentInfoContext } from "@common/lib/deploymentContext";
 import { AuditLogEntry } from "@common/elements/AuditLogEntry";
 import { Button } from "@ui/Button";
@@ -68,7 +71,9 @@ export function DeploymentEventContent({
   event: DeploymentAuditLogEvent;
   inPanel?: boolean;
 }) {
-  const { TeamMemberLink } = useContext(DeploymentInfoContext);
+  const { TeamMemberLink, TeamMemberAvatar, isSelfHosted } = useContext(
+    DeploymentInfoContext,
+  );
   // Usage limit breaches and the resulting deployment state changes aren't
   // attributable to a member, so the action text reads as a standalone
   // sentence rather than "<actor> did X".
@@ -216,10 +221,23 @@ export function DeploymentEventContent({
     );
   }
 
+  const actor = deploymentAuditLogActor(event);
+  let leading: ReactNode = null;
+  if (isSelfHosted) {
+    leading = undefined;
+  } else if (hasActor && actor !== "deployKey" && TeamMemberAvatar) {
+    leading = (
+      <TeamMemberAvatar
+        memberId={actor === "member" ? Number(event.member_id) : null}
+        name={event.memberName}
+      />
+    );
+  }
   const { memberName: _memberName, ...rawEvent } = event;
   return (
     <AuditLogEntry
       time={event._creationTime}
+      leading={leading}
       summary={summary}
       details={
         <div className="flex flex-col gap-2">

@@ -28,6 +28,13 @@ const meta = {
           teamId: 2,
         },
         {
+          action: "team:update",
+          actor: { kind: "system" },
+          createTime: new Date("2026-03-10T14:22:30Z").getTime(),
+          metadata: {},
+          teamId: 2,
+        },
+        {
           action: "member:invite",
           actor: { kind: "member", member_id: 1 },
           createTime: new Date("2026-03-10T14:22:00Z").getTime(),

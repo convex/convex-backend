@@ -11,6 +11,7 @@ import { GenericId } from "convex/values";
 import { fn } from "storybook/test";
 import { HistoryView } from "@common/features/history/components/HistoryView";
 import { TeamMemberLink } from "elements/TeamMemberLink";
+import { TeamMemberAvatar } from "elements/TeamMemberAvatar";
 
 // Fixed "now" so timestamps are stable.
 const NOW = new Date("2026-03-10T14:25:00Z").getTime();
@@ -129,6 +130,15 @@ const mockEvents = [
     },
   },
   {
+    _id: "a009" as GenericId<"_deployment_audit_log">,
+    _creationTime: now - 51 * 60 * 60 * 1000,
+    action: "change_system_stop_state" as const,
+    member_id: null,
+    token_id: null,
+    app_client_id: null,
+    metadata: { old_state: "disabled" as const, new_state: "none" as const },
+  },
+  {
     _id: "a007" as GenericId<"_deployment_audit_log">,
     _creationTime: now - 52 * 60 * 60 * 1000,
     action: "usage_limit_exceeded" as const,
@@ -241,6 +251,7 @@ const meta = {
             useLogDeploymentEvent: () => fn(),
             useTeamEntitlements: () => ({ auditLogRetentionDays: 90 }),
             TeamMemberLink,
+            TeamMemberAvatar,
             useTeamMembers: () => [
               {
                 id: 1,

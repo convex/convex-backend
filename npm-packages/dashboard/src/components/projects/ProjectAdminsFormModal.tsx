@@ -2,6 +2,7 @@ import { Checkbox } from "@ui/Checkbox";
 import { Modal } from "@ui/Modal";
 import { TextInput } from "@ui/TextInput";
 import { ListTable, ListTableHeaderDetail } from "elements/ListTable";
+import { Avatar } from "elements/Avatar";
 import {
   listMinHeight,
   PendingRoleChangeBadge,
@@ -135,7 +136,7 @@ export function ProjectAdminFormModal({
           style={{ minHeight: listMinHeight(members.length) }}
           header={
             <>
-              {/* Aligns the label with the member names below the checkboxes. */}
+              {/* Aligns the label with the avatars after the checkboxes. */}
               <span className="size-3.5 shrink-0" aria-hidden="true" />
               Member
               <ListTableHeaderDetail>
@@ -177,6 +178,10 @@ export function ProjectAdminFormModal({
                             : [...prev, member.id],
                         );
                       }}
+                    />
+                    <Avatar
+                      name={member.name || member.email}
+                      hashKey={member.id.toString()}
                     />
                     <span className="flex min-w-0 grow flex-col">
                       {member.name && (

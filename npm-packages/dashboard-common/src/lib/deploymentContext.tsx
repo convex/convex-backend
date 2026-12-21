@@ -338,6 +338,10 @@ export type DeploymentInfo = (
     memberId?: number | null;
     name: string;
   }): JSX.Element;
+  TeamMemberAvatar?(props: {
+    memberId: number | null;
+    name: string;
+  }): ReactNode;
   Link(props: {
     href: string;
     className?: string;

@@ -135,9 +135,10 @@ export function Avatar({
 
   return (
     <span
+      aria-hidden="true"
       className={classNames(
         "inline-flex items-center select-none justify-center rounded-full relative overflow-hidden font-display shrink-0",
-        isSystem ? "bg-util-accent/30 dark:bg-util-accent" : undefined,
+        isSystem ? "border bg-background-tertiary" : undefined,
         classesForSize[size],
       )}
       style={style}
@@ -150,7 +151,7 @@ export function Avatar({
         />
       )}
       {isSystem ? (
-        <Image src="/convex-logo-only.svg" width="14" height="14" alt="" />
+        <Image src="/convex-logo-only.svg" width="16" height="16" alt="" />
       ) : (
         <span
           className="relative z-20 text-sm leading-none font-medium text-white"

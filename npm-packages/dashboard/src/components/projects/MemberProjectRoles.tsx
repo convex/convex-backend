@@ -18,6 +18,7 @@ import sortBy from "lodash/sortBy";
 import { MEMBER_RESOURCE, projectResource } from "lib/permissions";
 import { permissionDeniedTip } from "elements/permissionDeniedTip";
 import { ListTable, ListTableHeaderDetail } from "elements/ListTable";
+import { Avatar } from "elements/Avatar";
 import { ProjectAdminFormModal } from "./ProjectAdminsFormModal";
 
 export function MemberProjectRoles() {
@@ -131,20 +132,26 @@ export function MemberProjectRoles() {
                   className="flex items-center justify-between gap-4 px-4 py-3"
                   key={member.id}
                 >
-                  <div className="flex flex-col truncate">
-                    {member.name && (
-                      <div className="text-sm text-content-primary">
-                        {member.name}
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar
+                      name={member.name || member.email}
+                      hashKey={member.id.toString()}
+                    />
+                    <div className="flex flex-col truncate">
+                      {member.name && (
+                        <div className="text-sm text-content-primary">
+                          {member.name}
+                        </div>
+                      )}
+                      <div
+                        className={`truncate ${
+                          member.name
+                            ? "text-xs text-content-secondary"
+                            : "text-sm text-content-primary"
+                        }`}
+                      >
+                        {member.email}
                       </div>
-                    )}
-                    <div
-                      className={`truncate ${
-                        member.name
-                          ? "text-xs text-content-secondary"
-                          : "text-sm text-content-primary"
-                      }`}
-                    >
-                      {member.email}
                     </div>
                   </div>
                   <div className="flex gap-1">
