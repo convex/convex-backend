@@ -74,9 +74,11 @@ use pb::{
         InstanceCursor as InstanceCursorProto,
     },
     convex_identity::{
+        admin_identity::AllowedOperations,
         unchecked_identity::Identity as UncheckedIdentityProto,
         ActingUser,
         DeploymentOperation as ProtoDeploymentOperation,
+        OperationList,
         UnknownIdentity,
     },
     convex_keys::{
@@ -117,6 +119,7 @@ use crate::{
     },
     operations::{
         operations_for_deploy_key,
+        AllowedOps,
         DeploymentOp,
     },
     secret::DeploymentSecret,
@@ -335,7 +338,12 @@ impl Identity {
                 // Include the allowed operations so that admins with different
                 // operation scopes don't share cached query results. `{op:?}`
                 // yields the stable variant name (e.g. "ViewBackups").
-                allowed_ops: i.allowed_ops.iter().map(|op| format!("{op:?}")).collect(),
+                allowed_ops: match i.allowed_ops {
+                    AllowedOps::All => None,
+                    AllowedOps::Only(ops) => {
+                        Some(ops.into_iter().map(|op| format!("{op:?}")).collect())
+                    },
+                },
             },
             Identity::System(_) => IdentityCacheKey::System,
             Identity::Unknown(error_message) => {
@@ -736,8 +744,7 @@ pub struct AdminIdentity {
     // actions. At the database level, they are allowed to read data from user and system tables
     // but not write to them.
     is_read_only: bool,
-    // Operations this identity is allowed to perform. Empty means all operations allowed.
-    allowed_ops: Vec<DeploymentOp>,
+    allowed_ops: AllowedOps,
     validated_at: SystemTime,
     token_id: Option<AccessTokenId>,
     app_client_id: Option<String>,
@@ -759,6 +766,11 @@ impl TryFrom<AdminIdentity> for pb::convex_identity::AdminIdentity {
             token_id,
             app_client_id,
         } = identity;
+        let encode_ops = |ops: &[DeploymentOp]| {
+            ops.iter()
+                .map(|&op| ProtoDeploymentOperation::from(op) as i32)
+                .collect()
+        };
         Ok(Self {
             instance_name: Some(instance_name),
             principal: match principal {
@@ -771,10 +783,13 @@ impl TryFrom<AdminIdentity> for pb::convex_identity::AdminIdentity {
             },
             key: Some(key),
             is_read_only,
-            allowed_operations: allowed_ops
-                .into_iter()
-                .map(|op| ProtoDeploymentOperation::from(op) as i32)
-                .collect(),
+            legacy_allowed_operations: encode_ops(allowed_ops.as_legacy_ops()),
+            allowed_operations: Some(match &allowed_ops {
+                AllowedOps::All => AllowedOperations::AllOperations(()),
+                AllowedOps::Only(ops) => AllowedOperations::OnlyOperations(OperationList {
+                    operations: encode_ops(ops),
+                }),
+            }),
             validated_at: Some(validated_at.into()),
             token_id: token_id.map(|id| id.0),
             app_client_id,
@@ -789,6 +804,7 @@ impl AdminIdentity {
             key,
             is_read_only,
             allowed_operations,
+            legacy_allowed_operations,
             validated_at,
             principal,
             token_id,
@@ -808,13 +824,21 @@ impl AdminIdentity {
         };
         let key = key.ok_or_else(|| anyhow::anyhow!("Missing key"))?;
         let is_read_only: bool = is_read_only;
-        let allowed_ops: Vec<DeploymentOp> = allowed_operations
-            .into_iter()
-            .map(|i| match ProtoDeploymentOperation::try_from(i) {
-                Ok(proto) => DeploymentOp::from(proto),
-                Err(_) => DeploymentOp::Unknown,
-            })
-            .collect();
+        let decode_ops = |ops: Vec<i32>| {
+            ops.into_iter()
+                .map(|i| match ProtoDeploymentOperation::try_from(i) {
+                    Ok(proto) => DeploymentOp::from(proto),
+                    Err(_) => DeploymentOp::Unknown,
+                })
+                .collect()
+        };
+        let allowed_ops = match allowed_operations {
+            Some(AllowedOperations::AllOperations(())) => AllowedOps::All,
+            Some(AllowedOperations::OnlyOperations(list)) => {
+                AllowedOps::Only(decode_ops(list.operations))
+            },
+            None => AllowedOps::from_legacy_ops(decode_ops(legacy_allowed_operations)),
+        };
         // TODO(nipunn) remove the `unwrap_or_else` once services push
         let validated_at = validated_at
             .unwrap_or_else(|| SystemTime::now().into())
@@ -837,7 +861,7 @@ impl AdminIdentity {
         principal: AdminIdentityPrincipal,
         access_token: String,
         is_read_only: bool,
-        allowed_ops: Vec<DeploymentOp>,
+        allowed_ops: AllowedOps,
         validated_at: SystemTime,
         token_id: Option<AccessTokenId>,
         app_client_id: Option<String>,
@@ -876,19 +900,17 @@ impl AdminIdentity {
         Ok(())
     }
 
-    pub fn allowed_ops(&self) -> Result<&[DeploymentOp], AdminIdentityExpired> {
+    pub fn allowed_ops(&self) -> Result<&AllowedOps, AdminIdentityExpired> {
         self.check_expired(SystemTime::now())?;
         Ok(&self.allowed_ops)
     }
 
     /// Check whether this identity is allowed to perform a specific operation.
-    /// Empty `allowed_ops` means all operations are allowed.
     pub fn is_operation_allowed(
         &self,
         operation: DeploymentOp,
     ) -> Result<bool, AdminIdentityExpired> {
-        self.check_expired(SystemTime::now())?;
-        Ok(self.allowed_ops.is_empty() || self.allowed_ops.contains(&operation))
+        Ok(self.allowed_ops()?.allows(operation))
     }
 }
 

@@ -5,6 +5,39 @@ use serde::{
     Serialize,
 };
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AllowedOps {
+    All,
+    Only(Vec<DeploymentOp>),
+}
+
+impl AllowedOps {
+    pub fn allows(&self, operation: DeploymentOp) -> bool {
+        match self {
+            Self::All => true,
+            Self::Only(ops) => ops.contains(&operation),
+        }
+    }
+
+    pub fn from_legacy_ops(ops: Vec<DeploymentOp>) -> Self {
+        if ops.is_empty() {
+            Self::All
+        } else {
+            Self::Only(ops)
+        }
+    }
+
+    pub fn as_legacy_ops(&self) -> &[DeploymentOp] {
+        match self {
+            Self::All => &[],
+            // A nonempty list keeps legacy readers from granting every operation.
+            Self::Only(ops) if ops.is_empty() => &[DeploymentOp::Unknown],
+            Self::Only(ops) => ops,
+        }
+    }
+}
+
 /// Operations that a deployment identity is allowed to perform.
 ///
 /// Serializes to PascalCase strings (e.g. `"ViewLogs"`) for the HTTP API.
@@ -179,11 +212,10 @@ pub fn read_only_operations() -> Vec<DeploymentOp> {
     ]
 }
 
-pub fn operations_for_deploy_key(is_read_only: bool) -> Vec<DeploymentOp> {
+pub fn operations_for_deploy_key(is_read_only: bool) -> AllowedOps {
     if is_read_only {
-        read_only_operations()
+        AllowedOps::Only(read_only_operations())
     } else {
-        // Empty means all operations are allowed.
-        vec![]
+        AllowedOps::All
     }
 }

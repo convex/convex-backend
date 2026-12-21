@@ -93,9 +93,8 @@ pub enum IdentityCacheKey {
         /// per-operation authorization check runs inside the UDF handler could
         /// be served from the query cache to an admin lacking the required
         /// operation, since the handler (and its `requireOperation` check) is
-        /// skipped on a cache hit. An empty set means all operations are
-        /// allowed.
-        allowed_ops: BTreeSet<String>,
+        /// skipped on a cache hit. `None` grants all operations.
+        allowed_ops: Option<BTreeSet<String>>,
     },
     /// System admin.
     System,
@@ -113,7 +112,11 @@ impl HeapSize for IdentityCacheKey {
                 ..
             } => {
                 deployment_name.heap_size()
-                    + allowed_ops.iter().map(|op| op.heap_size()).sum::<usize>()
+                    + allowed_ops
+                        .iter()
+                        .flatten()
+                        .map(|op| op.heap_size())
+                        .sum::<usize>()
             },
             IdentityCacheKey::System => 0,
             IdentityCacheKey::Unknown(s) => s.heap_size(),

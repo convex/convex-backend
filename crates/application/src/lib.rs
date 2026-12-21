@@ -209,6 +209,7 @@ use http_client::{
 use keybroker::{
     AdminIdentity,
     AdminIdentityPrincipal,
+    AllowedOps,
     DeploymentOp,
     ExportDownloadActor,
     Identity,
@@ -1954,7 +1955,7 @@ impl<RT: Runtime> Application<RT> {
                 principal,
                 download_token,
                 true,
-                vec![DeploymentOp::DownloadBackups],
+                AllowedOps::Only(vec![DeploymentOp::DownloadBackups]),
                 self.runtime.system_time(),
                 actor.token_id,
                 None,

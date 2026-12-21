@@ -69,6 +69,10 @@ enum DeploymentOperation {
   DEPLOYMENT_OPERATION_CREATE_INTEGRATION_IDENTITY_TOKEN = 29;
 }
 
+message OperationList {
+  repeated DeploymentOperation operations = 1;
+}
+
 message AdminIdentity {
   optional string instance_name = 1;
   optional string key = 3;
@@ -77,11 +81,14 @@ message AdminIdentity {
     uint64 team_id = 5;
   }
   bool is_read_only = 6;
-  // Operations this identity is allowed to perform.
-  repeated DeploymentOperation allowed_operations = 7;
+  repeated DeploymentOperation legacy_allowed_operations = 7;
   optional google.protobuf.Timestamp validated_at = 8;
   optional uint64 token_id = 9;
   optional string app_client_id = 10;
+  oneof allowed_operations {
+    google.protobuf.Empty all_operations = 11;
+    OperationList only_operations = 12;
+  }
 }
 
 message UserIdentity {

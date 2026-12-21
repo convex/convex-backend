@@ -263,15 +263,11 @@ pub async fn check_admin_key(
     let allowed_ops = admin
         .allowed_ops()
         .map_err(|e| anyhow::anyhow!(e))?
-        .to_vec();
+        .as_legacy_ops();
     let is_read_only = admin.is_read_only();
-    let serialized_ops: Vec<serde_json::Value> = allowed_ops
-        .iter()
-        .map(|op| serde_json::to_value(op).unwrap())
-        .collect();
     Ok(Json(json!({
         "success": true,
-        "allowedOps": serialized_ops,
+        "allowedOps": allowed_ops,
         "isReadOnly": is_read_only,
     })))
 }

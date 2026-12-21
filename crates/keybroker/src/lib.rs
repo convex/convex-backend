@@ -44,6 +44,7 @@ pub use self::{
         legacy_admin_key_obsolete_error,
         operations_for_deploy_key,
         read_only_operations,
+        AllowedOps,
         DeploymentOp,
     },
     secret::{
