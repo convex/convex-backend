@@ -139,6 +139,12 @@ impl<RT: Runtime> TimeoutInner<RT> {
                 let elapsed = setup.elapsed(now, self.pause_elapsed);
                 if elapsed >= setup.limit {
                     metrics::log_module_evaluation_timeout(self.runtime);
+                    tracing::info!(
+                        "ModuleEvaluationTimeout: runtime={:?} limit={:?} paused={:?}",
+                        self.runtime,
+                        setup.limit,
+                        self.pause_elapsed - setup.pause_elapsed_at_start,
+                    );
                     return Ok(Some(
                         IsolateTerminationReason::ModuleEvaluationTimeout(setup.limit).into(),
                     ));
@@ -152,6 +158,12 @@ impl<RT: Runtime> TimeoutInner<RT> {
                 let now = self.rt.monotonic_now();
                 if now >= deadline {
                     metrics::log_user_timeout(self.runtime);
+                    tracing::info!(
+                        "UserTimeout: runtime={:?} limit={timeout:?} setup={:?} paused={:?}",
+                        self.runtime,
+                        self.setup_elapsed.unwrap_or_default(),
+                        self.pause_elapsed,
+                    );
                     return Ok(Some(IsolateTerminationReason::UserTimeout(timeout).into()));
                 }
                 // Wait on our current deadline to pass.
