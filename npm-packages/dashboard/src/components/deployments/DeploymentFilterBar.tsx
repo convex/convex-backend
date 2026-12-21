@@ -288,7 +288,13 @@ function FieldValueList(
   return (
     <PickerList
       label={FIELD_LABELS[field]}
-      searchPlaceholder={field === "project" ? "Search projects..." : undefined}
+      searchPlaceholder={
+        field === "project"
+          ? "Search projects..."
+          : field === "creator"
+            ? "Search members..."
+            : undefined
+      }
       onClose={close}
       onBack={onBack}
       onQueryChange={

@@ -162,6 +162,12 @@ const meta = {
         name: "Frodo Baggins",
         role: "admin",
       },
+      {
+        id: 2,
+        email: "samwise@fellowship.example",
+        name: "Samwise Gamgee",
+        role: "developer",
+      },
     ]);
     mocked(usePaginatedProjects).mockReturnValue({
       items: [project],
@@ -381,6 +387,24 @@ export const FilterMenuHighlightsMatches: Story = {
     await userEvent.keyboard("mith");
     await expect(await screen.findByText("Mith")).toHaveClass(
       "text-content-accent",
+    );
+  },
+};
+
+export const CreatorSearch: Story = {
+  parameters: openPopoverA11y,
+  play: async ({ canvasElement }) => {
+    await openFilterMenu(canvasElement);
+    await userEvent.click(
+      await screen.findByRole("option", { name: "Creator" }),
+    );
+    await userEvent.keyboard("sam");
+    await screen.findByPlaceholderText("Search members...");
+    await screen.findByRole("option", { name: "Samwise Gamgee" });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("option", { name: "Frodo Baggins" }),
+      ).toBeNull(),
     );
   },
 };
