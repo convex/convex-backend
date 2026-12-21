@@ -100,11 +100,6 @@ export function PlainObjectEditor({
   const [hasError, setHasError] = useState(false);
   const edited = useRef(false);
 
-  const saveActionRef = useRef(saveAction);
-  useEffect(() => {
-    saveActionRef.current = saveAction;
-  }, [saveAction]);
-
   const validate = useCallback(
     (code: string) => {
       const { value, errors } = parseObjectEditorCode(
@@ -167,12 +162,12 @@ export function PlainObjectEditor({
       }}
       onKeyDown={(e) => {
         if (
-          saveActionRef.current &&
+          saveAction &&
           e.key === "Enter" &&
           (enterSaves ? !e.shiftKey : e.metaKey || e.ctrlKey)
         ) {
           e.preventDefault();
-          saveActionRef.current();
+          saveAction();
         }
       }}
     />

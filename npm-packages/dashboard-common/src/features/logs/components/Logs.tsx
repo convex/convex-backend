@@ -186,6 +186,8 @@ export function Logs({
 
   const [clearedLogs, setClearedLogs] = useState<number[]>([]);
 
+  // Set once from the first received log so the audit log query's start time
+  // stays fixed.
   const [fromTimestamp, setFromTimestamp] = useState<number>();
   const deploymentAuditLogs = useDeploymentAuditLogs(fromTimestamp);
 
@@ -197,6 +199,7 @@ export function Logs({
         const filteredEntries = filterLogs(filters, entries) || [];
         setPausedFilteredLogs((prev) => [...prev, ...filteredEntries]);
       } else {
+        setFromTimestamp((prev) => prev ?? entries[0]?.timestamp);
         setLogs((prev) =>
           [...prev, ...entries].slice(
             Math.max(prev.length + entries.length - MAX_LOGS, 0),
@@ -223,6 +226,7 @@ export function Logs({
 
     // When unpausing, merge pausedLogs into logs
     if (!p && pausedLogs.length > 0) {
+      setFromTimestamp((prev) => prev ?? pausedLogs[0].timestamp);
       setLogs((prev) => {
         const combined = [...prev, ...pausedLogs];
         return combined.slice(
@@ -431,16 +435,6 @@ export function Logs({
     querySignature,
     router,
   ]);
-
-  // Note: fromTimestamp used to be a `useMemo` result, but it was causing a bug
-  // where fromTimestamp would keep changing and causing the query to be refetched
-  // every time the first log entry changed
-  // (which shouldn't happen, but I haven't debugged why that does happen yet).
-  useEffect(() => {
-    if (logs && logs[0] && fromTimestamp === undefined) {
-      setFromTimestamp(logs[0].timestamp);
-    }
-  }, [logs, fromTimestamp]);
 
   const latestLog = logs?.at(-1);
   const latestAuditLog = deploymentAuditLogs?.at(-1);

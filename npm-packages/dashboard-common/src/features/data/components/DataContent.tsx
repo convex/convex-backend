@@ -87,9 +87,11 @@ export function DataContent({
   const [draftFilters, setDraftFilters] = useState<
     FilterExpression | undefined
   >(filters);
-  useEffect(() => {
+  const [prevFilters, setPrevFilters] = useState(filters);
+  if (filters !== prevFilters) {
+    setPrevFilters(filters);
     setDraftFilters(filters);
-  }, [filters]);
+  }
   const router = useRouter();
 
   const tableSchemaStatus = useSingleTableSchemaStatus(tableName);

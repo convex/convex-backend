@@ -307,6 +307,7 @@ function SchemaGraphWithNavigation({
             className="min-w-0"
           >
             <SchemaSidePanel
+              key={selectedNode.table}
               ref={panelRef}
               node={selectedNode}
               onClose={() => setSelectedTable(null)}

@@ -4,7 +4,7 @@ import {
   MagnifyingGlassIcon,
 } from "@radix-ui/react-icons";
 import fuzzy from "fuzzy";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@ui/Button";
 import { cn } from "@ui/cn";
 import { ContextMenu } from "@common/features/data/components/ContextMenu";
@@ -36,11 +36,11 @@ export function AddFilterMenu({
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [target, setTarget] = useState<{ x: number; y: number } | null>(null);
-  const close = () => setTarget(null);
   const [query, setQuery] = useState("");
-  useEffect(() => {
-    if (target === null) setQuery("");
-  }, [target]);
+  const close = () => {
+    setTarget(null);
+    setQuery("");
+  };
   const shownFields = fields.filter(
     (field) => query.trim() === "" || fuzzy.test(query.trim(), field),
   );
@@ -74,7 +74,11 @@ export function AddFilterMenu({
         aria-expanded={target !== null}
         onClick={() => {
           const rect = buttonRef.current?.getBoundingClientRect();
-          setTarget(target || !rect ? null : { x: rect.left, y: rect.bottom });
+          if (target || !rect) {
+            close();
+          } else {
+            setTarget({ x: rect.left, y: rect.bottom });
+          }
         }}
         className={cn(
           "flex h-6 items-center gap-1 rounded-md border border-dashed px-1.5 text-xs",

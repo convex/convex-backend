@@ -1,5 +1,5 @@
-import { useContext, useEffect, useState } from "react";
-import { useDebounce, useLocalStorage } from "react-use";
+import { useContext, useState } from "react";
+import { useLocalStorage } from "react-use";
 import { LogList } from "@common/features/logs/components/LogList";
 import { LogToolbar } from "@common/features/logs/components/LogToolbar";
 import { SearchLogsInput } from "@common/features/logs/components/SearchLogsInput";
@@ -54,7 +54,6 @@ export function FunctionLogs({
     `function-logs/${functionId}/filter`,
     "",
   );
-  const [innerFilter, setInnerFilter] = useState(filter ?? "");
   const [selectedLevelsStorage, setSelectedLevelsStorage] = useLocalStorage<
     LogLevel[] | "all"
   >(`function-logs/${functionId}/selected-levels`, "all");
@@ -70,21 +69,6 @@ export function FunctionLogs({
       newLevels === "all" ? "all" : (newLevels as LogLevel[]),
     );
   };
-
-  useDebounce(
-    () => {
-      setFilter(innerFilter);
-    },
-    200,
-    [innerFilter],
-  );
-
-  // Sync innerFilter when filter changes externally (e.g., from side panel)
-  useEffect(() => {
-    if (filter !== undefined && filter !== innerFilter) {
-      setInnerFilter(filter);
-    }
-  }, [filter, innerFilter]);
 
   const onPause = (p: boolean) => {
     const now = new Date().getTime();
@@ -180,7 +164,7 @@ export function FunctionLogs({
                 View all Logs
               </Button>
               <SearchLogsInput
-                value={innerFilter}
+                value={filter ?? ""}
                 onChange={(e) => setFilter(e.target.value)}
                 logs={logs}
               />

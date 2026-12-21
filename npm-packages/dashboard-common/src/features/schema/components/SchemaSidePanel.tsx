@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useMemo, useState } from "react";
+import { forwardRef, useMemo, useState } from "react";
 import {
   Cross2Icon,
   ChevronDownIcon,
@@ -170,10 +170,6 @@ export const SchemaSidePanel = forwardRef<
 
   const { union } = node;
   const [selectedVariant, setSelectedVariant] = useState(0);
-  useEffect(() => {
-    setSelectedVariant(0);
-    setExpandedTypes(new Set());
-  }, [node.table]);
   const variantIndex =
     union && selectedVariant < union.variants.length ? selectedVariant : 0;
   const fields = useMemo(

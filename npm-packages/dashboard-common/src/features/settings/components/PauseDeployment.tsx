@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from "react";
+import React, { useContext, useState } from "react";
 import { useQuery } from "convex/react";
 import { Sheet } from "@ui/Sheet";
 import { Loading } from "@ui/Loading";
@@ -40,7 +40,7 @@ export function PauseDeployment({
   const deploymentIdentity = deployment
     ? deploymentIdentityLabel(deployment)
     : null;
-  const [paused, setPaused] = useState(false);
+  const paused = deploymentState?.state === "paused";
   const [showConfirmation, setShowConfirmation] = useState(false);
 
   const canPauseOp = useIsOperationAllowed("PauseDeployment");
@@ -49,11 +49,6 @@ export function PauseDeployment({
 
   const pauseDeployment = usePauseDeployment();
   const unpauseDeployment = useUnpauseDeployment();
-  useEffect(() => {
-    if (deploymentState) {
-      setPaused(deploymentState.state === "paused");
-    }
-  }, [deploymentState]);
   async function toggle() {
     if (paused) {
       await unpauseDeployment();

@@ -4,7 +4,7 @@ import { Value } from "convex/values";
 import isEqual from "lodash/isEqual";
 import cloneDeep from "lodash/cloneDeep";
 import omit from "lodash/omit";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useState } from "react";
 import { createGlobalState } from "react-use";
 import { useFunctionUrl } from "@common/lib/deploymentApi";
 import { ComponentId } from "@common/lib/useNents";
@@ -35,10 +35,12 @@ export function RunHistory({
   const url = useFunctionUrl(functionIdentifier, componentId);
   const { runHistory } = useRunHistory(functionIdentifier, componentId);
   const [currentIdx, setCurrentIdx] = useState(0);
-
-  useEffect(() => {
+  const [prevRunHistory, setPrevRunHistory] = useState(runHistory);
+  if (prevRunHistory !== runHistory) {
+    setPrevRunHistory(runHistory);
     setCurrentIdx(0);
-  }, [runHistory]);
+  }
+
   return (
     <div className="flex gap-2">
       <Button

@@ -5,9 +5,7 @@ import { useQuery } from "convex/react";
 import {
   useCallback,
   useContext,
-  useEffect,
   useMemo,
-  useRef,
   useState,
   lazy,
   Suspense,
@@ -88,13 +86,6 @@ export function useFunctionEditor(
     endedAt: number;
   }>();
 
-  useEffect(() => {
-    if (runHistoryItem) {
-      setResult(undefined);
-      setLastRequestTiming(undefined);
-    }
-  }, [runHistoryItem]);
-
   if (prevInitialTable !== initialTableName) {
     setPrevInitialTable(initialTableName);
     setCode(defaultCode(initialTableName ?? "YOUR_TABLE_NAME"));
@@ -114,6 +105,15 @@ export function useFunctionEditor(
   );
 
   const [result, setResult] = useState<FunctionResult>();
+
+  const [prevRunHistoryItem, setPrevRunHistoryItem] = useState(runHistoryItem);
+  if (runHistoryItem !== prevRunHistoryItem) {
+    setPrevRunHistoryItem(runHistoryItem);
+    if (runHistoryItem) {
+      setResult(undefined);
+      setLastRequestTiming(undefined);
+    }
+  }
 
   const runTestFunction = useRunTestFunction();
 
@@ -158,12 +158,6 @@ export function useFunctionEditor(
     }
   }, [runTestFunction, componentId, appendRunHistory, code]);
 
-  // So the editor has a callback ref to call.
-  const saveActionRef = useRef(onSave);
-  useEffect(() => {
-    saveActionRef.current = onSave;
-  }, [onSave]);
-
   const queryEditor =
     schemas === undefined || !code ? (
       <Loading />
@@ -199,7 +193,7 @@ export function useFunctionEditor(
               files={typeFiles}
               onRun={() => {
                 if (!isInFlight) {
-                  void saveActionRef.current();
+                  void onSave();
                 }
               }}
             />

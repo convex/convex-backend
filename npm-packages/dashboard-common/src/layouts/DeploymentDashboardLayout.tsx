@@ -11,7 +11,7 @@ import {
 } from "@radix-ui/react-icons";
 import { useQuery } from "convex/react";
 import { Link } from "@ui/Link";
-import { JSX, useContext, useState, useEffect } from "react";
+import { JSX, useContext, useState } from "react";
 import udfs from "@common/udfs";
 import classNames from "classnames";
 import {
@@ -20,6 +20,7 @@ import {
   DeploymentInfoContext,
 } from "@common/lib/deploymentContext";
 import { useGlobalLocalStorage } from "@common/lib/useGlobalLocalStorage";
+import { useMediaQuery } from "@common/lib/useMediaQuery";
 import { useCollapseSidebarState } from "@common/lib/useCollapseSidebarState";
 import { TachometerIcon } from "@common/elements/icons";
 import {
@@ -250,7 +251,7 @@ function DeploymentBanners() {
 }
 
 function MobileBanner() {
-  const isMobile = useMobileDetection();
+  const isMobile = useMediaQuery("(max-width: 450px)");
   const [isDismissed, setIsDismissed] = useGlobalLocalStorage(
     "mobileBannerDismissed",
     false,
@@ -329,25 +330,4 @@ function EmbeddedConvexLogo({ collapsed }: { collapsed: boolean }) {
       </div>
     </>
   );
-}
-
-function useMobileDetection(): boolean {
-  const [isMobile, setIsMobile] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-
-    const mediaQuery = window.matchMedia("(max-width: 450px)");
-
-    setIsMobile(mediaQuery.matches);
-
-    const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches);
-    mediaQuery.addEventListener("change", handler);
-
-    return () => mediaQuery.removeEventListener("change", handler);
-  }, []);
-
-  return isMobile;
 }
