@@ -33,6 +33,7 @@ import { SchemaJson, displaySchema } from "@common/lib/format";
 import {
   DeploymentAuditLogEvent,
   deploymentAuditLogActor,
+  deploymentAuditLogSource,
 } from "@common/lib/useDeploymentAuditLog";
 import { DeploymentInfoContext } from "@common/lib/deploymentContext";
 import { AuditLogEntry } from "@common/elements/AuditLogEntry";
@@ -236,6 +237,7 @@ export function DeploymentEventContent({
     <AuditLogEntry
       time={event._creationTime}
       leading={leading}
+      source={deploymentAuditLogSource(event)}
       summary={summary}
       details={
         <div className="flex flex-col gap-2">

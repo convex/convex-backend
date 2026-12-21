@@ -49,6 +49,7 @@ export function AuditLogItem({
     <AuditLogEntry
       data-testid="audit-log-item"
       time={entry.createTime}
+      source={auditLogSource(entry)}
       leading={
         entry.actor.kind === "system" ? (
           <Avatar isSystem />
@@ -966,6 +967,31 @@ function ProjectRoleUpdateEntry({
       />
     </span>
   );
+}
+
+function auditLogSource(entry: AuditLogEventResponse) {
+  const { actor } = entry;
+  if (actor.kind === "integration") {
+    return "Integration";
+  }
+  if (
+    actor.kind === "token" &&
+    actor.client_id !== null &&
+    actor.client_id !== undefined
+  ) {
+    return "OAuth App";
+  }
+  if (actor.kind === "member") {
+    return "Dashboard";
+  }
+  if (
+    actor.kind === "token" &&
+    actor.member_id !== null &&
+    actor.member_id !== undefined
+  ) {
+    return "Platform API";
+  }
+  return undefined;
 }
 
 function isDeployKeyActor(entry: AuditLogEventResponse) {

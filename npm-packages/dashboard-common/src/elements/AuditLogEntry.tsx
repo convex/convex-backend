@@ -70,12 +70,14 @@ export function AuditLogEntry({
   time,
   details,
   leading,
+  source,
   ...props
 }: {
   summary: ReactNode;
   time: number;
   details?: ReactNode;
   leading?: ReactNode;
+  source?: string;
   "data-testid"?: string;
 }) {
   const date = new Date(time);
@@ -103,6 +105,12 @@ export function AuditLogEntry({
             >
               <time dateTime={date.toISOString()}>{format(date, "p")}</time>
             </Tooltip>
+            {source && (
+              <>
+                <span aria-hidden>·</span>
+                <span>{source}</span>
+              </>
+            )}
             {details && (
               <>
                 <span aria-hidden>·</span>
