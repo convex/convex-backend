@@ -9,6 +9,9 @@ on:
   pull_request:
     branches: ["**"]
 
+permissions:
+  contents: read
+
 jobs:
   check:
     name: Test and lint
@@ -21,12 +24,9 @@ jobs:
           persist-credentials: false
 
       - name: Node setup
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24.22.3"
-
-      - name: NPM v10
-        run: npm install -g npm@10 --registry=https://registry.npmjs.org
 
       - name: Format check (dprint)
         uses: dprint/check@371a959e3c77f34a76a03d2c50df2e3f2302d016 # v2.6
