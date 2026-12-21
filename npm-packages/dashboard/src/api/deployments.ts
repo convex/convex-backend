@@ -145,6 +145,10 @@ export function findDefaultDeployment(
   );
 }
 
+export function isNotAllowedError(error: unknown) {
+  return (error as { code?: string } | null)?.code === "NotAllowed";
+}
+
 /**
  * Creates the default deployment of `deploymentType` and resolves to its name.
  * If Big Brain already has one, resolves to the existing deployment's name
@@ -190,6 +194,9 @@ export function useProvisionDefaultDeployment(
           if (existing) {
             return existing.name;
           }
+        }
+        if (isNotAllowedError(error)) {
+          throw error;
         }
         reportHttpError(
           "POST",

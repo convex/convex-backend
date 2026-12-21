@@ -2,14 +2,16 @@ import { useCurrentTeam } from "api/teams";
 import { useCurrentProject } from "api/projects";
 import {
   findDefaultDeployment,
+  isNotAllowedError,
   useDeployments,
   useProvisionDefaultDeployment,
   useRefreshDeployments,
 } from "api/deployments";
 import { useProfile } from "api/profile";
 import { useRouter } from "next/router";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Loading } from "@ui/Loading";
+import { NoPermissionMessage } from "elements/NoPermissionMessage";
 import type { RegionName } from "generatedApi";
 import { ProvisionDeploymentForm } from "./ProvisionDeploymentForm";
 import { ProvisioningLoading } from "./ProvisioningLoading";
@@ -49,7 +51,11 @@ export function ProvisionDeploymentPage({
     }
   }, [existingDeployment, projectURI, router]);
 
-  // Auto-provision once when a default region is set.
+  const [isCreateDenied, setIsCreateDenied] = useState(false);
+  const [autoProvisionFailed, setAutoProvisionFailed] = useState(false);
+
+  // Auto-provision once when a default region is set. If it fails, fall back
+  // to the form so the member can retry.
   const autoProvisionStarted = useRef(false);
   useEffect(() => {
     if (projectId === null) return;
@@ -70,9 +76,17 @@ export function ProvisionDeploymentPage({
       ) {
         return;
       }
-      const name = await provisionDefaultDeployment(
-        defaultRegion as RegionName,
-      );
+      let name: string;
+      try {
+        name = await provisionDefaultDeployment(defaultRegion as RegionName);
+      } catch (error) {
+        if (isNotAllowedError(error)) {
+          setIsCreateDenied(true);
+        } else {
+          setAutoProvisionFailed(true);
+        }
+        return;
+      }
       void router.replace(`${projectURI}/${name}`);
     })();
   }, [
@@ -95,7 +109,16 @@ export function ProvisionDeploymentPage({
     return <Loading />;
   }
 
-  if (defaultRegion) {
+  if (isCreateDenied) {
+    return (
+      <NoPermissionMessage
+        message={`You do not have permission to create a ${deploymentType === "prod" ? "production" : "development"} deployment in this project.`}
+        missingPermission="deployment:create"
+      />
+    );
+  }
+
+  if (defaultRegion && !autoProvisionFailed) {
     return <ProvisioningLoading deploymentType={deploymentType} />;
   }
 
@@ -104,6 +127,7 @@ export function ProvisionDeploymentPage({
       projectId={projectId}
       projectURI={projectURI}
       deploymentType={deploymentType}
+      onCreateDenied={() => setIsCreateDenied(true)}
     />
   );
 }
