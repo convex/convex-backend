@@ -103,14 +103,16 @@ runs:
       uses: dsherret/rust-toolchain-file@3551321aa44dd44a0393eb3b6bdfbc5d25ecf621 # v1
 
     - name: Install Mold
-      uses: rui314/setup-mold@9c9c13bf4c3f1adef0cc596abc155580bcb04444 # v1
+      uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
       with:
         # mold 3.0.0 can segfault while linking on ARM64.
         mold-version: "2.41.0"
 
     - name: Export environment variables
       shell: bash
-      run: |
+      # Every value written to GITHUB_ENV is a constant or comes from the
+      # runner (pkg-config, uname), never from the triggering event.
+      run: | # zizmor: ignore[github-env]
         echo "CARGO_TERM_COLOR=always" >> $GITHUB_ENV
         echo "CARGO_INCREMENTAL=0" >> $GITHUB_ENV
         echo "RUSTC_WRAPPER=sccache" >> $GITHUB_ENV
