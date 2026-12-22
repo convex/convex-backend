@@ -17,11 +17,8 @@ const SECURITY_SCHEMES = [
 export default function buildPostmanRequestWrapper(postman, _options) {
   const options = structuredClone(_options);
   const { auth } = options;
-  if (auth.selected === undefined) {
-    return buildPostmanRequest(postman, options);
-  }
-
-  const selectedAuth = auth.options[auth.selected];
+  const selectedAuth =
+    auth.selected === undefined ? [] : auth.options[auth.selected];
   for (const a of selectedAuth) {
     if (SECURITY_SCHEMES.includes(a.key)) {
       // Deployment API endpoints include an `apiKey` field, while Management API endpoints will include
@@ -35,5 +32,22 @@ export default function buildPostmanRequestWrapper(postman, _options) {
     }
   }
 
-  return buildPostmanRequest(postman, options);
+  const request = buildPostmanRequest(postman, options);
+  const formdata = request.body?.formdata;
+  if (
+    request.body?.mode === "formdata" &&
+    formdata &&
+    options.body.type === "form"
+  ) {
+    const isFile = ({ key }: { key: string }) => {
+      const type = options.body.content[key]?.type;
+      return type === "file" || type === "file[]";
+    };
+    // Streaming imports need the options before the file.
+    formdata.repopulate([
+      ...formdata.filter((part) => !isFile(part)),
+      ...formdata.filter(isFile),
+    ]);
+  }
+  return request;
 }
