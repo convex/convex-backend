@@ -1220,7 +1220,13 @@
                       "requireEmpty"
                     ]
                   }
-                }
+                },
+                "examples": [
+                  {
+                    "format": "csv",
+                    "tableName": "contacts"
+                  }
+                ]
               }
             },
             "multipart/form-data": {
@@ -1265,7 +1271,7 @@
         },
         "responses": {
           "200": {
-            "description": "",
+            "description": "Import job created",
             "content": {
               "application/json": {
                 "schema": {
@@ -1275,7 +1281,8 @@
                   ],
                   "properties": {
                     "importId": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "Import job ID."
                     }
                   }
                 }
@@ -1353,7 +1360,7 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "Part stored"
           },
           "400": {
             "description": "Invalid part number, unreadable or oversized part"
@@ -1491,7 +1498,7 @@
         ],
         "responses": {
           "200": {
-            "description": "",
+            "description": "Current import job state",
             "content": {
               "application/json": {
                 "schema": {
@@ -1544,7 +1551,7 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Import confirmed or already started"
           },
           "403": {
             "description": "Permission denied"
@@ -1593,7 +1600,7 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Import canceled or already failed"
           },
           "403": {
             "description": "Permission denied"
@@ -4260,7 +4267,8 @@
             ],
             "properties": {
               "importId": {
-                "type": "string"
+                "type": "string",
+                "description": "Import job ID."
               },
               "createdAt": {
                 "type": "string",
@@ -4275,6 +4283,7 @@
           {
             "type": "object",
             "title": "Uploading",
+            "description": "Send the remaining parts, then complete the upload.",
             "required": [
               "state"
             ],
@@ -4290,6 +4299,7 @@
           {
             "type": "object",
             "title": "Preparing",
+            "description": "Keep polling while Convex reads the file and prepares the import plan.",
             "required": [
               "state"
             ],
@@ -4305,6 +4315,7 @@
           {
             "type": "object",
             "title": "Awaiting confirmation",
+            "description": "Review the `plan` if present, then confirm or cancel the import.",
             "required": [
               "state"
             ],
@@ -4323,6 +4334,7 @@
           {
             "type": "object",
             "title": "Running",
+            "description": "See `progress` while Convex writes the documents.",
             "required": [
               "progress",
               "state"
@@ -4342,6 +4354,7 @@
           {
             "type": "object",
             "title": "Completed",
+            "description": "See `result` for the number of documents written.",
             "required": [
               "result",
               "state"
@@ -4361,6 +4374,7 @@
           {
             "type": "object",
             "title": "Failed",
+            "description": "See `error` for why the import failed, including cancellation or\nexpiration.",
             "required": [
               "error",
               "state"

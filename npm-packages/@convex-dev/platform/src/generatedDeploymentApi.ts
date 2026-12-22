@@ -1601,6 +1601,7 @@ export interface components {
         /** @enum {string} */
         ImportFormatArg: "csv" | "jsonLines" | "zip";
         ImportJob: components["schemas"]["ImportJobState"] & {
+            /** @description Import job ID. */
             importId: string;
             /** Format: date-time */
             createdAt: string;
@@ -2773,12 +2774,14 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Import job created */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
+                        /** @description Import job ID. */
                         importId: string;
                     };
                 };
@@ -2825,6 +2828,7 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Part stored */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2934,6 +2938,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Current import job state */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2970,6 +2975,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Import confirmed or already started */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3011,6 +3017,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Import canceled or already failed */
             200: {
                 headers: {
                     [name: string]: unknown;

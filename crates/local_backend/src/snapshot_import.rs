@@ -85,6 +85,7 @@ use crate::{
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct ImportJob {
+    /// Import job ID.
     import_id: String,
     #[schema(format = DateTime)]
     created_at: String,
@@ -112,20 +113,27 @@ struct ImportPlanTable {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "snake_case", tag = "state")]
 enum ImportJobState {
+    /// Send the remaining parts, then complete the upload.
     #[schema(title = "Uploading")]
     Uploading,
+    /// Keep polling while Convex reads the file and prepares the import plan.
     #[schema(title = "Preparing")]
     Preparing,
+    /// Review the `plan` if present, then confirm or cancel the import.
     #[schema(title = "Awaiting confirmation")]
     AwaitingConfirmation {
         #[serde(skip_serializing_if = "Option::is_none")]
         #[schema(nullable = false)]
         plan: Option<ImportPlan>,
     },
+    /// See `progress` while Convex writes the documents.
     #[schema(title = "Running")]
     Running { progress: ImportProgress },
+    /// See `result` for the number of documents written.
     #[schema(title = "Completed")]
     Completed { result: ImportResult },
+    /// See `error` for why the import failed, including cancellation or
+    /// expiration.
     #[schema(title = "Failed")]
     Failed { error: ImportError },
 }
@@ -162,7 +170,7 @@ struct ImportError {
     tag = "Imports",
     params(("id" = String, Path, description = "Import job ID")),
     responses(
-        (status = 200, body = ImportJob),
+        (status = 200, description = "Current import job state", body = ImportJob),
         (status = 403, description = "Permission denied"),
         (status = 404, description = "Import job not found"),
     ),
@@ -243,7 +251,7 @@ pub async fn get_import(
     tag = "Imports",
     params(("id" = String, Path, description = "Import job ID")),
     responses(
-        (status = 200),
+        (status = 200, description = "Import confirmed or already started"),
         (status = 403, description = "Permission denied"),
         (status = 404, description = "Import job not found"),
         (status = 409, description = "Import job is uploading, preparing, or failed"),
@@ -279,7 +287,7 @@ pub async fn confirm_import_job(
     tag = "Imports",
     params(("id" = String, Path, description = "Import job ID")),
     responses(
-        (status = 200),
+        (status = 200, description = "Import canceled or already failed"),
         (status = 403, description = "Permission denied"),
         (status = 404, description = "Import job not found"),
         (status = 409, description = "Import job has completed"),
@@ -326,6 +334,7 @@ where
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+#[schema(examples(json!({"format": "csv", "tableName": "contacts"})))]
 pub struct ImportQueryArgs {
     /// Required for CSV and JSONLines imports. Omit for ZIP imports.
     table_name: Option<String>,
@@ -516,7 +525,7 @@ struct CreateImportForm {
         (inline(CreateImportForm) = "multipart/form-data"),
     )),
     responses(
-        (status = 200, body = inline(ImportFinishUploadResponse)),
+        (status = 200, description = "Import job created", body = inline(ImportFinishUploadResponse)),
         (status = 400, description = "Invalid request body or import options, or multipart body exceeds the upload limit (`ImportRequestTooLarge`)"),
         (status = 403, description = "Permission denied"),
         (status = 413, description = "Request body exceeds the gateway upload limit"),
@@ -641,7 +650,7 @@ struct ImportPartBody(String);
     ),
     request_body(content = inline(ImportPartBody), content_type = "application/octet-stream", description = "Raw part bytes, up to 64 MiB"),
     responses(
-        (status = 200),
+        (status = 200, description = "Part stored"),
         (status = 400, description = "Invalid part number, unreadable or oversized part"),
         (status = 403, description = "Permission denied"),
         (status = 404, description = "Import job not found"),
@@ -839,6 +848,7 @@ async fn read_import_part(body: Body) -> anyhow::Result<Bytes> {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportFinishUploadResponse {
+    /// Import job ID.
     pub import_id: String,
 }
 
