@@ -2347,7 +2347,8 @@ async fn query_page<RT: Runtime>(
                 end_cursor_source,
                 page_status.unwrap_or("none"),
                 position,
-                page.len() as f64 / page_size as f64,
+                page.len(),
+                page_size,
                 read_bytes,
             );
         }

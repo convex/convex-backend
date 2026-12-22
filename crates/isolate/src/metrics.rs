@@ -348,22 +348,53 @@ register_convex_histogram!(
 register_convex_counter!(
     UDF_QUERY_PAGE_READ_BYTES,
     "Bytes of documents read by paginated query pages",
+    &["end_cursor", "page_status", "position", "length_ratio"]
+);
+register_convex_histogram!(
+    UDF_QUERY_PAGE_EXECUTION_BYTES,
+    "Bytes of documents read by each paginated query page execution",
     &["end_cursor", "page_status", "position"]
 );
 pub fn log_query_page(
     end_cursor: &'static str,
     page_status: &'static str,
     position: &'static str,
-    length_ratio: f64,
+    page_len: usize,
+    page_size: usize,
     read_bytes: usize,
 ) {
+    let length_ratio_bucket = if page_len == 0 {
+        "empty"
+    } else if page_len < page_size {
+        "under_1"
+    } else if page_len == page_size {
+        "exactly_1"
+    } else if page_len < 2 * page_size {
+        "1_to_2"
+    } else {
+        "2_plus"
+    };
     let labels = vec![
         StaticMetricLabel::new("end_cursor", end_cursor),
         StaticMetricLabel::new("page_status", page_status),
         StaticMetricLabel::new("position", position),
     ];
-    log_distribution_with_labels(&UDF_QUERY_PAGE_LENGTH_RATIO, length_ratio, labels.clone());
-    log_counter_with_labels(&UDF_QUERY_PAGE_READ_BYTES, read_bytes as u64, labels);
+    log_distribution_with_labels(
+        &UDF_QUERY_PAGE_LENGTH_RATIO,
+        page_len as f64 / page_size as f64,
+        labels.clone(),
+    );
+    log_distribution_with_labels(&UDF_QUERY_PAGE_EXECUTION_BYTES, read_bytes as f64, labels);
+    log_counter_with_labels(
+        &UDF_QUERY_PAGE_READ_BYTES,
+        read_bytes as u64,
+        vec![
+            StaticMetricLabel::new("end_cursor", end_cursor),
+            StaticMetricLabel::new("page_status", page_status),
+            StaticMetricLabel::new("position", position),
+            StaticMetricLabel::new("length_ratio", length_ratio_bucket),
+        ],
+    );
 }
 
 register_convex_counter!(
