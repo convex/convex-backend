@@ -17,6 +17,8 @@ import {
 } from "generatedApi";
 import useSWR, { useSWRConfig } from "swr";
 
+const backupSchedulePath = "/api/v1/backups/schedule";
+
 // The response is a `Content-Disposition: attachment`, so clicking a link to it
 // starts a download instead of navigating away from the dashboard.
 function startDownload(url: string) {
@@ -172,6 +174,18 @@ async function fetchDeploymentBackup(
   });
   if (!res.ok) {
     const error = await res.json().catch(() => null);
+    if (
+      method === "PUT" &&
+      url.endsWith(backupSchedulePath) &&
+      res.status === 400 &&
+      (error?.code === "PeriodicCloudBackupsDisabled" ||
+        error?.code === "ScheduledBackupsDisabled")
+    ) {
+      const message =
+        "Scheduled backups are not enabled on this deployment yet. Plan changes can take a minute to apply, so please try again shortly.";
+      toast("error", message);
+      throw new Error(message);
+    }
     reportHttpError(method, url, {
       code: error?.code ?? String(res.status),
       message: error?.message ?? res.statusText,
@@ -187,7 +201,7 @@ async function fetchDeploymentBackup(
 function useDeploymentBackupScheduleKey() {
   const deploymentUrl = useDeploymentUrl();
   const authHeader = useDeploymentAuthHeader();
-  return [`${deploymentUrl}/api/v1/backups/schedule`, authHeader] as const;
+  return [deploymentUrl + backupSchedulePath, authHeader] as const;
 }
 
 export function useGetDeploymentBackupSchedule(enabled: boolean) {
