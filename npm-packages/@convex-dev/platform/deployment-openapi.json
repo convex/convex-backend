@@ -1634,7 +1634,7 @@
           "Backups"
         ],
         "summary": "List backups",
-        "description": "Backups are returned newest first. Completed backups are visible until\nthey expire. Failed and canceled backups are visible for 30 days by default.\nRequires `deployment:backups:view`.",
+        "description": "Backups are returned newest first. Completed backups are visible until\nthey expire. Failed and canceled backups are visible for 30 days.\nRequires `deployment:backups:view`.",
         "operationId": "list_backups",
         "parameters": [
           {
@@ -1704,7 +1704,7 @@
         "tags": [
           "Backups"
         ],
-        "summary": "Get a backup",
+        "summary": "Get backup",
         "description": "Requires `deployment:backups:view`.",
         "operationId": "get_backup",
         "parameters": [
@@ -1758,8 +1758,8 @@
         "tags": [
           "Backups"
         ],
-        "summary": "Delete a completed backup",
-        "description": "Requires `deployment:backups:delete`.",
+        "summary": "Delete backup",
+        "description": "Only completed backups can be deleted.\nRequires `deployment:backups:delete`.",
         "operationId": "delete_backup",
         "parameters": [
           {
@@ -1807,7 +1807,7 @@
         "tags": [
           "Backups"
         ],
-        "summary": "Request a backup",
+        "summary": "Request backup",
         "description": "Requires `deployment:backups:create`.",
         "operationId": "request_backup",
         "requestBody": {
@@ -1872,7 +1872,7 @@
         "tags": [
           "Backups"
         ],
-        "summary": "Cancel a backup",
+        "summary": "Cancel backup",
         "description": "Requires `deployment:backups:delete`.",
         "operationId": "cancel_backup",
         "parameters": [
@@ -1921,7 +1921,7 @@
         "tags": [
           "Backups"
         ],
-        "summary": "Download a backup",
+        "summary": "Download backup",
         "description": "Streams the ZIP file for a completed, unexpired backup. Requires\n`deployment:backups:download`.",
         "operationId": "download_backup",
         "parameters": [
@@ -1978,7 +1978,7 @@
         "tags": [
           "Backups"
         ],
-        "summary": "Get the deployment's backup schedule",
+        "summary": "Get backup schedule",
         "description": "Returns null when no schedule is configured.\nRequires `deployment:backups:view`.",
         "operationId": "get_backup_schedule",
         "responses": {
@@ -2022,7 +2022,7 @@
         "tags": [
           "Backups"
         ],
-        "summary": "Set the deployment's backup schedule",
+        "summary": "Set backup schedule",
         "description": "Creates or replaces the deployment's single schedule. Requires\n`deployment:backups:configurePeriodic`.",
         "operationId": "set_backup_schedule",
         "requestBody": {
@@ -2153,7 +2153,7 @@
         "tags": [
           "Backups"
         ],
-        "summary": "Disable the deployment's backup schedule",
+        "summary": "Disable backup schedule",
         "description": "Requires `deployment:backups:disablePeriodic`.",
         "operationId": "delete_backup_schedule",
         "responses": {
@@ -2185,7 +2185,7 @@
         "tags": [
           "Backups"
         ],
-        "summary": "Start restoring a backup",
+        "summary": "Restore backup",
         "description": "Creates an import that replaces all tables once confirmed through the import\nAPI. Requires the `deployment:backups:import` permission.",
         "operationId": "restore_backup",
         "requestBody": {

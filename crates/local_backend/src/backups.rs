@@ -125,7 +125,7 @@ pub struct ListBackupsResponse {
 /// List backups
 ///
 /// Backups are returned newest first. Completed backups are visible until
-/// they expire. Failed and canceled backups are visible for 30 days by default.
+/// they expire. Failed and canceled backups are visible for 30 days.
 /// Requires `deployment:backups:view`.
 #[utoipa::path(
     get,
@@ -178,7 +178,7 @@ pub async fn list_backups(
     }))
 }
 
-/// Get a backup
+/// Get backup
 ///
 /// Requires `deployment:backups:view`.
 #[utoipa::path(
@@ -296,7 +296,7 @@ fn default_include_storage() -> bool {
     true
 }
 
-/// Request a backup
+/// Request backup
 ///
 /// Requires `deployment:backups:create`.
 #[utoipa::path(
@@ -340,7 +340,7 @@ pub async fn request_cloud_backup(
     Ok(Json(backup_response(backup, &st.instance_name)))
 }
 
-/// Cancel a backup
+/// Cancel backup
 ///
 /// Requires `deployment:backups:delete`.
 #[utoipa::path(
@@ -371,8 +371,9 @@ pub async fn cancel_backup(
     cancel_export_with_audit(&st, tx, request_metadata, id).await
 }
 
-/// Delete a completed backup
+/// Delete backup
 ///
+/// Only completed backups can be deleted.
 /// Requires `deployment:backups:delete`.
 #[utoipa::path(
     delete,
@@ -419,7 +420,7 @@ async fn begin_backup_mutation(
 #[schema(format = Binary)]
 struct BackupZip(String);
 
-/// Download a backup
+/// Download backup
 ///
 /// Streams the ZIP file for a completed, unexpired backup. Requires
 /// `deployment:backups:download`.
@@ -479,7 +480,7 @@ pub struct RestoreBackupResponse {
     pub import_id: String,
 }
 
-/// Start restoring a backup
+/// Restore backup
 ///
 /// Creates an import that replaces all tables once confirmed through the import
 /// API. Requires the `deployment:backups:import` permission.
@@ -634,7 +635,7 @@ fn schedule_response(schedule: &BackupSchedule) -> anyhow::Result<BackupSchedule
     .into())
 }
 
-/// Get the deployment's backup schedule
+/// Get backup schedule
 ///
 /// Returns null when no schedule is configured.
 /// Requires `deployment:backups:view`.
@@ -667,7 +668,7 @@ pub async fn get_backup_schedule(
     ))
 }
 
-/// Set the deployment's backup schedule
+/// Set backup schedule
 ///
 /// Creates or replaces the deployment's single schedule. Requires
 /// `deployment:backups:configurePeriodic`.
@@ -777,7 +778,7 @@ pub async fn set_backup_schedule(
     Ok(Json(response))
 }
 
-/// Disable the deployment's backup schedule
+/// Disable backup schedule
 ///
 /// Requires `deployment:backups:disablePeriodic`.
 #[utoipa::path(

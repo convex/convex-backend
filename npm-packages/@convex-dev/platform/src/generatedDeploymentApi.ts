@@ -745,7 +745,7 @@ export interface paths {
         /**
          * List backups
          * @description Backups are returned newest first. Completed backups are visible until
-         *     they expire. Failed and canceled backups are visible for 30 days by default.
+         *     they expire. Failed and canceled backups are visible for 30 days.
          *     Requires `deployment:backups:view`.
          */
         get: operations["list_backups"];
@@ -765,15 +765,16 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get a backup
+         * Get backup
          * @description Requires `deployment:backups:view`.
          */
         get: operations["get_backup"];
         put?: never;
         post?: never;
         /**
-         * Delete a completed backup
-         * @description Requires `deployment:backups:delete`.
+         * Delete backup
+         * @description Only completed backups can be deleted.
+         *     Requires `deployment:backups:delete`.
          */
         delete: operations["delete_backup"];
         options?: never;
@@ -791,7 +792,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Request a backup
+         * Request backup
          * @description Requires `deployment:backups:create`.
          */
         post: operations["request_backup"];
@@ -811,7 +812,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel a backup
+         * Cancel backup
          * @description Requires `deployment:backups:delete`.
          */
         post: operations["cancel_backup"];
@@ -829,7 +830,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Download a backup
+         * Download backup
          * @description Streams the ZIP file for a completed, unexpired backup. Requires
          *     `deployment:backups:download`.
          */
@@ -850,20 +851,20 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get the deployment's backup schedule
+         * Get backup schedule
          * @description Returns null when no schedule is configured.
          *     Requires `deployment:backups:view`.
          */
         get: operations["get_backup_schedule"];
         /**
-         * Set the deployment's backup schedule
+         * Set backup schedule
          * @description Creates or replaces the deployment's single schedule. Requires
          *     `deployment:backups:configurePeriodic`.
          */
         put: operations["set_backup_schedule"];
         post?: never;
         /**
-         * Disable the deployment's backup schedule
+         * Disable backup schedule
          * @description Requires `deployment:backups:disablePeriodic`.
          */
         delete: operations["delete_backup_schedule"];
@@ -882,7 +883,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Start restoring a backup
+         * Restore backup
          * @description Creates an import that replaces all tables once confirmed through the import
          *     API. Requires the `deployment:backups:import` permission.
          */
