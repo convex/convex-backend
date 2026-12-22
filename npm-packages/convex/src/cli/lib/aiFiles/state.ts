@@ -11,8 +11,9 @@ export const aiFilesStateSchema = z.object({
   guidelinesHash: z.string().nullable(),
   agentsMdSectionHash: z.string().nullable(),
   claudeMdHash: z.string().nullable(),
-  // Commit SHA from convex/agent-skills that was current when skills were
-  // last installed. Used to detect when newer skills are available.
+  // Commit SHA from convex/agent-skills, recorded by versions that installed
+  // skills. Set while the project has skills left to remove (see
+  // `removePreviouslyInstalledSkills`).
   agentSkillsSha: z.string().nullable(),
 });
 
@@ -54,11 +55,6 @@ export async function readAiStateOrDefault(
   if (result.kind === "no-file") return { ...DEFAULT_AI_STATE };
   if (result.kind === "parse-error") return { ...DEFAULT_AI_STATE };
   return exhaustiveCheck(result);
-}
-
-export async function hasAiState(convexDir: string): Promise<boolean> {
-  const result = await attemptReadAiState(convexDir);
-  return result.kind === "ok";
 }
 
 export async function writeAiState({

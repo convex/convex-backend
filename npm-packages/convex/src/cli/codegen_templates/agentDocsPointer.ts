@@ -38,9 +38,8 @@ machine only. To put the app online without an account, follow
  *
  * The first paragraph is the wording that matched or beat the AI files
  * guidelines on every task in our agent evals; change it only with a new eval.
- * The opt-out is an HTML comment so it stays out of that paragraph and out of
- * the rendered file. Prettier leaves the paragraphs with paths alone so hoisted
- * package paths of different lengths keep the same wrapping.
+ * Prettier leaves the paragraphs with paths alone so hoisted package paths of
+ * different lengths keep the same wrapping.
  *
  * `docsDir` is the path to the package's `docs/` folder relative to the
  * project directory, with a trailing slash.
@@ -53,7 +52,6 @@ ${agentDocsBlockBody(docsDir)}
 \`npx convex dev\` adds this block back if it's removed, so commit it with your
 work.
 
-<!-- To turn this off, run npx convex ai-files disable. -->
 ${AGENT_DOCS_END_MARKER}`;
 }
 

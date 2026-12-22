@@ -64,7 +64,7 @@ export function buildProgram() {
       .addCommand(functionSpec)
       .addCommand(insights)
       .addCommand(mcp)
-      .addCommand(aiFiles)
+      .addCommand(aiFiles, { hidden: true })
       .addCommand(plugins)
       .helpCommand("help <command>", "Show help for given <command>")
       .version(version)

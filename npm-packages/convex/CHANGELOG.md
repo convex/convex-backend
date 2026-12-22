@@ -7,6 +7,15 @@
   not exist on type 'never'". Type checking is also faster in large projects.
 - `customJwt` auth providers accept `algorithm: "ES384"`, for JWTs signed with
   P-384 keys.
+- `npx convex ai-files` is being retired, since `npx convex dev` now keeps
+  AGENTS.md pointing at the docs that ship in the `convex` package. `ai-files`
+  no longer installs agent skills, and `npx convex ai-files install` and
+  `npx convex ai-files update` remove the Convex skills an earlier version
+  installed. New projects are no longer asked to set up AI files, and
+  `npx convex dev` no longer says they are missing or out of date. The
+  `enable` subcommand was removed: delete `aiFiles.enabled` from `convex.json`
+  instead. The command is hidden from `npx convex --help`, and `install`,
+  `update`, `status`, `remove` and `disable` still work.
 
 ## 1.52.0
 

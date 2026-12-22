@@ -4,39 +4,9 @@ import path from "path";
 import { promises as fs } from "fs";
 import { chalkStderr } from "chalk";
 import { logMessage } from "../../../bundler/log.js";
-import {
-  getVersion,
-  fetchAgentSkillsSha,
-  fetchAgentSkillsCatalog,
-} from "../versionApi.js";
+import { getVersion, fetchAgentSkillsCatalog } from "../versionApi.js";
 import { type AiFilesState } from "./state.js";
 import { exhaustiveCheck } from "./utils.js";
-
-import { type AiFilesProjectConfig } from "../config.js";
-
-/**
- * Resolve the configured agent list, falling back to defaults.
- */
-function configuredSkillAgents(
-  aiFilesConfig?: AiFilesProjectConfig | undefined,
-): string[] {
-  // We default to the two most popular agents for now, "codex" installs to `.agents` which also
-  // covers cursor and many other tools. See: https://github.com/vercel-labs/skills?tab=readme-ov-file#supported-agents
-  const defaultAgents = ["claude-code", "codex"];
-  return aiFilesConfig?.skills?.agents ?? defaultAgents;
-}
-
-/**
- * Runs `npx skills add convex/agent-skills --yes --copy` in the given directory.
- * Returns true on success, false if the process fails or cannot be started.
- */
-function runSkillsAdd(cwd: string, agents: string[]): Promise<boolean> {
-  const args = ["add", "convex/agent-skills", "--yes", "--copy"];
-  for (const agent of agents) {
-    args.push("--agent", agent);
-  }
-  return runSkillsCommand(cwd, args).then(({ ok }) => ok);
-}
 
 /**
  * Runs `npx skills remove <name...> --yes` to surgically remove only the
@@ -55,8 +25,8 @@ function runSkillsRemove({
 }
 
 /**
- * This function exists so we have a way to disable skills installs without pushing a new
- * version of the convex CLI
+ * This function exists so we have a way to stop the CLI running `npx skills`
+ * without pushing a new version of the convex CLI
  */
 async function shouldRunSkillsCli(): Promise<boolean> {
   const versionData = await getVersion();
@@ -117,63 +87,87 @@ async function removeSkillsLockIfEmpty({
   }
 }
 
+// Versions from before the GitHub org was renamed installed from
+// get-convex/agent-skills, and the lock file keeps that name.
+const CONVEX_SKILLS_SOURCES = [
+  "convex/agent-skills",
+  "get-convex/agent-skills",
+];
+
 /**
- * Remove the skills that the Convex catalog marks as deleted from
- * convex/agent-skills. `npx skills add` only adds and refreshes skills, so
- * without this a skill that was deleted upstream stays installed forever.
- *
- * Best effort: if the catalog cannot be fetched, nothing is removed.
+ * Whether skills-lock.json lists a skill that came from the Convex agent
+ * skills repo.
  */
-async function removeDeletedSkills(projectDir: string): Promise<void> {
-  const catalog = await fetchAgentSkillsCatalog();
-  if (catalog.kind === "error") return;
-
-  const skillNames = catalog.data.skills
-    .filter(({ status }) => status.kind === "deleted")
-    .map(({ skillName }) => skillName);
-  if (skillNames.length === 0) return;
-
-  await runSkillsRemove({ cwd: projectDir, skillNames });
+async function hasConvexSkillsInLock(projectDir: string): Promise<boolean> {
+  try {
+    const lock = JSON.parse(
+      await fs.readFile(path.join(projectDir, "skills-lock.json"), "utf8"),
+    );
+    if (!lock || typeof lock !== "object") return false;
+    if (!lock.skills || typeof lock.skills !== "object") return false;
+    return Object.values(lock.skills).some(
+      (skill) =>
+        skill !== null &&
+        typeof skill === "object" &&
+        "source" in skill &&
+        typeof skill.source === "string" &&
+        CONVEX_SKILLS_SOURCES.includes(skill.source),
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
- * Install Convex agent skills and record the SHA into the state.
- * Handles the kill-switch check and all logging internally.
- *
- * Returns false if the skills CLI failed. Skipping skills because no agents
- * are configured or the kill switch is on counts as success.
+ * Whether the project shows that `npx convex ai-files install` added Convex
+ * agent skills: a SHA in the state, or a skills-lock.json entry from the
+ * Convex agent skills repo.
  */
-export async function installSkills({
+export async function hasPreviouslyInstalledSkills({
   projectDir,
   state,
-  aiFilesConfig,
+}: {
+  projectDir: string;
+  state: AiFilesState | null;
+}): Promise<boolean> {
+  return (
+    (state !== null && state.agentSkillsSha !== null) ||
+    (await hasConvexSkillsInLock(projectDir))
+  );
+}
+
+/**
+ * Remove the Convex agent skills an earlier `npx convex ai-files install`
+ * added, and clear the SHA recorded for them in the state. `npx skills` only
+ * runs for a project that shows it has them.
+ *
+ * Best effort: a failure logs a warning and leaves the SHA in place, so the
+ * next run tries again.
+ */
+export async function removePreviouslyInstalledSkills({
+  projectDir,
+  state,
 }: {
   projectDir: string;
   state: AiFilesState;
-  aiFilesConfig?: AiFilesProjectConfig | undefined;
-}): Promise<boolean> {
-  const agents = configuredSkillAgents(aiFilesConfig);
-  if (agents.length === 0) return true;
-  if (!(await shouldRunSkillsCli())) return true;
+}): Promise<void> {
+  if (!(await hasPreviouslyInstalledSkills({ projectDir, state }))) return;
 
-  logMessage("Installing Convex agent skills...");
-  const skillsOk = await runSkillsAdd(projectDir, agents);
-  if (!skillsOk) {
+  const catalog = await fetchAgentSkillsCatalog();
+  if (catalog.kind === "error") {
     logMessage(
       chalkStderr.yellow(
-        "Could not install agent skills. You can retry manually with: npx skills add convex/agent-skills --copy",
+        "Could not fetch the list of Convex agent skills, so the installed ones were left in place.",
       ),
     );
-    return false;
+    return;
   }
 
-  await removeDeletedSkills(projectDir);
-
-  const sha = await fetchAgentSkillsSha();
-  if (sha) state.agentSkillsSha = sha;
-
-  logMessage(`${chalkStderr.green("✔")} Skills installed`);
-  return true;
+  const status = await removeInstalledSkills({
+    projectDir,
+    skillNames: catalog.data.skills.map(({ skillName }) => skillName),
+  });
+  if (status === "removed") state.agentSkillsSha = null;
 }
 
 export type RemoveInstalledSkillsStatus = "unchanged" | "removed" | "failed";

@@ -10,10 +10,6 @@ import {
 } from "../../codegen_templates/agentDocsPointer.js";
 import { agentsMdPath, claudeMdPath } from "./paths.js";
 
-export function isInInteractiveTerminal(): boolean {
-  return process.stdin.isTTY === true;
-}
-
 export type ReadFileResult =
   | { kind: "not-found" }
   | { kind: "empty" }
@@ -282,18 +278,4 @@ export async function attemptToRemoveMarkdownSection({
   if (result === "none") return false;
 
   return exhaustiveCheck(result);
-}
-
-/**
- * Check whether a file contains a managed section (both markers present).
- */
-export async function hasManagedSection(
-  opts: ManagedSectionTarget,
-): Promise<boolean> {
-  const content = await readFileOrNull(opts.filePath);
-  return (
-    content !== null &&
-    content.includes(opts.startMarker) &&
-    content.includes(opts.endMarker)
-  );
 }

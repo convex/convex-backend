@@ -4,14 +4,19 @@ Most smoke scenarios are now covered by automated tests:
 
 - unit tests in `config.test.ts` and `index.test.ts`
 - temp-dir integration tests in `integration.test.ts`
-- interactive prompt tests in `prompt.test.ts` (uses `@inquirer/confirm` with
-  controlled I/O to verify yes/no branching in `maybeSetupAiFiles`)
+- command tests in `aiFiles.test.ts` (the retirement notice, and `ai-files`
+  being hidden from `npx convex --help`)
 
-The integration suite covers install, update, status, disable, enable, remove
-flows, functions directory overrides, nested-directory detection, AGENTS.md /
-CLAUDE.md preservation, legacy cursor rules cleanup, and staleness nag logic.
-`index.test.ts` covers removing the `guidelines.md` older versions wrote
-(keeping a locally modified one).
+The integration suite covers install, update, status, remove flows, functions
+directory overrides, nested-directory detection, AGENTS.md / CLAUDE.md
+preservation, and legacy cursor rules cleanup. `index.test.ts` covers removing
+the `guidelines.md` and the agent skills older versions installed (keeping a
+locally modified `guidelines.md`).
+
+`ai-files install` and `update` never run `npx skills add`. They run
+`npx skills remove` only for a project that has `agentSkillsSha` set in
+`convex/_generated/ai/ai-files.state.json` or a `skills-lock.json` entry from
+`convex/agent-skills` (or `get-convex/agent-skills`, its earlier name).
 
 Only the scenarios below remain manual because they depend on real
 environment/agent tooling and the live `skills` CLI behavior.
@@ -34,26 +39,28 @@ This is useful during rollout windows when the local CLI expects a newer
 
 ---
 
-## Manual Test 1 - Real skills installation paths across agents
+## Manual Test 1 - Update removes skills an older version installed
 
-**Scenario:** verify `npx skills` writes to real agent-native locations.
+**Scenario:** verify `npx convex ai-files update` removes real Convex skills
+from agent-native locations and leaves other skills alone.
 
-After `npx convex ai-files install` (or `update`) verify:
+Suggested flow in a fresh temp project:
 
-- `.agents/skills/` (canonical project-scoped install)
-- `.claude/skills/` (Claude Code symlinks when `claude-code` is configured)
-- any other agent-specific path configured in `aiFiles.skills.agents`
+1. Install a non-Convex skill and the Convex skills the way older versions did:
+   `npx skills add vercel-labs/agent-skills --skill web-design-guidelines --agent codex --yes`
+   `npx skills add convex/agent-skills --yes --copy --agent claude-code --agent codex`
+2. Run `npx convex ai-files status`
+3. Run `npx convex ai-files update`
+4. Run `npx skills ls --json`
+5. Run `npx convex ai-files update` again
 
-Expected skill set (as of Apr 2026): `convex`, `convex-create-component`,
-`convex-migration-helper`, `convex-performance-audit`, `convex-quickstart`,
-`convex-setup-auth`.
+Expected result:
 
-Note: the live skill set is fetched remotely and may change. Check the current
-list against what `npx convex ai-files status` reports after install.
-
-Note: `.cursor/skills/` is not expected from the default install path today. The
-default agents are `codex` and `claude-code`, which map to `.agents/skills` and
-`.claude/skills`.
+- `status` lists the Convex agent skills as something `ai-files update` removes
+- after `update`, the Convex skills are gone from `.agents/skills/` and
+  `.claude/skills/`, and `web-design-guidelines` is still present
+- `agentSkillsSha` is `null` in `convex/_generated/ai/ai-files.state.json`
+- the second `update` doesn't run `npx skills`
 
 **Why manual:** these paths and symlink behaviors are environment-dependent and
 are mocked in automated tests.
@@ -63,13 +70,14 @@ are mocked in automated tests.
 ## Manual Test 2 - Pre-existing non-Convex skills survive remove
 
 **Scenario:** verify `npx convex ai-files remove` does not delete a user skill
-that was already installed before `npx convex ai-files install`.
+that was installed from another source.
 
 Suggested flow in a fresh temp project:
 
 1. Install a non-Convex skill first, for example:
    `npx skills add vercel-labs/agent-skills --skill web-design-guidelines --agent codex --yes`
-2. Run `npx convex ai-files install`
+2. Install the Convex skills:
+   `npx skills add convex/agent-skills --yes --copy --agent codex`
 3. Run `npx convex ai-files remove`
 4. Run `npx skills ls --json`
 
@@ -78,39 +86,12 @@ Expected result:
 - `web-design-guidelines` is still present
 - the Convex-managed skills are removed
 
-**Why manual:** this exercises the real on-disk interaction between
-`skills add`, `skills remove`, and Convex's before/after skill snapshot logic.
+**Why manual:** this exercises the real on-disk interaction between `skills add`
+and `skills remove`.
 
 ---
 
-## Manual Test 3 - Pre-existing Convex skills are not claimed
-
-**Scenario:** verify the CLI no longer relies on local tracked skill names or
-provenance for removal.
-
-Suggested flow in a fresh temp project:
-
-1. Install one Convex skill manually first, for example:
-   `npx skills add convex/agent-skills --skill convex-quickstart --agent codex --yes`
-2. Run `npx convex ai-files install`
-3. Inspect `convex/_generated/ai/ai-files.state.json`
-4. Run `npx convex ai-files remove`
-5. Run `npx skills ls --json`
-
-Expected result:
-
-- `ai-files.state.json` does not contain `installedSkillNames`
-- after `remove`, `convex-quickstart` is removed if it is present in the
-  canonical catalog
-- removal behavior is driven entirely by the canonical version catalog, not by
-  whether a given skill was installed manually or by `ai-files install`
-
-**Why manual:** this confirms the new simpler behavior after removing local
-skill provenance tracking.
-
----
-
-## Manual Test 4 - Remove uses the canonical version catalog
+## Manual Test 3 - Remove uses the canonical version catalog
 
 **Scenario:** verify `npx convex ai-files remove` ignores local tracked skill
 state and instead removes every skill name returned by

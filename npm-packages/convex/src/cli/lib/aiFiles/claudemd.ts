@@ -19,7 +19,6 @@ import {
   type StripResult,
   injectManagedSection,
   attemptToStripManagedSection,
-  hasManagedSection,
   attemptToRemoveMarkdownSection,
   contentHasAgentDocsPointer,
   fileHasAgentDocsPointer,
@@ -64,12 +63,6 @@ export async function attemptToRemoveClaudeMdSection(
     strip: attemptToStripClaudeMdSection,
     fileName: "CLAUDE.md",
   });
-}
-
-export async function hasClaudeMdInstalled(
-  projectDir: string,
-): Promise<boolean> {
-  return hasManagedSection(target(projectDir));
 }
 
 /**

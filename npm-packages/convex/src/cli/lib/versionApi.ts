@@ -127,13 +127,6 @@ export function validateAgentSkillCatalogResult(
   return result.data;
 }
 
-/** Fetch the latest agent skills SHA from version.convex.dev. */
-export async function fetchAgentSkillsSha(): Promise<string | null> {
-  const versionData = await getVersion();
-  if (versionData.kind === "error") return null;
-  return versionData.data.agentSkillsSha;
-}
-
 export async function fetchAgentSkillsCatalog(): Promise<AgentSkillCatalogFetchResult> {
   try {
     const req = await fetch(versionApiEndpoint("/v1/agent_skills"), {

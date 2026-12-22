@@ -8,22 +8,8 @@ import {
   claudeMdPath,
   guidelinesPathForConvexDir,
 } from "./paths.js";
-import {
-  attemptReadFile,
-  exhaustiveCheck,
-  readFileOrNull,
-  safelyDeleteFile,
-} from "./utils.js";
+import { readFileOrNull, safelyDeleteFile } from "./utils.js";
 import { type AiFilesState } from "./state.js";
-
-export async function hasGuidelinesInstalled(
-  convexDir: string,
-): Promise<boolean> {
-  const result = await attemptReadFile(guidelinesPathForConvexDir(convexDir));
-  if (result.kind === "content") return true;
-  if (result.kind === "empty" || result.kind === "not-found") return false;
-  return exhaustiveCheck(result);
-}
 
 /**
  * Older versions of AI files wrote `convex/_generated/ai/guidelines.md`.

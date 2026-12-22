@@ -3,17 +3,11 @@ import { Command } from "@commander-js/extra-typings";
 import { chalkStderr } from "chalk";
 import { logMessage } from "../bundler/log.js";
 import { oneoffContext } from "../bundler/context.js";
-import { readProjectConfig } from "./lib/config.js";
+import { readProjectConfig, writeAiFilesConfig } from "./lib/config.js";
 import { functionsDir } from "./lib/utils/utils.js";
-import {
-  installAiFiles,
-  enableAiFiles,
-  disableAiFiles,
-  removeAiFiles,
-} from "./lib/aiFiles/index.js";
-import { statusAiFiles } from "./lib/aiFiles/status.js";
 import { removeAgentDocsPointer } from "./lib/aiFiles/agentDocsPointer.js";
-import { writeAiFilesConfig } from "./lib/config.js";
+import { installAiFiles, removeAiFiles } from "./lib/aiFiles/index.js";
+import { statusAiFiles } from "./lib/aiFiles/status.js";
 
 async function resolveProjectPaths() {
   const ctx = await oneoffContext({});
@@ -24,26 +18,28 @@ async function resolveProjectPaths() {
   return { ctx, projectDir, convexDir, aiFilesConfig, projectConfig };
 }
 
+const RETIREMENT_NOTICE =
+  "`npx convex ai-files` is being retired: `npx convex dev` now keeps AGENTS.md pointing at the docs that ship in the `convex` package.";
+
+const LEGACY_CLEANUP_DESCRIPTION =
+  "Also removes what older versions installed:\n" +
+  "  - Convex agent skills\n" +
+  "  - convex/_generated/ai/guidelines.md, if it hasn't been edited\n" +
+  "  - .cursor/rules/convex_rules.mdc";
+
 const aiInstall = new Command("install")
-  .summary("Install or refresh Convex AI files")
+  .summary("Write the Convex docs pointer to AGENTS.md and CLAUDE.md")
   .description(
-    "Installs the following (or refreshes them if already present):\n" +
+    "Writes the following (or refreshes them if already present):\n" +
       "  - AGENTS.md (Convex section only, pointing agents at the docs in the convex package)\n" +
-      "  - CLAUDE.md (Convex section only)\n" +
-      "  - Agent skills (installed to each coding agent's native path, configured via convex.json)\n\n" +
-      "Also removes convex/_generated/ai/guidelines.md if an older version wrote it\n" +
-      "and it hasn't been edited.",
+      "  - CLAUDE.md (Convex section only)\n\n" +
+      LEGACY_CLEANUP_DESCRIPTION,
   )
   .allowExcessArguments(false)
   .action(async () => {
-    const { ctx, projectDir, convexDir, aiFilesConfig } =
-      await resolveProjectPaths();
+    const { ctx, projectDir, convexDir } = await resolveProjectPaths();
 
-    const result = await installAiFiles({
-      projectDir,
-      convexDir,
-      aiFilesConfig,
-    });
+    const result = await installAiFiles({ projectDir, convexDir });
 
     if (result.kind === "error") {
       return await ctx.crash({
@@ -56,46 +52,19 @@ const aiInstall = new Command("install")
     logMessage(`${chalkStderr.green("✔")} Convex AI files installed.`);
   });
 
-const aiEnable = new Command("enable")
-  .summary("Enable Convex AI files")
-  .description(
-    "Re-enables Convex AI files by writing `aiFiles.enabled: true` to\n" +
-      "`convex.json`, then installs or refreshes the managed AI files.",
-  )
-  .allowExcessArguments(false)
-  .action(async () => {
-    const { projectDir, convexDir, aiFilesConfig } =
-      await resolveProjectPaths();
-
-    const newAiFilesConfig = await enableAiFiles({
-      projectDir,
-      convexDir,
-      aiFilesConfig,
-    });
-
-    await writeAiFilesConfig({ projectDir, aiFiles: newAiFilesConfig });
-  });
-
 const aiUpdate = new Command("update")
-  .summary("Update Convex AI files to the latest version")
+  .summary("Refresh the Convex docs pointer in AGENTS.md and CLAUDE.md")
   .description(
-    "Updates the following to their latest versions:\n" +
+    "Refreshes the following:\n" +
       "  - AGENTS.md (Convex section only, pointing agents at the docs in the convex package)\n" +
-      "  - CLAUDE.md (Convex section only)\n" +
-      "  - Agent skills (installed to each coding agent's native path, configured via convex.json)\n\n" +
-      "Also removes convex/_generated/ai/guidelines.md if an older version wrote it\n" +
-      "and it hasn't been edited.",
+      "  - CLAUDE.md (Convex section only)\n\n" +
+      LEGACY_CLEANUP_DESCRIPTION,
   )
   .allowExcessArguments(false)
   .action(async () => {
-    const { ctx, projectDir, convexDir, aiFilesConfig } =
-      await resolveProjectPaths();
+    const { ctx, projectDir, convexDir } = await resolveProjectPaths();
 
-    const result = await installAiFiles({
-      projectDir,
-      convexDir,
-      aiFilesConfig,
-    });
+    const result = await installAiFiles({ projectDir, convexDir });
 
     if (result.kind === "error") {
       return await ctx.crash({
@@ -108,43 +77,12 @@ const aiUpdate = new Command("update")
     logMessage(`${chalkStderr.green("✔")} Convex AI files updated.`);
   });
 
-const aiDisable = new Command("disable")
-  .summary("Disable Convex AI files without removing them")
-  .description(
-    "Writes `aiFiles.enabled: false` to `convex.json` so `npx convex dev`\n" +
-      "stops prompting to install AI files and suppresses staleness messages.\n\n" +
-      "Removes the Convex docs pointer that `npx convex dev` writes to AGENTS.md\n" +
-      "and CLAUDE.md. Other files already installed are left untouched - use\n" +
-      "`npx convex ai-files remove` if you also want to delete them.\n\n" +
-      "Run `npx convex ai-files enable` to re-enable at any time.",
-  )
-  .allowExcessArguments(false)
-  .action(async () => {
-    const { projectDir, aiFilesConfig } = await resolveProjectPaths();
-
-    const newAiFilesConfig = disableAiFiles(aiFilesConfig);
-
-    await writeAiFilesConfig({
-      projectDir,
-      aiFiles: newAiFilesConfig,
-    });
-    await removeAgentDocsPointer(projectDir);
-
-    logMessage(
-      `${chalkStderr.green(`✔`)} Convex AI files disabled. Run ${chalkStderr.bold(`npx convex ai-files enable`)} to re-enable.`,
-    );
-  });
-
 const aiStatus = new Command("status")
   .summary("Show the current status of Convex AI files")
   .description(
-    "Prints whether Convex AI files are enabled, and for each component:\n" +
-      "  - AGENTS.md (Convex section)\n" +
-      "  - CLAUDE.md (if installed by Convex)\n" +
-      "  - Agent skills\n\n" +
-      "Fetches the latest hashes from version.convex.dev to report whether\n" +
-      "each file is up to date. If the network is unavailable the staleness\n" +
-      "check is skipped silently.",
+    "Prints whether Convex AI files are enabled, and whether AGENTS.md and\n" +
+      "CLAUDE.md point agents at the Convex docs. Also lists what older versions\n" +
+      "installed that `npx convex ai-files update` removes.",
   )
   .allowExcessArguments(false)
   .action(async () => {
@@ -160,12 +98,11 @@ const aiRemove = new Command("remove")
     "Removes the following:\n" +
       "  - convex/_generated/ai/ directory (ai-files.state.json, and guidelines.md from older versions)\n" +
       "  - Convex sections from AGENTS.md and CLAUDE.md, the docs pointer included\n" +
-      "  - Agent skills installed by `npx convex ai-files install`\n\n" +
+      "  - Convex agent skills\n\n" +
       "If removing the managed section leaves AGENTS.md or CLAUDE.md empty, the\n" +
       "empty file is deleted. Otherwise the rest of the file is kept.\n\n" +
       "Skills installed from other sources are not affected.\n\n" +
-      "Note: after `remove`, `npx convex dev` will suggest reinstalling AI files.\n" +
-      "Use `npx convex ai-files disable` to opt out entirely without deleting files.",
+      "Note: `npx convex dev` adds the docs pointer back the next time it runs.",
   )
   .allowExcessArguments(false)
   .action(async () => {
@@ -180,17 +117,45 @@ const aiRemove = new Command("remove")
     }
   });
 
-export const aiFiles = new Command("ai-files")
-  .summary("Manage Convex AI files")
+// Hidden, and kept until the rest of `ai-files` goes: the block that convex
+// 1.51.2 and 1.52.0 write to AGENTS.md tells people to run it.
+const aiDisable = new Command("disable")
+  .summary("Stop `npx convex dev` writing the Convex docs pointer")
   .description(
-    "Convex AI files help AI coding assistants (Cursor, Claude Code, etc.) understand\n" +
-      "Convex patterns and APIs. They are set up during your first `npx convex dev`\n" +
-      "and can be managed at any time with the commands below.",
+    "Writes `aiFiles.enabled: false` to `convex.json` and removes the Convex\n" +
+      "docs pointer from AGENTS.md and CLAUDE.md.\n\n" +
+      "To turn the pointer back on, delete `aiFiles.enabled` from `convex.json`.",
   )
+  .allowExcessArguments(false)
+  .action(async () => {
+    const { projectDir, aiFilesConfig } = await resolveProjectPaths();
+
+    // `enabled` replaces the older `disableStalenessMessage` key.
+    const { disableStalenessMessage: _, ...rest } = aiFilesConfig ?? {};
+    await writeAiFilesConfig({
+      projectDir,
+      aiFiles: { ...rest, enabled: false },
+    });
+    await removeAgentDocsPointer(projectDir);
+
+    logMessage(
+      `${chalkStderr.green("✔")} Convex AI files disabled. To turn them back on, delete ${chalkStderr.bold("aiFiles.enabled")} from convex.json.`,
+    );
+  });
+
+export const aiFiles = new Command("ai-files")
+  .summary("Manage Convex AI files (being retired)")
+  .description(
+    "This command is being retired. `npx convex dev` now keeps AGENTS.md and\n" +
+      "CLAUDE.md pointing AI coding assistants (Cursor, Claude Code, etc.) at the\n" +
+      "docs that ship in the `convex` package.\n\n" +
+      "The commands below manage that pointer and remove what older versions\n" +
+      "installed.",
+  )
+  .hook("preAction", () => logMessage(RETIREMENT_NOTICE))
   .addCommand(aiStatus)
   .addCommand(aiInstall)
-  .addCommand(aiEnable)
   .addCommand(aiUpdate)
-  .addCommand(aiDisable)
   .addCommand(aiRemove)
+  .addCommand(aiDisable, { hidden: true })
   .addHelpCommand(false);

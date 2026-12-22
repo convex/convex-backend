@@ -192,28 +192,27 @@
     },
     "aiFiles": {
       "type": "object",
-      "description": "User-configurable settings for Convex AI files behavior.",
+      "description": "Deprecated.",
       "properties": {
         "enabled": {
           "type": "boolean",
-          "description": "When false, disables all Convex AI files prompts and staleness messages in `npx convex dev`. Use `npx convex ai-files enable` to re-enable.",
+          "description": "Deprecated.",
           "default": true
         },
         "disableStalenessMessage": {
           "type": "boolean",
-          "description": "Deprecated. Use `enabled` instead.",
+          "description": "Deprecated.",
           "deprecated": true,
           "default": false
         },
         "skills": {
           "type": "object",
-          "description": "Configuration for agent skills installed by Convex.",
+          "description": "Deprecated.",
           "properties": {
             "agents": {
               "type": "array",
               "items": { "type": "string" },
-              "description": "List of agents to install skills for (e.g. 'claude-code', 'codex', 'cursor'). Defaults to ['claude-code', 'codex']. For a list of supported agents see: https://github.com/vercel-labs/skills?tab=readme-ov-file#supported-agents",
-              "default": ["claude-code", "codex"]
+              "description": "Deprecated. Accepted and unused."
             }
           },
           "additionalProperties": false

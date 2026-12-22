@@ -11,7 +11,6 @@ import {
   type StripResult,
   injectManagedSection,
   attemptToStripManagedSection,
-  hasManagedSection,
   attemptToRemoveMarkdownSection,
   fileHasAgentDocsPointer,
 } from "./utils.js";
@@ -50,12 +49,6 @@ export async function attemptToRemoveAgentsMdSection(
     strip: attemptToStripAgentsMdSection,
     fileName: "AGENTS.md",
   });
-}
-
-export async function hasAgentsMdInstalled(
-  projectDir: string,
-): Promise<boolean> {
-  return hasManagedSection(target(projectDir));
 }
 
 /**

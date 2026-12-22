@@ -4,13 +4,10 @@ import { Context } from "../../bundler/context.js";
 import { logFailure, logFinishedStep, showSpinner } from "../../bundler/log.js";
 import { createProject } from "./api.js";
 import type { TeamResponse } from "../generatedApi.js";
-import { readProjectConfig } from "./config.js";
 import { projectDashboardUrl } from "./dashboard.js";
 import { doInitConvexFolder } from "./codegen.js";
-import { attemptSetupAiFiles } from "./aiFiles/index.js";
 import { promptOptions, promptString } from "./utils/prompts.js";
 import {
-  functionsDir,
   hasProjects,
   logAndHandleFetchError,
   selectDevDeploymentType,
@@ -197,14 +194,6 @@ async function createNewProject(
   );
 
   await doInitConvexFolder(ctx);
-  const { configPath, projectConfig } = await readProjectConfig(ctx);
-  const folder = functionsDir(configPath, projectConfig);
-  await attemptSetupAiFiles({
-    ctx,
-    aiFilesConfig: projectConfig.aiFiles,
-    convexDir: path.resolve(folder),
-    projectDir: path.resolve(path.dirname(configPath)),
-  });
   return { projectSlug };
 }
 

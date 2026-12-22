@@ -671,9 +671,7 @@ async function removePointer(projectDir: string): Promise<FileChanges> {
 
 /**
  * Removes the block and the CLAUDE.md written for it, for a project with AI
- * files turned off. `npx convex ai-files disable` calls this straight away,
- * so the next agent session doesn't still see a block saying how to turn it
- * off.
+ * files turned off.
  */
 export async function removeAgentDocsPointer(
   projectDir: string,
@@ -722,10 +720,8 @@ export async function installAgentDocsPointer(
 /**
  * Printed when the block is written. When an agent is detected, it names the
  * page itself because agents usually see this before they read AGENTS.md
- * (Claude Code never loads a CLAUDE.md created mid-session); the opt-out
- * command stays in AGENTS.md's HTML comment for humans rather than here, so
- * coding agents don't run `ai-files disable` themselves when trying to keep a
- * working tree clean. For human runs, it prints a shorter confirmation.
+ * (Claude Code never loads a CLAUDE.md created mid-session). For human runs,
+ * it prints a shorter confirmation.
  */
 export function agentDocsWrittenMessage(
   files: string[],

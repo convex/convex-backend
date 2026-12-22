@@ -4,18 +4,15 @@ import { logMessage } from "../../../bundler/log.js";
 import {
   AGENTS_MD_START_MARKER,
   AGENTS_MD_END_MARKER,
-  agentsMdConvexSection,
 } from "../../codegen_templates/agentsmd.js";
 import {
   CLAUDE_MD_START_MARKER,
   CLAUDE_MD_END_MARKER,
-  claudeMdConvexSection,
 } from "../../codegen_templates/claudemd.js";
 import {
   AGENT_DOCS_START_MARKER,
   AGENT_DOCS_END_MARKER,
 } from "../../codegen_templates/agentDocsPointer.js";
-import { getVersion } from "../versionApi.js";
 import { hashSha256 } from "../utils/hash.js";
 import {
   type AiFilesPaths,
@@ -26,12 +23,9 @@ import {
 import { type AiFilesState, attemptReadAiState } from "./state.js";
 import { type AiFilesProjectConfig } from "../config.js";
 import { isAiFilesDisabled } from "./index.js";
-import {
-  contentHasAgentDocsPointer,
-  findMarkedSection,
-  readFileOrNull,
-} from "./utils.js";
-import { importsAgentsMd } from "./agentDocsPointer.js";
+import { findMarkedSection, readFileOrNull } from "./utils.js";
+import { findInstalledDocsDir, importsAgentsMd } from "./agentDocsPointer.js";
+import { hasPreviouslyInstalledSkills } from "./skills.js";
 
 // AI files no longer writes guidelines.md (agents read the docs in the
 // convex package), so it's only mentioned when an old copy is still there.
@@ -82,17 +76,34 @@ function logPointerStatus(fileName: string): void {
   );
 }
 
+function logMissingPointerStatus(fileName: string, hasDocs: boolean): void {
+  logMessage(
+    hasDocs
+      ? `  ${chalkStderr.yellow("⚠")} ${fileName}: no Convex docs pointer yet — ${chalkStderr.bold("npx convex dev")} writes it`
+      : `  ${chalkStderr.yellow("⚠")} ${fileName}: no Convex docs pointer yet — this convex package has no docs to point at`,
+  );
+}
+
+// With docs in the installed convex package, `npx convex dev` swaps the old AI
+// files section for the docs pointer. Without them, that section is what
+// `npx convex ai-files install` writes.
+function logAiFilesSectionStatus(fileName: string, hasDocs: boolean): void {
+  logMessage(
+    hasDocs
+      ? `  ${chalkStderr.yellow("⚠")} ${fileName}: has the old Convex AI files section — ${chalkStderr.bold("npx convex dev")} replaces it with the docs pointer`
+      : `  ${chalkStderr.green("✔")} ${fileName}: Convex section present`,
+  );
+}
+
 function logAgentsMdStatus({
   agentsContent,
-  state,
+  hasDocs,
 }: {
   agentsContent: string | null;
-  state: AiFilesState | null;
+  hasDocs: boolean;
 }): void {
   if (agentsContent === null) {
-    logMessage(
-      `  ${chalkStderr.yellow("⚠")} AGENTS.md: Convex section missing — run ${chalkStderr.bold("npx convex ai-files install")} to reinstall`,
-    );
+    logMissingPointerStatus("AGENTS.md", hasDocs);
     return;
   }
 
@@ -124,41 +135,24 @@ function logAgentsMdStatus({
     return;
   }
   if (aiFiles.kind !== "found") {
-    logMessage(
-      `  ${chalkStderr.yellow("⚠")} AGENTS.md: Convex section missing — run ${chalkStderr.bold("npx convex ai-files install")} to reinstall`,
-    );
+    logMissingPointerStatus("AGENTS.md", hasDocs);
     return;
   }
 
-  const currentHash = hashSha256(agentsMdConvexSection());
-  if (
-    state !== null &&
-    state.agentsMdSectionHash !== null &&
-    state.agentsMdSectionHash !== currentHash
-  ) {
-    logMessage(
-      `  ${chalkStderr.yellow("⚠")} AGENTS.md: Convex section out of date — run ${chalkStderr.bold("npx convex ai-files update")}`,
-    );
-  } else {
-    logMessage(
-      `  ${chalkStderr.green("✔")} AGENTS.md: Convex section present, up to date`,
-    );
-  }
+  logAiFilesSectionStatus("AGENTS.md", hasDocs);
 }
 
 function logClaudeMdStatus({
   claudeContent,
   agentsContent,
-  state,
+  hasDocs,
 }: {
   claudeContent: string | null;
   agentsContent: string | null;
-  state: AiFilesState | null;
+  hasDocs: boolean;
 }): void {
   if (claudeContent === null) {
-    logMessage(
-      `  ${chalkStderr.yellow("⚠")} CLAUDE.md: missing - run ${chalkStderr.bold("npx convex ai-files install")} to create it`,
-    );
+    logMissingPointerStatus("CLAUDE.md", hasDocs);
     return;
   }
 
@@ -206,65 +200,11 @@ function logClaudeMdStatus({
     return;
   }
   if (aiFiles.kind !== "found") {
-    logMessage(
-      `  ${chalkStderr.yellow("⚠")} CLAUDE.md: no Convex section present - run ${chalkStderr.bold("npx convex ai-files update")} to add it`,
-    );
+    logMissingPointerStatus("CLAUDE.md", hasDocs);
     return;
   }
 
-  const currentHash = hashSha256(claudeMdConvexSection());
-  if (
-    state !== null &&
-    state.claudeMdHash !== null &&
-    state.claudeMdHash !== currentHash
-  ) {
-    logMessage(
-      `  ${chalkStderr.yellow("⚠")} CLAUDE.md: Convex section out of date - run ${chalkStderr.bold("npx convex ai-files update")}`,
-    );
-  } else {
-    logMessage(
-      `  ${chalkStderr.green("✔")} CLAUDE.md: Convex section present, up to date`,
-    );
-  }
-}
-
-function logSkillsStatus({
-  state,
-  canonicalAgentSkillsSha,
-  networkAvailable,
-}: {
-  state: AiFilesState | null;
-  canonicalAgentSkillsSha: string | null;
-  networkAvailable: boolean;
-}): void {
-  if (state === null) {
-    logMessage(
-      `  ${chalkStderr.yellow("⚠")} Agent skills: installation status unknown (AI files state missing or invalid). Run ${chalkStderr.bold("npx convex ai-files install")} to install or refresh`,
-    );
-    return;
-  }
-  if (state.agentSkillsSha === null) {
-    logMessage(
-      `  ${chalkStderr.yellow("⚠")} Agent skills: not installed — run ${chalkStderr.bold("npx convex ai-files install")} to install`,
-    );
-    return;
-  }
-
-  const isStale =
-    networkAvailable &&
-    canonicalAgentSkillsSha !== null &&
-    state.agentSkillsSha !== null &&
-    state.agentSkillsSha !== canonicalAgentSkillsSha;
-
-  if (isStale) {
-    logMessage(
-      `  ${chalkStderr.yellow("⚠")} Agent skills: installed, out of date — run ${chalkStderr.bold("npx convex ai-files update")}`,
-    );
-  } else {
-    logMessage(
-      `  ${chalkStderr.green("✔")} Agent skills: installed${networkAvailable ? ", up to date" : ""}`,
-    );
-  }
+  logAiFilesSectionStatus("CLAUDE.md", hasDocs);
 }
 
 export async function statusAiFiles({
@@ -279,44 +219,25 @@ export async function statusAiFiles({
     guidelinesPathForConvexDir(convexDir),
   );
 
-  if (isAiFilesDisabled(aiFilesConfig)) {
-    logMessage(`Convex AI files: ${chalkStderr.yellow("disabled")}`);
-    logMessage(
-      `  Run ${chalkStderr.bold("npx convex ai-files enable")} to re-enable.`,
-    );
-    return;
-  }
+  // A project with the pointer turned off still hears about what older
+  // versions left behind, just not about the pointer itself.
+  const disabled = isAiFilesDisabled(aiFilesConfig);
+  logMessage(
+    disabled
+      ? `Convex AI files: ${chalkStderr.yellow("disabled")} (the Convex docs pointer is turned off in convex.json)`
+      : `Convex AI files: ${chalkStderr.green("enabled")}`,
+  );
 
   const stateResult = await attemptReadAiState(convexDir);
-
-  const [agentsContent, claudeContent] = await Promise.all([
-    readFileOrNull(agentsMdPath(projectDir)),
-    readFileOrNull(claudeMdPath(projectDir)),
-  ]);
-  if (
-    stateResult.kind !== "ok" &&
-    ![agentsContent, claudeContent].some(contentHasAgentDocsPointer)
-  ) {
-    logMessage(`Convex AI files: ${chalkStderr.yellow("not installed")}`);
-    logMessage(
-      `Run ${chalkStderr.bold("npx convex ai-files install")} to get started.`,
-    );
-    return;
-  }
-
   const state = stateResult.kind === "ok" ? stateResult.state : null;
 
-  logMessage(`Convex AI files: ${chalkStderr.green("enabled")}`);
-
-  const [versionData, guidelinesFile] = await Promise.all([
-    getVersion(),
-    readFileOrNull(guidelinesPathForConvexDir(convexDir)),
-  ]);
-
-  const networkAvailable = versionData.kind === "ok";
-  const canonicalAgentSkillsSha = networkAvailable
-    ? versionData.data.agentSkillsSha
-    : null;
+  const [agentsContent, claudeContent, guidelinesFile, hasSkills] =
+    await Promise.all([
+      readFileOrNull(agentsMdPath(projectDir)),
+      readFileOrNull(claudeMdPath(projectDir)),
+      readFileOrNull(guidelinesPathForConvexDir(convexDir)),
+      hasPreviouslyInstalledSkills({ projectDir, state }),
+    ]);
 
   logGuidelinesStatus({
     guidelinesFile,
@@ -326,7 +247,13 @@ export async function statusAiFiles({
       withoutAiFilesSection(content).includes("guidelines.md"),
     ),
   });
-  logAgentsMdStatus({ agentsContent, state });
-  logClaudeMdStatus({ claudeContent, agentsContent, state });
-  logSkillsStatus({ state, canonicalAgentSkillsSha, networkAvailable });
+  if (!disabled) {
+    const hasDocs = (await findInstalledDocsDir(projectDir)) !== null;
+    logAgentsMdStatus({ agentsContent, hasDocs });
+    logClaudeMdStatus({ claudeContent, agentsContent, hasDocs });
+  }
+  if (hasSkills)
+    logMessage(
+      `  ${chalkStderr.yellow("⚠")} Convex agent skills: no longer used — run ${chalkStderr.bold("npx convex ai-files update")} to remove them`,
+    );
 }
