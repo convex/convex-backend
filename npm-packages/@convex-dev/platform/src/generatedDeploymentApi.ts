@@ -793,7 +793,25 @@ export interface paths {
         put?: never;
         /**
          * Request backup
-         * @description Requires `deployment:backups:create`.
+         * @description Save `id` from the `requested` response and poll
+         *     [Get backup](/deployment-api/get-backup) or
+         *     [List backups](/deployment-api/list-backups).
+         *
+         *     - `requested` → `inProgress` when Convex starts creating the backup.
+         *     - `requested` or `inProgress` → `failed` if included file storage exceeds
+         *       the export limit, or → `canceled` via [Cancel
+         *       backup](/deployment-api/cancel-backup).
+         *     - `inProgress` → `complete` when the ZIP is ready.
+         *       [Download](/deployment-api/download-backup) or
+         *       [restore](/deployment-api/restore-backup) before `expirationTime`, or
+         *       [delete](/deployment-api/delete-backup) to expire it early.
+         *
+         *     Get and List hide completed backups at `expirationTime` and failed or
+         *     canceled backups 30 days after they end.
+         *     [Scheduled backups](/deployment-api/set-backup-schedule) follow the same
+         *     flow.
+         *
+         *     Requires `deployment:backups:create`.
          */
         post: operations["request_backup"];
         delete?: never;

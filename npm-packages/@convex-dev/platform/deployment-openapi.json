@@ -1808,7 +1808,7 @@
           "Backups"
         ],
         "summary": "Request backup",
-        "description": "Requires `deployment:backups:create`.",
+        "description": "Save `id` from the `requested` response and poll\n[Get backup](/deployment-api/get-backup) or\n[List backups](/deployment-api/list-backups).\n\n- `requested` → `inProgress` when Convex starts creating the backup.\n- `requested` or `inProgress` → `failed` if included file storage exceeds\n  the export limit, or → `canceled` via [Cancel\n  backup](/deployment-api/cancel-backup).\n- `inProgress` → `complete` when the ZIP is ready.\n  [Download](/deployment-api/download-backup) or\n  [restore](/deployment-api/restore-backup) before `expirationTime`, or\n  [delete](/deployment-api/delete-backup) to expire it early.\n\nGet and List hide completed backups at `expirationTime` and failed or\ncanceled backups 30 days after they end.\n[Scheduled backups](/deployment-api/set-backup-schedule) follow the same\nflow.\n\nRequires `deployment:backups:create`.",
         "operationId": "request_backup",
         "requestBody": {
           "content": {
@@ -2754,7 +2754,8 @@
           {
             "allOf": [
               {
-                "$ref": "#/components/schemas/RequestedBackup"
+                "$ref": "#/components/schemas/RequestedBackup",
+                "description": "Backup is queued and can be canceled."
               },
               {
                 "type": "object",
@@ -2771,12 +2772,14 @@
                 }
               }
             ],
-            "title": "requested"
+            "title": "requested",
+            "description": "Backup is queued and can be canceled."
           },
           {
             "allOf": [
               {
-                "$ref": "#/components/schemas/InProgressBackup"
+                "$ref": "#/components/schemas/InProgressBackup",
+                "description": "Convex is creating the backup, which can be canceled."
               },
               {
                 "type": "object",
@@ -2793,12 +2796,14 @@
                 }
               }
             ],
-            "title": "inProgress"
+            "title": "inProgress",
+            "description": "Convex is creating the backup, which can be canceled."
           },
           {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CompleteBackup"
+                "$ref": "#/components/schemas/CompleteBackup",
+                "description": "Backup is ready to download or restore until `expirationTime`."
               },
               {
                 "type": "object",
@@ -2815,12 +2820,14 @@
                 }
               }
             ],
-            "title": "complete"
+            "title": "complete",
+            "description": "Backup is ready to download or restore until `expirationTime`."
           },
           {
             "allOf": [
               {
-                "$ref": "#/components/schemas/FailedBackup"
+                "$ref": "#/components/schemas/FailedBackup",
+                "description": "Backup failed and stays visible for 30 days after `failedTime`."
               },
               {
                 "type": "object",
@@ -2837,12 +2844,14 @@
                 }
               }
             ],
-            "title": "failed"
+            "title": "failed",
+            "description": "Backup failed and stays visible for 30 days after `failedTime`."
           },
           {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CanceledBackup"
+                "$ref": "#/components/schemas/CanceledBackup",
+                "description": "Backup was canceled and stays visible for 30 days after `canceledTime`."
               },
               {
                 "type": "object",
@@ -2859,7 +2868,8 @@
                 }
               }
             ],
-            "title": "canceled"
+            "title": "canceled",
+            "description": "Backup was canceled and stays visible for 30 days after `canceledTime`."
           }
         ],
         "description": "A backup. All times are milliseconds since the Unix epoch."

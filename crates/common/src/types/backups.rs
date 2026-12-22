@@ -18,14 +18,19 @@ use utoipa::ToSchema;
 #[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum Backup {
+    /// Backup is queued and can be canceled.
     #[schema(title = "requested")]
     Requested(RequestedBackup),
+    /// Convex is creating the backup, which can be canceled.
     #[schema(title = "inProgress")]
     InProgress(InProgressBackup),
+    /// Backup is ready to download or restore until `expirationTime`.
     #[schema(title = "complete")]
     Complete(CompleteBackup),
+    /// Backup failed and stays visible for 30 days after `failedTime`.
     #[schema(title = "failed")]
     Failed(FailedBackup),
+    /// Backup was canceled and stays visible for 30 days after `canceledTime`.
     #[schema(title = "canceled")]
     Canceled(CanceledBackup),
 }
