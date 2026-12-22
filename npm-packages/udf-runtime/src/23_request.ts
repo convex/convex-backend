@@ -32,7 +32,7 @@ export interface RequestInit {
   /** A string whose value is a same-origin URL, "about:client", or the empty string, to set request's referrer. */
   referrer?: string;
   /** A referrer policy to set request's referrerPolicy. */
-  //referrerPolicy?: ReferrerPolicy;
+  referrerPolicy?: ReferrerPolicy;
   /** A cryptographic hash of the resource to be fetched by request. Sets request's integrity. */
   //integrity?: string;
   /** A boolean to set request's keepalive. */
@@ -50,15 +50,33 @@ const REDIRECT_MODES: readonly RequestRedirect[] = [
   "manual",
 ];
 
-// WebIDL enum conversion: stringify, then reject anything outside the enum.
-const convertRedirect = (value: unknown): RequestRedirect => {
-  const s = String(value as any);
-  if (!(REDIRECT_MODES as readonly string[]).includes(s)) {
+// https://w3c.github.io/webappsec-referrer-policy/#enumdef-referrerpolicy
+const REFERRER_POLICIES: readonly ReferrerPolicy[] = [
+  "",
+  "no-referrer",
+  "no-referrer-when-downgrade",
+  "same-origin",
+  "origin",
+  "strict-origin",
+  "origin-when-cross-origin",
+  "strict-origin-when-cross-origin",
+  "unsafe-url",
+];
+
+// WebIDL enum conversion: ToString (which throws a TypeError for a Symbol),
+// then reject anything outside the enum.
+const convertEnum = <T extends string>(
+  value: unknown,
+  values: readonly T[],
+  typeName: string,
+): T => {
+  const s = `${value as any}`;
+  if (!(values as readonly string[]).includes(s)) {
     throw new TypeError(
-      `Failed to construct 'Request': The provided value '${s}' is not a valid enum value of type RequestRedirect.`,
+      `Failed to construct 'Request': The provided value '${s}' is not a valid enum value of type ${typeName}.`,
     );
   }
-  return s as RequestRedirect;
+  return s as T;
 };
 
 // A request's referrer: no referrer, the environment's default ("client"), or
@@ -111,6 +129,9 @@ export class Request {
   #signal: AbortSignal;
   readonly #redirect: RequestRedirect;
   private _referrer: Referrer;
+  // Only reported by the getter: `fetch` never sends a `Referer` header, so
+  // there is nothing for the policy to apply to.
+  readonly #referrerPolicy: ReferrerPolicy;
   // Only reported by the getter: a function's outgoing requests end with the
   // function, so `fetch` has nothing to keep alive.
   readonly #keepalive: boolean;
@@ -158,12 +179,17 @@ export class Request {
       hasIgnoredMember(["mode", "priority"]) || ignoredMemberPresent;
     const rawRedirect = options?.redirect;
     const initRedirect =
-      rawRedirect === undefined ? undefined : convertRedirect(rawRedirect);
+      rawRedirect === undefined
+        ? undefined
+        : convertEnum(rawRedirect, REDIRECT_MODES, "RequestRedirect");
     const rawReferrer = options?.referrer;
     const initReferrer =
       rawReferrer === undefined ? undefined : toUSVString(rawReferrer);
-    ignoredMemberPresent =
-      hasIgnoredMember(["referrerPolicy"]) || ignoredMemberPresent;
+    const rawReferrerPolicy = options?.referrerPolicy;
+    const initReferrerPolicy =
+      rawReferrerPolicy === undefined
+        ? undefined
+        : convertEnum(rawReferrerPolicy, REFERRER_POLICIES, "ReferrerPolicy");
     const initSignal = options?.signal;
     ignoredMemberPresent = hasIgnoredMember(["window"]) || ignoredMemberPresent;
 
@@ -178,6 +204,7 @@ export class Request {
       this.#signal = input.signal;
       this.#redirect = input.#redirect;
       this._referrer = input._referrer;
+      this.#referrerPolicy = input.#referrerPolicy;
       this.#keepalive = input.#keepalive;
     } else {
       this._url = validateURL(inputUrl!);
@@ -186,11 +213,13 @@ export class Request {
       this._headers = new Headers([]);
       this.#redirect = "follow";
       this._referrer = "client";
+      this.#referrerPolicy = "";
       this.#keepalive = false;
     }
     // A non-empty `init` makes the request a new one rather than a copy, so it
-    // goes back to the default referrer before `init.referrer` applies. An
-    // explicit `body: null` counts: WebIDL treats only `undefined` as absent.
+    // goes back to the default referrer and referrer policy before
+    // `init.referrer` and `init.referrerPolicy` apply. An explicit
+    // `body: null` counts: WebIDL treats only `undefined` as absent.
     if (
       rawBody !== undefined ||
       initHeaders !== undefined ||
@@ -198,16 +227,21 @@ export class Request {
       initMethod !== undefined ||
       initRedirect !== undefined ||
       initReferrer !== undefined ||
+      initReferrerPolicy !== undefined ||
       initSignal !== undefined ||
       ignoredMemberPresent
     ) {
       this._referrer = "client";
+      this.#referrerPolicy = "";
     }
     if (initRedirect !== undefined) {
       this.#redirect = initRedirect;
     }
     if (initReferrer !== undefined) {
       this._referrer = parseReferrer(initReferrer);
+    }
+    if (initReferrerPolicy !== undefined) {
+      this.#referrerPolicy = initReferrerPolicy;
     }
     if (initKeepalive !== undefined) {
       this.#keepalive = initKeepalive;
@@ -353,6 +387,10 @@ export class Request {
     return this.#redirect;
   }
 
+  get referrerPolicy() {
+    return this.#referrerPolicy;
+  }
+
   get keepalive() {
     return this.#keepalive;
   }
@@ -378,6 +416,7 @@ export class Request {
       method: this._method,
       headers: clonedHeaderPairs,
       redirect: this.#redirect,
+      referrerPolicy: this.#referrerPolicy,
       keepalive: this.#keepalive,
     });
     clonedRequest._referrer = this._referrer;
@@ -406,10 +445,6 @@ export class Request {
 
   get destination() {
     return throwNotImplementedMethodError("get destination", "Request");
-  }
-
-  get referrerPolicy() {
-    return throwNotImplementedMethodError("get referrerPolicy", "Request");
   }
 
   get mode() {
