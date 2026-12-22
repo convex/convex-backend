@@ -897,6 +897,11 @@ pub async fn new_static_repeatable_recent(
     }
 }
 
+tokio::task_local! {
+    /// Per-scan override, scoped to the construction of an index stream.
+    pub static INDEX_SCAN_SHADOW_PERCENT: u8;
+}
+
 /// PersistenceSnapshot can perform reads from Persistence at a given
 /// snapshot.
 #[derive(Clone)]

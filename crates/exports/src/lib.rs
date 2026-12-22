@@ -20,6 +20,7 @@ use common::{
     knobs::{
         EXPORT_PROGRESS_UPDATE_INTERVAL,
         EXPORT_WORKER_PAGE_SIZE,
+        MYSQL_INDEX_SCAN_SHADOW_PERCENT,
     },
     persistence::LatestDocument,
     runtime::Runtime,
@@ -224,6 +225,7 @@ where
                 .database
                 .table_iterator()
                 .with_page_size(*EXPORT_WORKER_PAGE_SIZE)
+                .with_index_scan_shadow(*MYSQL_INDEX_SCAN_SHADOW_PERCENT)
                 .multi(tablet_ids);
 
             let zipper = construct_zip_snapshot(
