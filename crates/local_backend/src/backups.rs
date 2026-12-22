@@ -39,7 +39,12 @@ use common::{
         BackupScheduleBody,
         BackupScheduleRequest,
         BackupScheduleResponse,
+        CanceledBackup,
+        CompleteBackup,
+        FailedBackup,
+        InProgressBackup,
         PublishedBackupSchedule,
+        RequestedBackup,
         SetBackupScheduleRequest,
         SetPublishedBackupScheduleRequest,
     },
@@ -117,10 +122,11 @@ pub struct ListBackupsResponse {
     pagination: PaginationMetadata,
 }
 
-/// List cloud backups
+/// List backups
 ///
 /// Backups are returned newest first. Completed backups are visible until
 /// they expire. Failed and canceled backups are visible for 30 days by default.
+/// Requires `deployment:backups:view`.
 #[utoipa::path(
     get,
     path = "/backups",
@@ -172,7 +178,9 @@ pub async fn list_backups(
     }))
 }
 
-/// Get a cloud backup
+/// Get a backup
+///
+/// Requires `deployment:backups:view`.
 #[utoipa::path(
     get,
     path = "/backups/{id}",
@@ -226,59 +234,59 @@ fn backup_response(backup: ParsedDocument<Export>, source_deployment_name: &str)
     };
     let millis = |nanos| Duration::from_nanos(nanos).as_millis() as i64;
     match backup.into_value() {
-        Export::Requested { expiration_ts, .. } => Backup::Requested {
+        Export::Requested { expiration_ts, .. } => Backup::Requested(RequestedBackup {
             base,
             expiration_time: millis(expiration_ts),
-        },
+        }),
         Export::InProgress {
             start_ts,
             expiration_ts,
             progress_message,
             ..
-        } => Backup::InProgress {
+        } => Backup::InProgress(InProgressBackup {
             base,
             start_time: millis(start_ts.into()),
             expiration_time: millis(expiration_ts),
             progress_message,
-        },
+        }),
         Export::Completed {
             start_ts,
             complete_ts,
             expiration_ts,
             size,
             ..
-        } => Backup::Complete {
+        } => Backup::Complete(CompleteBackup {
             base,
             start_time: millis(start_ts.into()),
             completed_time: millis(complete_ts.into()),
             expiration_time: millis(expiration_ts),
             size_bytes: size,
-        },
+        }),
         Export::Failed {
             start_ts,
             failed_ts,
             ..
-        } => Backup::Failed {
+        } => Backup::Failed(FailedBackup {
             base,
             start_time: millis(start_ts.into()),
             failed_time: millis(failed_ts.into()),
-        },
+        }),
         Export::Canceled {
             start_ts,
             canceled_ts,
             ..
-        } => Backup::Canceled {
+        } => Backup::Canceled(CanceledBackup {
             base,
             start_time: start_ts.map(|ts| millis(ts.into())),
             canceled_time: millis(canceled_ts.into()),
-        },
+        }),
     }
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestCloudBackup {
-    /// Whether to include file storage.
+    /// Whether to include file storage. Defaults to `true` when omitted.
     #[serde(default = "default_include_storage")]
     #[schema(default = true)]
     include_storage: bool,
@@ -288,18 +296,19 @@ fn default_include_storage() -> bool {
     true
 }
 
-/// Request a cloud backup
+/// Request a backup
 ///
 /// Requires `deployment:backups:create`.
 #[utoipa::path(
     post,
     path = "/backups/request",
+    operation_id = "request_backup",
     tag = "Backups",
     request_body = inline(Option<RequestCloudBackup>),
     responses(
         (status = 200, body = Backup),
         (status = 400, description = "BadJsonBody, ExportInProgress, MaxCloudBackupsReached, or ExportFileStorageTooLarge"),
-        (status = 403, description = "Permission denied or cloud backup entitlement unavailable"),
+        (status = 403, description = "Permission denied or backup entitlement unavailable"),
     ),
     security(
         ("Deploy Key" = []),
@@ -331,7 +340,7 @@ pub async fn request_cloud_backup(
     Ok(Json(backup_response(backup, &st.instance_name)))
 }
 
-/// Cancel a cloud backup
+/// Cancel a backup
 ///
 /// Requires `deployment:backups:delete`.
 #[utoipa::path(
@@ -362,7 +371,7 @@ pub async fn cancel_backup(
     cancel_export_with_audit(&st, tx, request_metadata, id).await
 }
 
-/// Delete a completed cloud backup
+/// Delete a completed backup
 ///
 /// Requires `deployment:backups:delete`.
 #[utoipa::path(
@@ -410,7 +419,7 @@ async fn begin_backup_mutation(
 #[schema(format = Binary)]
 struct BackupZip(String);
 
-/// Download a cloud backup
+/// Download a backup
 ///
 /// Streams the ZIP file for a completed, unexpired backup. Requires
 /// `deployment:backups:download`.

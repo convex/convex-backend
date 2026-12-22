@@ -743,9 +743,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List cloud backups
+         * List backups
          * @description Backups are returned newest first. Completed backups are visible until
          *     they expire. Failed and canceled backups are visible for 30 days by default.
+         *     Requires `deployment:backups:view`.
          */
         get: operations["list_backups"];
         put?: never;
@@ -763,12 +764,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get a cloud backup */
+        /**
+         * Get a backup
+         * @description Requires `deployment:backups:view`.
+         */
         get: operations["get_backup"];
         put?: never;
         post?: never;
         /**
-         * Delete a completed cloud backup
+         * Delete a completed backup
          * @description Requires `deployment:backups:delete`.
          */
         delete: operations["delete_backup"];
@@ -787,10 +791,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Request a cloud backup
+         * Request a backup
          * @description Requires `deployment:backups:create`.
          */
-        post: operations["request_cloud_backup"];
+        post: operations["request_backup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -807,7 +811,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel a cloud backup
+         * Cancel a backup
          * @description Requires `deployment:backups:delete`.
          */
         post: operations["cancel_backup"];
@@ -825,7 +829,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Download a cloud backup
+         * Download a backup
          * @description Streams the ZIP file for a completed, unexpired backup. Requires
          *     `deployment:backups:download`.
          */
@@ -1135,51 +1139,20 @@ export interface components {
              *     all topics, including ones added in the future. */
             topics?: components["schemas"]["LogTopic"][] | null;
         };
-        /** @description A cloud backup. All times are milliseconds since the Unix epoch. */
-        Backup: (components["schemas"]["BackupBase"] & {
-            /** Format: int64 */
-            expirationTime: number;
-        } & {
+        /** @description A backup. All times are milliseconds since the Unix epoch. */
+        Backup: (components["schemas"]["RequestedBackup"] & {
             /** @enum {string} */
             state: "requested";
-        }) | (components["schemas"]["BackupBase"] & {
-            /** Format: int64 */
-            startTime: number;
-            /** Format: int64 */
-            expirationTime: number;
-            progressMessage: string | null;
-        } & {
+        }) | (components["schemas"]["InProgressBackup"] & {
             /** @enum {string} */
             state: "inProgress";
-        }) | (components["schemas"]["BackupBase"] & {
-            /** Format: int64 */
-            startTime: number;
-            /** Format: int64 */
-            completedTime: number;
-            /** Format: int64 */
-            expirationTime: number;
-            /**
-             * Format: int64
-             * @description Size in bytes. Legacy backups with no stored size report zero.
-             */
-            sizeBytes: number;
-        } & {
+        }) | (components["schemas"]["CompleteBackup"] & {
             /** @enum {string} */
             state: "complete";
-        }) | (components["schemas"]["BackupBase"] & {
-            /** Format: int64 */
-            startTime: number;
-            /** Format: int64 */
-            failedTime: number;
-        } & {
+        }) | (components["schemas"]["FailedBackup"] & {
             /** @enum {string} */
             state: "failed";
-        }) | (components["schemas"]["BackupBase"] & {
-            /** Format: int64 */
-            startTime: number | null;
-            /** Format: int64 */
-            canceledTime: number;
-        } & {
+        }) | (components["schemas"]["CanceledBackup"] & {
             /** @enum {string} */
             state: "canceled";
         });
@@ -1195,7 +1168,7 @@ export interface components {
             frequency: "daily";
         } | {
             /** @description Day of the week in UTC. */
-            dayOfWeek: "sunday" | "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday";
+            dayOfWeek: components["schemas"]["BackupScheduleDay"];
             /** @enum {string} */
             frequency: "weekly";
         }) & {
@@ -1223,11 +1196,32 @@ export interface components {
              */
             nextRun: number;
         };
+        /** @enum {string} */
+        BackupScheduleDay: "sunday" | "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday";
+        CanceledBackup: components["schemas"]["BackupBase"] & {
+            /** Format: int64 */
+            startTime: number | null;
+            /** Format: int64 */
+            canceledTime: number;
+        };
         /**
          * @description Whether the column is exported.
          * @enum {string}
          */
         ColumnSelection: "excluded" | "included";
+        CompleteBackup: components["schemas"]["BackupBase"] & {
+            /** Format: int64 */
+            startTime: number;
+            /** Format: int64 */
+            completedTime: number;
+            /** Format: int64 */
+            expirationTime: number;
+            /**
+             * Format: int64
+             * @description Size in bytes. Legacy backups with no stored size report zero.
+             */
+            sizeBytes: number;
+        };
         ComponentSelection: ({
             /** @description Whether tables not explicitly listed are exported */
             _other: components["schemas"]["InclusionDefault"];
@@ -1583,6 +1577,12 @@ export interface components {
          * @enum {string}
          */
         ExcludedTag: "excluded";
+        FailedBackup: components["schemas"]["BackupBase"] & {
+            /** Format: int64 */
+            startTime: number;
+            /** Format: int64 */
+            failedTime: number;
+        };
         GetCanonicalUrlsResponse: {
             convexCloudUrl: string;
             convexSiteUrl: string;
@@ -1650,6 +1650,13 @@ export interface components {
         ImportResult: {
             /** Format: int64 */
             documentsWritten: number;
+        };
+        InProgressBackup: components["schemas"]["BackupBase"] & {
+            /** Format: int64 */
+            startTime: number;
+            /** Format: int64 */
+            expirationTime: number;
+            progressMessage: string | null;
         };
         /** @enum {string} */
         InclusionDefault: "excluded" | "included";
@@ -1780,6 +1787,10 @@ export interface components {
         ProjectId: number;
         /** @enum {string} */
         RequestDestination: "convexCloud" | "convexSite";
+        RequestedBackup: components["schemas"]["BackupBase"] & {
+            /** Format: int64 */
+            expirationTime: number;
+        };
         RestoreBackupRequest: {
             /** @description The ID of a completed, unexpired backup. */
             backupId: string;
@@ -2070,7 +2081,10 @@ export type AxiomLogStreamConfig = components['schemas']['AxiomLogStreamConfig']
 export type Backup = components['schemas']['Backup'];
 export type BackupBase = components['schemas']['BackupBase'];
 export type BackupSchedule = components['schemas']['BackupSchedule'];
+export type BackupScheduleDay = components['schemas']['BackupScheduleDay'];
+export type CanceledBackup = components['schemas']['CanceledBackup'];
 export type ColumnSelection = components['schemas']['ColumnSelection'];
+export type CompleteBackup = components['schemas']['CompleteBackup'];
 export type ComponentSelection = components['schemas']['ComponentSelection'];
 export type CreateAxiomLogStreamArgs = components['schemas']['CreateAxiomLogStreamArgs'];
 export type CreateDatadogLogStreamArgs = components['schemas']['CreateDatadogLogStreamArgs'];
@@ -2100,6 +2114,7 @@ export type EnvVarChangeRequest = components['schemas']['EnvVarChangeRequest'];
 export type EnvVarResponse = components['schemas']['EnvVarResponse'];
 export type EnvVarStateResponse = components['schemas']['EnvVarStateResponse'];
 export type ExcludedTag = components['schemas']['ExcludedTag'];
+export type FailedBackup = components['schemas']['FailedBackup'];
 export type GetCanonicalUrlsResponse = components['schemas']['GetCanonicalUrlsResponse'];
 export type GetCurrentUsageResponse = components['schemas']['GetCurrentUsageResponse'];
 export type ImportError = components['schemas']['ImportError'];
@@ -2110,6 +2125,7 @@ export type ImportPlan = components['schemas']['ImportPlan'];
 export type ImportPlanTable = components['schemas']['ImportPlanTable'];
 export type ImportProgress = components['schemas']['ImportProgress'];
 export type ImportResult = components['schemas']['ImportResult'];
+export type InProgressBackup = components['schemas']['InProgressBackup'];
 export type InclusionDefault = components['schemas']['InclusionDefault'];
 export type ListActiveSyncsResponse = components['schemas']['ListActiveSyncsResponse'];
 export type ListAllEnvVarsResponse = components['schemas']['ListAllEnvVarsResponse'];
@@ -2129,6 +2145,7 @@ export type PostHogErrorTrackingLogStreamConfig = components['schemas']['PostHog
 export type PostHogLogsLogStreamConfig = components['schemas']['PostHogLogsLogStreamConfig'];
 export type ProjectId = components['schemas']['ProjectId'];
 export type RequestDestination = components['schemas']['RequestDestination'];
+export type RequestedBackup = components['schemas']['RequestedBackup'];
 export type RestoreBackupRequest = components['schemas']['RestoreBackupRequest'];
 export type RestoreBackupResponse = components['schemas']['RestoreBackupResponse'];
 export type RotateLogStreamSecretResponse = components['schemas']['RotateLogStreamSecretResponse'];
@@ -3170,7 +3187,7 @@ export interface operations {
             };
         };
     };
-    request_cloud_backup: {
+    request_backup: {
         parameters: {
             query?: never;
             header?: never;
@@ -3181,7 +3198,7 @@ export interface operations {
             content: {
                 "application/json": null | {
                     /**
-                     * @description Whether to include file storage.
+                     * @description Whether to include file storage. Defaults to `true` when omitted.
                      * @default true
                      */
                     includeStorage?: boolean;
@@ -3204,7 +3221,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Permission denied or cloud backup entitlement unavailable */
+            /** @description Permission denied or backup entitlement unavailable */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3339,7 +3356,7 @@ export interface operations {
                     frequency: "daily";
                 } | {
                     /** @description Day of the week in UTC. */
-                    dayOfWeek: "sunday" | "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday";
+                    dayOfWeek: components["schemas"]["BackupScheduleDay"];
                     /** @enum {string} */
                     frequency: "weekly";
                 }) & {

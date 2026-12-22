@@ -77,8 +77,13 @@ pub use backups::{
     BackupScheduleBody,
     BackupScheduleRequest,
     BackupScheduleResponse,
+    CanceledBackup,
+    CompleteBackup,
+    FailedBackup,
+    InProgressBackup,
     PublishedBackupSchedule,
     RequestCloudExportResponse,
+    RequestedBackup,
     SetBackupScheduleRequest,
     SetPublishedBackupScheduleRequest,
 };

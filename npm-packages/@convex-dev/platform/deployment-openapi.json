@@ -1633,8 +1633,8 @@
         "tags": [
           "Backups"
         ],
-        "summary": "List cloud backups",
-        "description": "Backups are returned newest first. Completed backups are visible until\nthey expire. Failed and canceled backups are visible for 30 days by default.",
+        "summary": "List backups",
+        "description": "Backups are returned newest first. Completed backups are visible until\nthey expire. Failed and canceled backups are visible for 30 days by default.\nRequires `deployment:backups:view`.",
         "operationId": "list_backups",
         "parameters": [
           {
@@ -1704,7 +1704,8 @@
         "tags": [
           "Backups"
         ],
-        "summary": "Get a cloud backup",
+        "summary": "Get a backup",
+        "description": "Requires `deployment:backups:view`.",
         "operationId": "get_backup",
         "parameters": [
           {
@@ -1757,7 +1758,7 @@
         "tags": [
           "Backups"
         ],
-        "summary": "Delete a completed cloud backup",
+        "summary": "Delete a completed backup",
         "description": "Requires `deployment:backups:delete`.",
         "operationId": "delete_backup",
         "parameters": [
@@ -1806,9 +1807,9 @@
         "tags": [
           "Backups"
         ],
-        "summary": "Request a cloud backup",
+        "summary": "Request a backup",
         "description": "Requires `deployment:backups:create`.",
-        "operationId": "request_cloud_backup",
+        "operationId": "request_backup",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1822,7 +1823,7 @@
                     "properties": {
                       "includeStorage": {
                         "type": "boolean",
-                        "description": "Whether to include file storage.",
+                        "description": "Whether to include file storage. Defaults to `true` when omitted.",
                         "default": true
                       }
                     }
@@ -1847,7 +1848,7 @@
             "description": "BadJsonBody, ExportInProgress, MaxCloudBackupsReached, or ExportFileStorageTooLarge"
           },
           "403": {
-            "description": "Permission denied or cloud backup entitlement unavailable"
+            "description": "Permission denied or backup entitlement unavailable"
           }
         },
         "security": [
@@ -1871,7 +1872,7 @@
         "tags": [
           "Backups"
         ],
-        "summary": "Cancel a cloud backup",
+        "summary": "Cancel a backup",
         "description": "Requires `deployment:backups:delete`.",
         "operationId": "cancel_backup",
         "parameters": [
@@ -1920,7 +1921,7 @@
         "tags": [
           "Backups"
         ],
-        "summary": "Download a cloud backup",
+        "summary": "Download a backup",
         "description": "Streams the ZIP file for a completed, unexpired backup. Requires\n`deployment:backups:download`.",
         "operationId": "download_backup",
         "parameters": [
@@ -2033,6 +2034,7 @@
                     "oneOf": [
                       {
                         "type": "object",
+                        "title": "daily",
                         "required": [
                           "frequency"
                         ],
@@ -2047,26 +2049,14 @@
                       },
                       {
                         "type": "object",
+                        "title": "weekly",
                         "required": [
                           "dayOfWeek",
                           "frequency"
                         ],
                         "properties": {
                           "dayOfWeek": {
-                            "oneOf": [
-                              {
-                                "type": "string",
-                                "enum": [
-                                  "sunday",
-                                  "monday",
-                                  "tuesday",
-                                  "wednesday",
-                                  "thursday",
-                                  "friday",
-                                  "saturday"
-                                ]
-                              }
-                            ],
+                            "$ref": "#/components/schemas/BackupScheduleDay",
                             "description": "Day of the week in UTC."
                           },
                           "frequency": {
@@ -2764,19 +2754,7 @@
           {
             "allOf": [
               {
-                "$ref": "#/components/schemas/BackupBase"
-              },
-              {
-                "type": "object",
-                "required": [
-                  "expirationTime"
-                ],
-                "properties": {
-                  "expirationTime": {
-                    "type": "integer",
-                    "format": "int64"
-                  }
-                }
+                "$ref": "#/components/schemas/RequestedBackup"
               },
               {
                 "type": "object",
@@ -2792,36 +2770,13 @@
                   }
                 }
               }
-            ]
+            ],
+            "title": "requested"
           },
           {
             "allOf": [
               {
-                "$ref": "#/components/schemas/BackupBase"
-              },
-              {
-                "type": "object",
-                "required": [
-                  "startTime",
-                  "expirationTime",
-                  "progressMessage"
-                ],
-                "properties": {
-                  "startTime": {
-                    "type": "integer",
-                    "format": "int64"
-                  },
-                  "expirationTime": {
-                    "type": "integer",
-                    "format": "int64"
-                  },
-                  "progressMessage": {
-                    "type": [
-                      "string",
-                      "null"
-                    ]
-                  }
-                }
+                "$ref": "#/components/schemas/InProgressBackup"
               },
               {
                 "type": "object",
@@ -2837,41 +2792,13 @@
                   }
                 }
               }
-            ]
+            ],
+            "title": "inProgress"
           },
           {
             "allOf": [
               {
-                "$ref": "#/components/schemas/BackupBase"
-              },
-              {
-                "type": "object",
-                "required": [
-                  "startTime",
-                  "completedTime",
-                  "expirationTime",
-                  "sizeBytes"
-                ],
-                "properties": {
-                  "startTime": {
-                    "type": "integer",
-                    "format": "int64"
-                  },
-                  "completedTime": {
-                    "type": "integer",
-                    "format": "int64"
-                  },
-                  "expirationTime": {
-                    "type": "integer",
-                    "format": "int64"
-                  },
-                  "sizeBytes": {
-                    "type": "integer",
-                    "format": "int64",
-                    "description": "Size in bytes. Legacy backups with no stored size report zero.",
-                    "minimum": 0
-                  }
-                }
+                "$ref": "#/components/schemas/CompleteBackup"
               },
               {
                 "type": "object",
@@ -2887,29 +2814,13 @@
                   }
                 }
               }
-            ]
+            ],
+            "title": "complete"
           },
           {
             "allOf": [
               {
-                "$ref": "#/components/schemas/BackupBase"
-              },
-              {
-                "type": "object",
-                "required": [
-                  "startTime",
-                  "failedTime"
-                ],
-                "properties": {
-                  "startTime": {
-                    "type": "integer",
-                    "format": "int64"
-                  },
-                  "failedTime": {
-                    "type": "integer",
-                    "format": "int64"
-                  }
-                }
+                "$ref": "#/components/schemas/FailedBackup"
               },
               {
                 "type": "object",
@@ -2925,32 +2836,13 @@
                   }
                 }
               }
-            ]
+            ],
+            "title": "failed"
           },
           {
             "allOf": [
               {
-                "$ref": "#/components/schemas/BackupBase"
-              },
-              {
-                "type": "object",
-                "required": [
-                  "startTime",
-                  "canceledTime"
-                ],
-                "properties": {
-                  "startTime": {
-                    "type": [
-                      "integer",
-                      "null"
-                    ],
-                    "format": "int64"
-                  },
-                  "canceledTime": {
-                    "type": "integer",
-                    "format": "int64"
-                  }
-                }
+                "$ref": "#/components/schemas/CanceledBackup"
               },
               {
                 "type": "object",
@@ -2966,10 +2858,11 @@
                   }
                 }
               }
-            ]
+            ],
+            "title": "canceled"
           }
         ],
-        "description": "A cloud backup. All times are milliseconds since the Unix epoch."
+        "description": "A backup. All times are milliseconds since the Unix epoch."
       },
       "BackupBase": {
         "type": "object",
@@ -3001,6 +2894,7 @@
             "oneOf": [
               {
                 "type": "object",
+                "title": "daily",
                 "required": [
                   "frequency"
                 ],
@@ -3015,26 +2909,14 @@
               },
               {
                 "type": "object",
+                "title": "weekly",
                 "required": [
                   "dayOfWeek",
                   "frequency"
                 ],
                 "properties": {
                   "dayOfWeek": {
-                    "oneOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "sunday",
-                          "monday",
-                          "tuesday",
-                          "wednesday",
-                          "thursday",
-                          "friday",
-                          "saturday"
-                        ]
-                      }
-                    ],
+                    "$ref": "#/components/schemas/BackupScheduleDay",
                     "description": "Day of the week in UTC."
                   },
                   "frequency": {
@@ -3097,12 +2979,87 @@
           }
         ]
       },
+      "BackupScheduleDay": {
+        "type": "string",
+        "enum": [
+          "sunday",
+          "monday",
+          "tuesday",
+          "wednesday",
+          "thursday",
+          "friday",
+          "saturday"
+        ]
+      },
+      "CanceledBackup": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BackupBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "startTime",
+              "canceledTime"
+            ],
+            "properties": {
+              "startTime": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64"
+              },
+              "canceledTime": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          }
+        ]
+      },
       "ColumnSelection": {
         "type": "string",
         "description": "Whether the column is exported.",
         "enum": [
           "excluded",
           "included"
+        ]
+      },
+      "CompleteBackup": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BackupBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "startTime",
+              "completedTime",
+              "expirationTime",
+              "sizeBytes"
+            ],
+            "properties": {
+              "startTime": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "completedTime": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "expirationTime": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "sizeBytes": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Size in bytes. Legacy backups with no stored size report zero.",
+                "minimum": 0
+              }
+            }
+          }
         ]
       },
       "ComponentSelection": {
@@ -4198,6 +4155,30 @@
           "excluded"
         ]
       },
+      "FailedBackup": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BackupBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "startTime",
+              "failedTime"
+            ],
+            "properties": {
+              "startTime": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "failedTime": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          }
+        ]
+      },
       "GetCanonicalUrlsResponse": {
         "type": "object",
         "required": [
@@ -4464,6 +4445,37 @@
             "format": "int64"
           }
         }
+      },
+      "InProgressBackup": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BackupBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "startTime",
+              "expirationTime",
+              "progressMessage"
+            ],
+            "properties": {
+              "startTime": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "expirationTime": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "progressMessage": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ]
       },
       "InclusionDefault": {
         "type": "string",
@@ -4977,6 +4989,25 @@
         "enum": [
           "convexCloud",
           "convexSite"
+        ]
+      },
+      "RequestedBackup": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BackupBase"
+          },
+          {
+            "type": "object",
+            "required": [
+              "expirationTime"
+            ],
+            "properties": {
+              "expirationTime": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          }
         ]
       },
       "RestoreBackupRequest": {
