@@ -110,12 +110,12 @@ details see
 [Add Login to Your Application](https://auth0.com/docs/quickstart/spa/react/interactive#add-login-to-your-application)
 in the Auth0 React Quickstart.
 
-```tsx title="src/login.ts"
+```tsx title="src/login.tsx"
 import { useAuth0 } from "@auth0/auth0-react";
 
 export default function LoginButton() {
   const { loginWithRedirect } = useAuth0();
-  return <button onClick={loginWithRedirect}>Log in</button>;
+  return <button onClick={() => loginWithRedirect()}>Log in</button>;
 }
 ```
 
@@ -124,7 +124,7 @@ details see
 [Add Logout to your Application](https://auth0.com/docs/quickstart/spa/react/interactive#add-logout-to-your-application)
 in the Auth0 React Quickstart.
 
-<Snippet title="src/logout.ts" source={LogoutButtonTSX} />
+<Snippet title="src/logout.tsx" source={LogoutButtonTSX} />
 
 ## Logged-in and logged-out views
 
@@ -177,12 +177,12 @@ function App() {
 You can access information about the authenticated user like their name from the
 `useAuth0` hook:
 
-```tsx title="src/badge.ts"
+```tsx title="src/badge.tsx"
 import { useAuth0 } from "@auth0/auth0-react";
 
 export default function Badge() {
   const { user } = useAuth0();
-  return <span>Logged in as {user.name}</span>;
+  return <span>Logged in as {user?.name}</span>;
 }
 ```
 

@@ -50,6 +50,7 @@ that it returns an id in that table:
 
 ```ts title="convex/currentUser.ts"
 import { getAuthUserId } from "@convex-dev/auth/server";
+import { query } from "./_generated/server";
 
 export const loggedInUser = query({
   args: {},

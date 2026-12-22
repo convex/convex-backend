@@ -238,7 +238,7 @@ const statusValidator = v.union(v.literal("active"), v.literal("inactive"));
 
 const userValidator = v.object({
   name: v.string(),
-  email: v.email(),
+  email: v.string(),
   status: statusValidator,
   profileUrl: v.optional(v.string()),
 });

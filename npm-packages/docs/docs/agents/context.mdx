@@ -163,8 +163,7 @@ This will return recent and search messages combined with the input messages.
 import { fetchContextWithPrompt } from "@convex-dev/agent";
 
 const { messages } = await fetchContextWithPrompt(ctx, components.agent, {
-  prompt,
-  messages,
+  prompt, // or `messages`
   promptMessageId,
   userId,
   threadId,

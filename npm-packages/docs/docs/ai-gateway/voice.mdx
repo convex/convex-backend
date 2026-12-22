@@ -72,7 +72,7 @@ const { audio } = await generateSpeech({
 });
 
 const storageId = await ctx.storage.store(
-  new Blob([audio.uint8Array], { type: audio.mediaType }),
+  new Blob([new Uint8Array(audio.uint8Array)], { type: audio.mediaType }),
 );
 ```
 

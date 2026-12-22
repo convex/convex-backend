@@ -117,7 +117,7 @@ import { env } from "./_generated/server";
 const app = new Hono();
 
 app.post("/webhook", async (c) => {
-  const payload = await c.req.json();
+  const payload = await c.req.json<{ timestamp: number }[]>();
   const log = payload[0];
 
   // If using JSONL, parse the first line:
@@ -219,16 +219,16 @@ Example event for `console.log("Sent message!")` from a mutation:
 
 ```json
 {
-    "topic": "console"
-    "timestamp": 1715879172882,
-    "function": {
-      "path": "messages:send",
-      "request_id": "d064ef901f7ec0b7",
-      "runtime": "convex",
-      "type": "mutation"
-    },
-    "log_level": "LOG",
-    "message": "'Sent message!'"
+  "topic": "console",
+  "timestamp": 1715879172882,
+  "function": {
+    "path": "messages:send",
+    "request_id": "d064ef901f7ec0b7",
+    "runtime": "convex",
+    "type": "mutation"
+  },
+  "log_level": "LOG",
+  "message": "'Sent message!'"
 }
 ```
 

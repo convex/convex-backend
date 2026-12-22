@@ -233,6 +233,7 @@ component's schema and modules to the test instance.
 /// <reference types="vite/client" />
 import { test } from "vitest";
 import { convexTest } from "convex-test";
+import { components } from "./_generated/api";
 import schema from "./path/to/component/schema.ts";
 const modules = import.meta.glob("./path/to/component/**/*.ts");
 

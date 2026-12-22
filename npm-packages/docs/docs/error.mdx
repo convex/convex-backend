@@ -58,7 +58,7 @@ export const writeCount = mutation({
   },
   handler: async (ctx, args) => {
     const tasks = await ctx.db.query("tasks").collect();
-    await ctx.db.patch("tasks", args.target, { value: tasks });
+    await ctx.db.patch("counts", args.target, { value: tasks.length });
   },
 });
 

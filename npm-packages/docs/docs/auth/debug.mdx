@@ -154,7 +154,7 @@ backend, is to inspect the traffic between them.
        const response = await getAccessTokenSilently({
          detailedResponse: true,
        });
-       const token = response.id_token;
+       const token = response?.id_token;
        console.log(token);
        ```
 
