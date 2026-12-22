@@ -273,7 +273,7 @@ whole action.
 
 The request runs inside your action, so a long completion can hit the
 [action timeout](/production/state/limits.mdx#execution-time-and-scheduling) (30
-minutes in the Convex runtime, 10 minutes in Node) and fail as an action error
+minutes in the Convex runtime, 25 minutes in Node) and fail as an action error
 rather than a gateway error.
 
 If getting a token fails with `AiGatewayDisabled` or `AiGatewayUnavailable`, see

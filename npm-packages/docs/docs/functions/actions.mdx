@@ -213,7 +213,12 @@ executing the same action twice.
 
 ## Limits
 
-Actions time out after 10 minutes.
+Actions time out after 30 minutes in the Convex runtime and 25 minutes in the
+Node.js runtime. HTTP requests that call an action, and `ctx.runAction` calls
+from a Node.js action, currently wait at most 5 minutes for the result; see
+[execution time limits](/production/state/limits.mdx#execution-time-and-scheduling)
+for workarounds.
+
 [Node.js](/functions/runtimes.mdx#nodejs-runtime) and
 [Convex runtime](/functions/runtimes.mdx#default-convex-runtime) have 512MB and
 64MB memory limit respectively. Please [contact us](/production/contact.mdx) if

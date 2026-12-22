@@ -158,13 +158,30 @@ bursty traffic.
 |                                                                               |                 | Notes                                                                                                                   |
 | ----------------------------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Query/mutation execution time                                                 | 1 second        | Limit applies only to user code and doesn’t include database operations.                                                |
-| Convex runtime action execution time                                          | 30&nbsp;minutes |
-| Node runtime action execution time                                            | 10&nbsp;minutes |                                                                                                                         |
+| Convex runtime action execution time                                          | 30&nbsp;minutes | Some callers stop waiting after 5 minutes; see below.                                                                   |
+| Node runtime action execution time                                            | 25&nbsp;minutes | Some callers stop waiting after 5 minutes; see below.                                                                   |
 | Scheduled functions                                                           | 1000            | The number of other functions a single mutation can schedule.                                                           |
 | Scheduled function argument size                                              | 4 MiB           |                                                                                                                         |
 | Total size of all scheduled function arguments scheduled in a single mutation | 16 MiB          | Applies only to functions scheduled from mutations, not actions.                                                        |
 | Concurrent IO operations per function                                         | 1000            | The number of IO operations a single function can perform, e.g., a database operation, or a fetch request in an action. |
 | Outstanding scheduled functions                                               | 1,000,000       |                                                                                                                         |
+
+Some callers time out waiting for an action after 5 minutes, a limit we plan to
+remove:
+
+- Calls through the [HTTP API](/http-api/index.mdx#functions-api),
+  [`ConvexHttpClient`](/api/classes/browser.ConvexHttpClient), and
+  `npx convex run` fail after 5 minutes. The action keeps running, so retrying
+  can run it twice.
+- `ctx.runAction` calls from a Node.js action throw after 5 minutes. Calls from
+  a Convex runtime action don't have this limit.
+
+In the meantime, call longer actions from your app over WebSocket with
+[`ConvexReactClient`](/api/classes/react.ConvexReactClient) or
+[`ConvexClient`](/api/classes/browser.ConvexClient), or start them from a
+Node.js action with
+[`ctx.scheduler.runAfter`](/scheduling/scheduled-functions.mdx) if you don't
+need the return value.
 
 ## Transactions
 

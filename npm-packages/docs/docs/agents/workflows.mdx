@@ -103,7 +103,7 @@ retry settings.
 
 A `generateText` or `streamText` call runs inside a single Convex action,
 including every step of its tool loop. Actions in the Convex runtime can run for
-30 minutes and Node actions (`"use node"`) for 10 minutes; see
+30 minutes and Node actions (`"use node"`) for 25 minutes; see
 [limits](https://docs.convex.dev/production/state/limits). An agent that runs
 many tool calls for one user message can hit that ceiling.
 
