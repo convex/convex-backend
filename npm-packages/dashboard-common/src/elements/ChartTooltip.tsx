@@ -1,5 +1,28 @@
 import React from "react";
 
+function ChartTooltipFrame({
+  header,
+  children,
+}: {
+  header: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex max-w-80 min-w-44 flex-col rounded-md border bg-background-secondary px-3 py-2 text-xs text-content-primary shadow-md">
+      <div className="mb-1 font-semibold tabular-nums">{header}</div>
+      {children}
+    </div>
+  );
+}
+
+function ChartTooltipSwatch({ color }: { color?: string }) {
+  return (
+    <svg className="size-2 shrink-0" viewBox="0 0 10 10" aria-hidden>
+      <circle cx="5" cy="5" r="5" style={{ fill: color }} />
+    </svg>
+  );
+}
+
 export function ChartTooltip({
   active,
   payload,
@@ -15,27 +38,16 @@ export function ChartTooltip({
 }) {
   if (active && payload && payload.length) {
     return (
-      <div className="flex flex-col rounded-sm border bg-background-secondary/70 p-2 backdrop-blur-[2px] focus:outline-hidden">
-        <div className="text-right text-xs font-semibold text-content-primary">
-          {label}
-        </div>
+      <ChartTooltipFrame header={label}>
         {payload.map((dataPoint) => (
           <div
             key={dataPoint.name}
-            className="flex items-center gap-1 tabular-nums"
+            className="flex items-center gap-2 py-0.5 tabular-nums"
           >
             {showLegend && (
-              <svg className="w-3 shrink-0" viewBox="0 0 50 50" aria-hidden>
-                <circle
-                  cx="20"
-                  cy="20"
-                  r="20"
-                  className={dataPoint.className}
-                  style={{
-                    fill: dataPoint.stroke || dataPoint.fill || undefined,
-                  }}
-                />
-              </svg>
+              <ChartTooltipSwatch
+                color={dataPoint.stroke || dataPoint.fill || undefined}
+              />
             )}
 
             {dataPoint.formattedValue ? (
@@ -50,7 +62,7 @@ export function ChartTooltip({
           </div>
         ))}
         {extraContent}
-      </div>
+      </ChartTooltipFrame>
     );
   }
 
