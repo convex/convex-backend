@@ -123,6 +123,7 @@ convex-test library.
                 name: "convex",
                 include: ["convex/**/*.test.{ts,js}"],
                 environment: "edge-runtime",
+                server: { deps: { inline: ["convex-test"] } },
               },
             },
             {
@@ -153,6 +154,7 @@ convex-test library.
             // all other tests use jsdom
             ["**", "jsdom"],
           ],
+          server: { deps: { inline: ["convex-test"] } },
         },
       });
       ```
@@ -164,6 +166,8 @@ convex-test library.
     export default defineConfig({
       test: {
         environment: "edge-runtime",
+        // Lets convex-test find your functions with `import.meta.glob`
+        server: { deps: { inline: ["convex-test"] } },
       },
     });
     ```
