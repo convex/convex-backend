@@ -539,14 +539,67 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Create an import job
-         * @description Send multipart form data to upload a whole file in one request. The entire
-         *     multipart request body is limited to 64 MiB by default. For larger files,
-         *     create the job with JSON and upload the file in parts.
+         * Create import
+         * @description Create an import job and get its `importId` to use in the rest of the flow.
+         *     Upload the file in one request or in parts.
          *
-         *     By default, an import job more than 7 days old is marked failed if it is
-         *     still uploading, awaiting confirmation, or starting preparation or
-         *     execution.
+         *     ## Upload the file
+         *
+         *     - **Single request.** Send `multipart/form-data` with the import options as
+         *       text fields and the `file` field last. The whole request, including the
+         *       form fields, is limited to 64 MiB by default. The job starts in
+         *       `preparing`.
+         *     - **Upload in parts.** For larger files, send the import options as
+         *       `application/json`. The job starts in `uploading`.
+         *       1. [Upload each part](/deployment-api/upload-import-part) as raw bytes
+         *          with `PUT /api/v1/imports/{id}/parts/{number}`. Number the parts
+         *          consecutively from 1, up to 10,000. Each part can be up to 64 MiB, and
+         *          every part except the last must be at least 5 MiB. Retrying a part
+         *          number replaces any bytes already uploaded for that number.
+         *       2. [Complete the upload](/deployment-api/complete-import-upload) with
+         *          `POST /api/v1/imports/{id}/complete_upload`. Send the part count
+         *          (`partCount`) and combined size in bytes (`totalBytes`) as JSON to move
+         *          the job to `preparing`.
+         *
+         *     ## Review and run the import
+         *
+         *     1. Poll [`GET /api/v1/imports/{id}`](/deployment-api/get-import). When the
+         *        state reaches `awaiting_confirmation`, review the `plan` for the number
+         *        of documents to add and delete in each table.
+         *     2. Use `POST /api/v1/imports/{id}/confirm` to [confirm the
+         *        import](/deployment-api/confirm-import-job) and move it to `running`.
+         *        Keep polling until the job reaches `completed` or `failed`.
+         *
+         *     To abandon the job, [cancel it](/deployment-api/cancel-import-job) with
+         *     `POST /api/v1/imports/{id}/cancel`. A canceled job reports `failed`.
+         *     By default, a job older than 7 days fails if it is still uploading,
+         *     awaiting confirmation, or about to begin preparation or execution.
+         *
+         *     ## Import options
+         *
+         *     Set the required `format` field to match your file.
+         *
+         *     - `csv` for a single table from a CSV file with a header.
+         *     - `jsonLines` for a single table from a file with one JSON object per line.
+         *     - `zip` for a Convex backup or export ZIP, which can include multiple tables
+         *       and files.
+         *
+         *     See the Data Import guide for [single-table file
+         *     formats](/database/import-export/import#single-table-import) and [backup ZIP
+         *     files](/database/import-export/import#restore-data-from-a-backup-zip-file).
+         *
+         *     Set `tableName` for `csv` and `jsonLines`. Omit it for `zip`, which
+         *     supplies the table names. Set `componentPath` to target a component.
+         *     Omit it to import into the root app.
+         *
+         *     Use `mode` to choose how the import handles existing data.
+         *
+         *     - `requireEmpty` (default) fails if a target table already contains
+         *       documents.
+         *     - `append` adds documents to the target tables and keeps existing documents.
+         *     - `replace` replaces the contents of the target tables.
+         *     - `replaceAll` replaces the contents of the target tables and removes
+         *       documents from all other user tables in the deployment.
          */
         post: operations["create_import"];
         delete?: never;
@@ -564,9 +617,17 @@ export interface paths {
         };
         get?: never;
         /**
-         * Upload or replace a part of an import
-         * @description Different part numbers can upload in parallel. Wait for the response before
-         *     sending another request for the same part number.
+         * Upload import part
+         * @description Send one chunk of the import file as raw bytes (`application/octet-stream`).
+         *     Number the parts consecutively from 1 in file order, up to 10,000. You can
+         *     send different part numbers in any order or in parallel. Each part can be
+         *     up to 64 MiB, and every part except the last must be at least 5 MiB.
+         *
+         *     If a part upload fails or times out, retry with the same part number and
+         *     bytes. Uploading a part number again replaces any bytes already uploaded
+         *     for that number.
+         *
+         *     Once the upload is complete, further part uploads return `409 Conflict`.
          */
         put: operations["upload_import_part"];
         post?: never;
@@ -586,8 +647,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Complete an import upload and start preparation
-         * @description Upload exactly parts 1 through `partCount` before completing. Each part
+         * Complete import upload
+         * @description Complete the upload to start preparing the import.
+         *     Upload exactly parts 1 through `partCount` before completing. Each part
          *     may be up to 64 MiB, and every part except the last must be at least 5 MiB.
          */
         post: operations["complete_import_upload"];
@@ -604,7 +666,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get an import job */
+        /**
+         * Get import
+         * @description Poll `state` from `uploading` (for uploads in parts) through `preparing`,
+         *     `awaiting_confirmation`, and `running`. In `awaiting_confirmation`,
+         *     `plan`, when present, counts existing documents and planned additions and
+         *     deletions per table. While `running`, see `progress.message`.
+         *     Stop polling at `completed` (`result.documentsWritten`) or `failed`
+         *     (`error.message`). Canceled and expired jobs return `200` with state
+         *     `failed`. An unknown ID returns `404`.
+         */
         get: operations["get_import"];
         put?: never;
         post?: never;
@@ -623,7 +694,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Confirm an import job */
+        /**
+         * Confirm import
+         * @description Call this in `awaiting_confirmation` after reviewing the import plan.
+         *     Confirmation starts the import without waiting for it to finish. Keep
+         *     polling [Get import](/deployment-api/get-import) for the result.
+         *     Retrying returns `200` if the job is already `running` or `completed`.
+         *     An `uploading`, `preparing`, or `failed` job returns `409`.
+         */
         post: operations["confirm_import_job"];
         delete?: never;
         options?: never;
@@ -640,7 +718,16 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel an import job */
+        /**
+         * Cancel import
+         * @description Cancel an unfinished import. [Get import](/deployment-api/get-import)
+         *     then reports `failed` with the message `Import canceled`.
+         *     Documents already added by `append` stay in existing tables, and writes
+         *     can continue after cancellation. Other modes make imported documents
+         *     visible only on completion.
+         *     Canceling an already `failed` job returns `200` and keeps its error.
+         *     A `completed` job returns `409`.
+         */
         post: operations["cancel_import_job"];
         delete?: never;
         options?: never;
@@ -1512,7 +1599,7 @@ export interface components {
             message: string;
         };
         /** @enum {string} */
-        ImportFormatArg: "csv" | "jsonLines" | "jsonArray" | "zip";
+        ImportFormatArg: "csv" | "jsonLines" | "zip";
         ImportJob: components["schemas"]["ImportJobState"] & {
             importId: string;
             /** Format: date-time */
@@ -2655,9 +2742,9 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description Required for CSV and JSON imports. Omit for ZIP imports. */
+                    /** @description Required for CSV and JSONLines imports. Omit for ZIP imports. */
                     tableName?: string | null;
-                    /** @description Defaults to the root app. */
+                    /** @description Target component path. Defaults to the root app. */
                     componentPath?: string | null;
                     format: components["schemas"]["ImportFormatArg"];
                     /**
@@ -2673,9 +2760,9 @@ export interface operations {
                      * @enum {string}
                      */
                     mode?: "append" | "replace" | "replaceAll" | "requireEmpty";
-                    /** @description Required for CSV and JSON imports. Omit for ZIP imports. */
+                    /** @description Required for CSV and JSONLines imports. Omit for ZIP imports. */
                     tableName?: string;
-                    /** @description Defaults to the root app. */
+                    /** @description Target component path. Defaults to the root app. */
                     componentPath?: string;
                     /**
                      * Format: binary

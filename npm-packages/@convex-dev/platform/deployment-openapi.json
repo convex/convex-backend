@@ -1181,8 +1181,8 @@
         "tags": [
           "Imports"
         ],
-        "summary": "Create an import job",
-        "description": "Send multipart form data to upload a whole file in one request. The entire\nmultipart request body is limited to 64 MiB by default. For larger files,\ncreate the job with JSON and upload the file in parts.\n\nBy default, an import job more than 7 days old is marked failed if it is\nstill uploading, awaiting confirmation, or starting preparation or\nexecution.",
+        "summary": "Create import",
+        "description": "Create an import job and get its `importId` to use in the rest of the flow.\nUpload the file in one request or in parts.\n\n## Upload the file\n\n- **Single request.** Send `multipart/form-data` with the import options as\n  text fields and the `file` field last. The whole request, including the\n  form fields, is limited to 64 MiB by default. The job starts in\n  `preparing`.\n- **Upload in parts.** For larger files, send the import options as\n  `application/json`. The job starts in `uploading`.\n  1. [Upload each part](/deployment-api/upload-import-part) as raw bytes\n     with `PUT /api/v1/imports/{id}/parts/{number}`. Number the parts\n     consecutively from 1, up to 10,000. Each part can be up to 64 MiB, and\n     every part except the last must be at least 5 MiB. Retrying a part\n     number replaces any bytes already uploaded for that number.\n  2. [Complete the upload](/deployment-api/complete-import-upload) with\n     `POST /api/v1/imports/{id}/complete_upload`. Send the part count\n     (`partCount`) and combined size in bytes (`totalBytes`) as JSON to move\n     the job to `preparing`.\n\n## Review and run the import\n\n1. Poll [`GET /api/v1/imports/{id}`](/deployment-api/get-import). When the\n   state reaches `awaiting_confirmation`, review the `plan` for the number\n   of documents to add and delete in each table.\n2. Use `POST /api/v1/imports/{id}/confirm` to [confirm the\n   import](/deployment-api/confirm-import-job) and move it to `running`.\n   Keep polling until the job reaches `completed` or `failed`.\n\nTo abandon the job, [cancel it](/deployment-api/cancel-import-job) with\n`POST /api/v1/imports/{id}/cancel`. A canceled job reports `failed`.\nBy default, a job older than 7 days fails if it is still uploading,\nawaiting confirmation, or about to begin preparation or execution.\n\n## Import options\n\nSet the required `format` field to match your file.\n\n- `csv` for a single table from a CSV file with a header.\n- `jsonLines` for a single table from a file with one JSON object per line.\n- `zip` for a Convex backup or export ZIP, which can include multiple tables\n  and files.\n\nSee the Data Import guide for [single-table file\nformats](/database/import-export/import#single-table-import) and [backup ZIP\nfiles](/database/import-export/import#restore-data-from-a-backup-zip-file).\n\nSet `tableName` for `csv` and `jsonLines`. Omit it for `zip`, which\nsupplies the table names. Set `componentPath` to target a component.\nOmit it to import into the root app.\n\nUse `mode` to choose how the import handles existing data.\n\n- `requireEmpty` (default) fails if a target table already contains\n  documents.\n- `append` adds documents to the target tables and keeps existing documents.\n- `replace` replaces the contents of the target tables.\n- `replaceAll` replaces the contents of the target tables and removes\n  documents from all other user tables in the deployment.",
         "operationId": "create_import",
         "requestBody": {
           "content": {
@@ -1198,14 +1198,14 @@
                       "string",
                       "null"
                     ],
-                    "description": "Required for CSV and JSON imports. Omit for ZIP imports."
+                    "description": "Required for CSV and JSONLines imports. Omit for ZIP imports."
                   },
                   "componentPath": {
                     "type": [
                       "string",
                       "null"
                     ],
-                    "description": "Defaults to the root app."
+                    "description": "Target component path. Defaults to the root app."
                   },
                   "format": {
                     "$ref": "#/components/schemas/ImportFormatArg"
@@ -1246,11 +1246,11 @@
                   },
                   "tableName": {
                     "type": "string",
-                    "description": "Required for CSV and JSON imports. Omit for ZIP imports."
+                    "description": "Required for CSV and JSONLines imports. Omit for ZIP imports."
                   },
                   "componentPath": {
                     "type": "string",
-                    "description": "Defaults to the root app."
+                    "description": "Target component path. Defaults to the root app."
                   },
                   "file": {
                     "type": "string",
@@ -1313,8 +1313,8 @@
         "tags": [
           "Imports"
         ],
-        "summary": "Upload or replace a part of an import",
-        "description": "Different part numbers can upload in parallel. Wait for the response before\nsending another request for the same part number.",
+        "summary": "Upload import part",
+        "description": "Send one chunk of the import file as raw bytes (`application/octet-stream`).\nNumber the parts consecutively from 1 in file order, up to 10,000. You can\nsend different part numbers in any order or in parallel. Each part can be\nup to 64 MiB, and every part except the last must be at least 5 MiB.\n\nIf a part upload fails or times out, retry with the same part number and\nbytes. Uploading a part number again replaces any bytes already uploaded\nfor that number.\n\nOnce the upload is complete, further part uploads return `409 Conflict`.",
         "operationId": "upload_import_part",
         "parameters": [
           {
@@ -1392,8 +1392,8 @@
         "tags": [
           "Imports"
         ],
-        "summary": "Complete an import upload and start preparation",
-        "description": "Upload exactly parts 1 through `partCount` before completing. Each part\nmay be up to 64 MiB, and every part except the last must be at least 5 MiB.",
+        "summary": "Complete import upload",
+        "description": "Complete the upload to start preparing the import.\nUpload exactly parts 1 through `partCount` before completing. Each part\nmay be up to 64 MiB, and every part except the last must be at least 5 MiB.",
         "operationId": "complete_import_upload",
         "parameters": [
           {
@@ -1475,7 +1475,8 @@
         "tags": [
           "Imports"
         ],
-        "summary": "Get an import job",
+        "summary": "Get import",
+        "description": "Poll `state` from `uploading` (for uploads in parts) through `preparing`,\n`awaiting_confirmation`, and `running`. In `awaiting_confirmation`,\n`plan`, when present, counts existing documents and planned additions and\ndeletions per table. While `running`, see `progress.message`.\nStop polling at `completed` (`result.documentsWritten`) or `failed`\n(`error.message`). Canceled and expired jobs return `200` with state\n`failed`. An unknown ID returns `404`.",
         "operationId": "get_import",
         "parameters": [
           {
@@ -1527,7 +1528,8 @@
         "tags": [
           "Imports"
         ],
-        "summary": "Confirm an import job",
+        "summary": "Confirm import",
+        "description": "Call this in `awaiting_confirmation` after reviewing the import plan.\nConfirmation starts the import without waiting for it to finish. Keep\npolling [Get import](/deployment-api/get-import) for the result.\nRetrying returns `200` if the job is already `running` or `completed`.\nAn `uploading`, `preparing`, or `failed` job returns `409`.",
         "operationId": "confirm_import_job",
         "parameters": [
           {
@@ -1575,7 +1577,8 @@
         "tags": [
           "Imports"
         ],
-        "summary": "Cancel an import job",
+        "summary": "Cancel import",
+        "description": "Cancel an unfinished import. [Get import](/deployment-api/get-import)\nthen reports `failed` with the message `Import canceled`.\nDocuments already added by `append` stay in existing tables, and writes\ncan continue after cancellation. Other modes make imported documents\nvisible only on completion.\nCanceling an already `failed` job returns `200` and keeps its error.\nA `completed` job returns `409`.",
         "operationId": "cancel_import_job",
         "parameters": [
           {
@@ -4241,7 +4244,6 @@
         "enum": [
           "csv",
           "jsonLines",
-          "jsonArray",
           "zip"
         ]
       },

@@ -147,7 +147,15 @@ struct ImportError {
     message: String,
 }
 
-/// Get an import job
+/// Get import
+///
+/// Poll `state` from `uploading` (for uploads in parts) through `preparing`,
+/// `awaiting_confirmation`, and `running`. In `awaiting_confirmation`,
+/// `plan`, when present, counts existing documents and planned additions and
+/// deletions per table. While `running`, see `progress.message`.
+/// Stop polling at `completed` (`result.documentsWritten`) or `failed`
+/// (`error.message`). Canceled and expired jobs return `200` with state
+/// `failed`. An unknown ID returns `404`.
 #[utoipa::path(
     get,
     path = "/imports/{id}",
@@ -222,7 +230,13 @@ pub async fn get_import(
     }))
 }
 
-/// Confirm an import job
+/// Confirm import
+///
+/// Call this in `awaiting_confirmation` after reviewing the import plan.
+/// Confirmation starts the import without waiting for it to finish. Keep
+/// polling [Get import](/deployment-api/get-import) for the result.
+/// Retrying returns `200` if the job is already `running` or `completed`.
+/// An `uploading`, `preparing`, or `failed` job returns `409`.
 #[utoipa::path(
     post,
     path = "/imports/{id}/confirm",
@@ -250,7 +264,15 @@ pub async fn confirm_import_job(
     Ok(StatusCode::OK)
 }
 
-/// Cancel an import job
+/// Cancel import
+///
+/// Cancel an unfinished import. [Get import](/deployment-api/get-import)
+/// then reports `failed` with the message `Import canceled`.
+/// Documents already added by `append` stay in existing tables, and writes
+/// can continue after cancellation. Other modes make imported documents
+/// visible only on completion.
+/// Canceling an already `failed` job returns `200` and keeps its error.
+/// A `completed` job returns `409`.
 #[utoipa::path(
     post,
     path = "/imports/{id}/cancel",
@@ -305,10 +327,11 @@ where
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportQueryArgs {
-    /// Required for CSV and JSON imports. Omit for ZIP imports.
+    /// Required for CSV and JSONLines imports. Omit for ZIP imports.
     table_name: Option<String>,
-    /// Defaults to the root app.
+    /// Target component path. Defaults to the root app.
     component_path: Option<String>,
+    #[schema(value_type = ImportFormatSchema)]
     format: ImportFormatArg,
     #[serde(default)]
     #[schema(inline)]
@@ -341,7 +364,7 @@ pub struct ImportFinishUploadArgs {
     part_tokens: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq, ToSchema)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase")]
 enum ImportFormatArg {
     Csv,
@@ -349,6 +372,18 @@ enum ImportFormatArg {
     JsonArray,
     Zip,
 }
+
+// The public schema lists supported formats while the request parser also
+// accepts the legacy JSON array format.
+#[expect(dead_code)]
+#[derive(ToSchema)]
+#[schema(as = ImportFormatArg, rename_all = "camelCase")]
+enum ImportFormatSchema {
+    Csv,
+    JsonLines,
+    Zip,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ImportResponse {
@@ -396,13 +431,13 @@ fn parse_format_arg(
 #[derive(ToSchema)]
 #[schema(rename_all = "camelCase")]
 struct CreateImportForm {
-    format: ImportFormatArg,
+    format: ImportFormatSchema,
     #[schema(inline, nullable = false)]
     mode: Option<ImportMode>,
-    /// Required for CSV and JSON imports. Omit for ZIP imports.
+    /// Required for CSV and JSONLines imports. Omit for ZIP imports.
     #[schema(nullable = false)]
     table_name: Option<String>,
-    /// Defaults to the root app.
+    /// Target component path. Defaults to the root app.
     #[schema(nullable = false)]
     component_path: Option<String>,
     /// Send this field after all import options.
@@ -410,15 +445,68 @@ struct CreateImportForm {
     file: String,
 }
 
-/// Create an import job
+/// Create import
 ///
-/// Send multipart form data to upload a whole file in one request. The entire
-/// multipart request body is limited to 64 MiB by default. For larger files,
-/// create the job with JSON and upload the file in parts.
+/// Create an import job and get its `importId` to use in the rest of the flow.
+/// Upload the file in one request or in parts.
 ///
-/// By default, an import job more than 7 days old is marked failed if it is
-/// still uploading, awaiting confirmation, or starting preparation or
-/// execution.
+/// ## Upload the file
+///
+/// - **Single request.** Send `multipart/form-data` with the import options as
+///   text fields and the `file` field last. The whole request, including the
+///   form fields, is limited to 64 MiB by default. The job starts in
+///   `preparing`.
+/// - **Upload in parts.** For larger files, send the import options as
+///   `application/json`. The job starts in `uploading`.
+///   1. [Upload each part](/deployment-api/upload-import-part) as raw bytes
+///      with `PUT /api/v1/imports/{id}/parts/{number}`. Number the parts
+///      consecutively from 1, up to 10,000. Each part can be up to 64 MiB, and
+///      every part except the last must be at least 5 MiB. Retrying a part
+///      number replaces any bytes already uploaded for that number.
+///   2. [Complete the upload](/deployment-api/complete-import-upload) with
+///      `POST /api/v1/imports/{id}/complete_upload`. Send the part count
+///      (`partCount`) and combined size in bytes (`totalBytes`) as JSON to move
+///      the job to `preparing`.
+///
+/// ## Review and run the import
+///
+/// 1. Poll [`GET /api/v1/imports/{id}`](/deployment-api/get-import). When the
+///    state reaches `awaiting_confirmation`, review the `plan` for the number
+///    of documents to add and delete in each table.
+/// 2. Use `POST /api/v1/imports/{id}/confirm` to [confirm the
+///    import](/deployment-api/confirm-import-job) and move it to `running`.
+///    Keep polling until the job reaches `completed` or `failed`.
+///
+/// To abandon the job, [cancel it](/deployment-api/cancel-import-job) with
+/// `POST /api/v1/imports/{id}/cancel`. A canceled job reports `failed`.
+/// By default, a job older than 7 days fails if it is still uploading,
+/// awaiting confirmation, or about to begin preparation or execution.
+///
+/// ## Import options
+///
+/// Set the required `format` field to match your file.
+///
+/// - `csv` for a single table from a CSV file with a header.
+/// - `jsonLines` for a single table from a file with one JSON object per line.
+/// - `zip` for a Convex backup or export ZIP, which can include multiple tables
+///   and files.
+///
+/// See the Data Import guide for [single-table file
+/// formats](/database/import-export/import#single-table-import) and [backup ZIP
+/// files](/database/import-export/import#restore-data-from-a-backup-zip-file).
+///
+/// Set `tableName` for `csv` and `jsonLines`. Omit it for `zip`, which
+/// supplies the table names. Set `componentPath` to target a component.
+/// Omit it to import into the root app.
+///
+/// Use `mode` to choose how the import handles existing data.
+///
+/// - `requireEmpty` (default) fails if a target table already contains
+///   documents.
+/// - `append` adds documents to the target tables and keeps existing documents.
+/// - `replace` replaces the contents of the target tables.
+/// - `replaceAll` replaces the contents of the target tables and removes
+///   documents from all other user tables in the deployment.
 #[utoipa::path(
     post,
     path = "/imports",
@@ -531,10 +619,18 @@ async fn create_multipart_import(
 #[schema(format = Binary)]
 struct ImportPartBody(String);
 
-/// Upload or replace a part of an import
+/// Upload import part
 ///
-/// Different part numbers can upload in parallel. Wait for the response before
-/// sending another request for the same part number.
+/// Send one chunk of the import file as raw bytes (`application/octet-stream`).
+/// Number the parts consecutively from 1 in file order, up to 10,000. You can
+/// send different part numbers in any order or in parallel. Each part can be
+/// up to 64 MiB, and every part except the last must be at least 5 MiB.
+///
+/// If a part upload fails or times out, retry with the same part number and
+/// bytes. Uploading a part number again replaces any bytes already uploaded
+/// for that number.
+///
+/// Once the upload is complete, further part uploads return `409 Conflict`.
 #[utoipa::path(
     put,
     path = "/imports/{id}/parts/{number}",
@@ -589,8 +685,9 @@ struct CompleteImportUploadArgs {
     total_bytes: u64,
 }
 
-/// Complete an import upload and start preparation
+/// Complete import upload
 ///
+/// Complete the upload to start preparing the import.
 /// Upload exactly parts 1 through `partCount` before completing. Each part
 /// may be up to 64 MiB, and every part except the last must be at least 5 MiB.
 #[utoipa::path(
