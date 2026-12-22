@@ -1,4 +1,5 @@
 use std::{
+    fmt,
     sync::Arc,
     time::Duration,
 };
@@ -24,10 +25,20 @@ use crate::{
     IsolateHeapStats,
 };
 
-#[derive(Debug)]
 pub enum TerminationReason {
     Isolate(IsolateTerminationReason),
     Context(ContextTerminationReason),
+}
+
+// Format only the variant names so internal logs and Sentry reports never
+// include inner `JsError` or `anyhow::Error` payloads.
+impl fmt::Debug for TerminationReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Isolate(r) => write!(f, "Isolate({})", <&'static str>::from(r)),
+            Self::Context(r) => write!(f, "Context({})", <&'static str>::from(r)),
+        }
+    }
 }
 
 /// An error condition that applies to the entire stack of subfunctions.
