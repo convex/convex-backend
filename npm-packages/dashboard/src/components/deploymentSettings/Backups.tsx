@@ -75,13 +75,13 @@ export function Backups({
   const canDelete = useIsOperationAllowed("DeleteBackups");
   const canConfigurePeriodicCustom = useHasCustomRolePermission(
     team.id,
-    "deployment:backups:configurePeriodic",
+    "deployment:backups:configureSchedule",
     resource,
     builtinAllowed,
   );
   const canDisablePeriodicCustom = useHasCustomRolePermission(
     team.id,
-    "deployment:backups:disablePeriodic",
+    "deployment:backups:disableSchedule",
     resource,
     builtinAllowed,
   );

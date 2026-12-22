@@ -877,13 +877,13 @@ export interface paths {
         /**
          * Set backup schedule
          * @description Creates or replaces the deployment's single schedule. Requires
-         *     `deployment:backups:configurePeriodic`.
+         *     `deployment:backups:configureSchedule`.
          */
         put: operations["set_backup_schedule"];
         post?: never;
         /**
          * Disable backup schedule
-         * @description Requires `deployment:backups:disablePeriodic`.
+         * @description Requires `deployment:backups:disableSchedule`.
          */
         delete: operations["delete_backup_schedule"];
         options?: never;

@@ -689,7 +689,7 @@ pub async fn get_backup_schedule(
 /// Set backup schedule
 ///
 /// Creates or replaces the deployment's single schedule. Requires
-/// `deployment:backups:configurePeriodic`.
+/// `deployment:backups:configureSchedule`.
 #[utoipa::path(
     put,
     path = "/backups/schedule",
@@ -798,7 +798,7 @@ pub async fn set_backup_schedule(
 
 /// Disable backup schedule
 ///
-/// Requires `deployment:backups:disablePeriodic`.
+/// Requires `deployment:backups:disableSchedule`.
 #[utoipa::path(
     delete,
     path = "/backups/schedule",

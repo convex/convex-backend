@@ -65,8 +65,8 @@ const EDIT_DEPLOYMENT_ACTIONS: RoleStatementAction[] = [
   "deployment:backups:view",
   "deployment:backups:create",
   "deployment:backups:import",
-  "deployment:backups:configurePeriodic",
-  "deployment:backups:disablePeriodic",
+  "deployment:backups:configureSchedule",
+  "deployment:backups:disableSchedule",
   "deployment:backups:delete",
   "deployment:backups:download",
 ];

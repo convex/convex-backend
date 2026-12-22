@@ -131,8 +131,8 @@ export const DEPLOYMENT_OP_TO_ACTION: Record<
   ViewIntegrations: "deployment:integrations:view",
   WriteIntegrations: "deployment:integrations:write",
   UseAiGateway: "deployment:aiGateway:use",
-  ConfigurePeriodicBackups: "deployment:backups:configurePeriodic",
-  DisablePeriodicBackups: "deployment:backups:disablePeriodic",
+  ConfigurePeriodicBackups: "deployment:backups:configureSchedule",
+  DisablePeriodicBackups: "deployment:backups:disableSchedule",
   CreateIntegrationIdentityToken: "deployment:integrations:createIdentityToken",
 };
 
@@ -363,8 +363,8 @@ const ACTION_RESOURCE_KIND: Record<RoleStatementAction, ResourceKind> = {
   "deployment:insights:view": "deployment",
   "deployment:backups:create": "deployment",
   "deployment:backups:import": "deployment",
-  "deployment:backups:configurePeriodic": "deployment",
-  "deployment:backups:disablePeriodic": "deployment",
+  "deployment:backups:configureSchedule": "deployment",
+  "deployment:backups:disableSchedule": "deployment",
   "deployment:backups:delete": "deployment",
   "deployment:backups:view": "deployment",
   "deployment:deploy": "deployment",
@@ -533,9 +533,9 @@ function specifierMatches(
 export const BACKUP_ACTION_ALIASES: Partial<
   Record<RoleStatementAction, string>
 > = {
-  "deployment:backups:configurePeriodic":
-    "deployment:backups:configureSchedule",
-  "deployment:backups:disablePeriodic": "deployment:backups:disableSchedule",
+  "deployment:backups:configureSchedule":
+    "deployment:backups:configurePeriodic",
+  "deployment:backups:disableSchedule": "deployment:backups:disablePeriodic",
 };
 
 function actionMatches(

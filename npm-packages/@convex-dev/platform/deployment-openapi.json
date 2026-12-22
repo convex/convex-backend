@@ -2023,7 +2023,7 @@
           "Backups"
         ],
         "summary": "Set backup schedule",
-        "description": "Creates or replaces the deployment's single schedule. Requires\n`deployment:backups:configurePeriodic`.",
+        "description": "Creates or replaces the deployment's single schedule. Requires\n`deployment:backups:configureSchedule`.",
         "operationId": "set_backup_schedule",
         "requestBody": {
           "content": {
@@ -2154,7 +2154,7 @@
           "Backups"
         ],
         "summary": "Disable backup schedule",
-        "description": "Requires `deployment:backups:disablePeriodic`.",
+        "description": "Requires `deployment:backups:disableSchedule`.",
         "operationId": "delete_backup_schedule",
         "responses": {
           "200": {

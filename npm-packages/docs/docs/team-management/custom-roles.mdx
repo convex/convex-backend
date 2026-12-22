@@ -264,7 +264,8 @@ of a custom role definition, use that project's ID instead.
 ## JSON Schema
 
 The following [JSON Schema](https://json-schema.org/) represents the shape of
-valid Custom Roles.
+valid Custom Roles. Use the Schedule permission names for new roles. The schema
+also accepts the Periodic aliases.
 
 ```json
 {
@@ -376,7 +377,9 @@ valid Custom Roles.
                       "deployment:insights:view",
                       "deployment:backups:create",
                       "deployment:backups:import",
+                      "deployment:backups:configureSchedule",
                       "deployment:backups:configurePeriodic",
+                      "deployment:backups:disableSchedule",
                       "deployment:backups:disablePeriodic",
                       "deployment:backups:delete",
                       "deployment:backups:view",

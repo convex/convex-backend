@@ -4124,8 +4124,8 @@
                 "deployment:usageLimits:write",
                 "deployment:usage:view",
                 "deployment:aiGateway:use",
-                "deployment:backups:configurePeriodic",
-                "deployment:backups:disablePeriodic",
+                "deployment:backups:configureSchedule",
+                "deployment:backups:disableSchedule",
                 "deployment:integrations:createIdentityToken"
               ]
             },
@@ -4508,8 +4508,8 @@
                 "deployment:usageLimits:write",
                 "deployment:usage:view",
                 "deployment:aiGateway:use",
-                "deployment:backups:configurePeriodic",
-                "deployment:backups:disablePeriodic",
+                "deployment:backups:configureSchedule",
+                "deployment:backups:disableSchedule",
                 "deployment:integrations:createIdentityToken"
               ]
             },
@@ -5215,8 +5215,8 @@
           "deployment:insights:view",
           "deployment:backups:create",
           "deployment:backups:import",
-          "deployment:backups:configurePeriodic",
-          "deployment:backups:disablePeriodic",
+          "deployment:backups:configureSchedule",
+          "deployment:backups:disableSchedule",
           "deployment:backups:delete",
           "deployment:backups:view",
           "sso:enable",
