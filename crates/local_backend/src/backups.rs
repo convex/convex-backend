@@ -525,7 +525,7 @@ pub fn require_deployment_backup(export: &Export) -> anyhow::Result<()> {
         export.requestor() == ExportRequestor::CloudBackup && export.component().is_root(),
         ErrorMetadata::bad_request(
             "BackupNotRestorable",
-            "Only deployment-wide cloud backups can be restored.",
+            "Only deployment-wide backups can be restored.",
         ),
     );
     Ok(())

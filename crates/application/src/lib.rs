@@ -1882,7 +1882,7 @@ impl<RT: Runtime> Application<RT> {
                     ErrorMetadata::bad_request(
                         "MaxCloudBackupsReached",
                         format!(
-                            "You have reached the maximum number of cloud backups ({max_backups}) \
+                            "You have reached the maximum number of backups ({max_backups}) \
                              allowed for your deployment, please delete some old backups first."
                         ),
                     ),

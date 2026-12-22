@@ -80,8 +80,8 @@ impl<'a, RT: Runtime> BackendInfoModel<'a, RT> {
             .await?
             .and_then(|bi| bi.max_cloud_backups)
             .context(ErrorMetadata::forbidden(
-                "CloudBackupEntitlementUnavailable",
-                "Cloud backup entitlement is unavailable for this deployment.",
+                "BackupEntitlementUnavailable",
+                "Backup entitlement is unavailable for this deployment.",
             ))
     }
 
