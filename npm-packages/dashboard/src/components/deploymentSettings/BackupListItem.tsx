@@ -20,7 +20,10 @@ import { Modal } from "@ui/Modal";
 import { Checkbox } from "@ui/Checkbox";
 import { Menu, MenuItem } from "@ui/Menu";
 import { useContext, useEffect, useId, useRef, useState } from "react";
-import { PlatformDeploymentResponse } from "@convex-dev/platform/managementApi";
+import {
+  PlatformDeploymentResponse,
+  type RoleStatementAction,
+} from "@convex-dev/platform/managementApi";
 import { ProjectDetails } from "generatedApi";
 import { useDeploymentByName } from "api/deployments";
 import { useTeamMembers } from "api/teams";
@@ -64,6 +67,7 @@ export function BackupListItem({
   targetDeployment,
   canCreate,
   canImport,
+  missingSourcePermission,
   canDelete,
   downloadZipExport,
   maxCloudBackups,
@@ -81,6 +85,7 @@ export function BackupListItem({
   targetDeployment: PlatformDeploymentResponse;
   canCreate: boolean;
   canImport: boolean;
+  missingSourcePermission?: RoleStatementAction;
   canDelete: boolean;
   downloadZipExport: (snapshotId: Id<"_exports">) => Promise<void>;
   maxCloudBackups: number;
@@ -267,6 +272,7 @@ export function BackupListItem({
                     someBackupInProgress ||
                     targetBackupStatusUnavailable ||
                     !canImport ||
+                    !!missingSourcePermission ||
                     restoreBlockedByDedicated
                   }
                   tipSide="left"
@@ -286,7 +292,12 @@ export function BackupListItem({
                                 )
                               : targetBackupStatusUnavailable
                                 ? "Could not determine the destination deployment's backup status yet."
-                                : undefined
+                                : missingSourcePermission
+                                  ? permissionDeniedTip(
+                                      "You do not have permission to restore backups from the source deployment.",
+                                      missingSourcePermission,
+                                    )
+                                  : undefined
                   }
                 >
                   Restore

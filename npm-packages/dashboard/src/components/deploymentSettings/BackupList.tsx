@@ -1,4 +1,7 @@
-import { PlatformDeploymentResponse } from "@convex-dev/platform/managementApi";
+import {
+  PlatformDeploymentResponse,
+  type RoleStatementAction,
+} from "@convex-dev/platform/managementApi";
 import { ArchiveIcon } from "@radix-ui/react-icons";
 import { useContext, useState } from "react";
 import {
@@ -233,12 +236,17 @@ function SourceBackupRows({
     resource,
     nonAdminCanWrite,
   );
+  const canDownload = useHasCustomRolePermission(
+    project?.teamId,
+    "deployment:backups:download",
+    resource,
+    true,
+  );
 
   if (error || (!isWebSocketConnected && connectionRetries >= 2)) {
     return <BackupListError error={error} />;
   }
   if (!backups) return <Loading />;
-  const canImportFromSource = isAdmin || canImport === true;
   return (
     <BackupListForDeployment
       {...listProps}
@@ -246,7 +254,15 @@ function SourceBackupRows({
       isDirectList
       sourceConnection={sourceConnection}
       canDelete={isAdmin || canDelete === true}
-      canImport={listProps.canImport && canImportFromSource}
+      missingSourcePermission={
+        isAdmin
+          ? undefined
+          : canImport !== true
+            ? "deployment:backups:import"
+            : canDownload !== true
+              ? "deployment:backups:download"
+              : undefined
+      }
     />
   );
 }
@@ -270,6 +286,7 @@ function BackupListForDeployment({
   restoring,
   canCreate,
   canImport,
+  missingSourcePermission,
   canDelete,
   maxCloudBackups,
   sourceConnection,
@@ -277,6 +294,7 @@ function BackupListForDeployment({
 }: BackupRowsProps & {
   backups: BackupResponse[];
   isDirectList: boolean;
+  missingSourcePermission?: RoleStatementAction;
   sourceConnection?: ConnectedDeployment;
 }) {
   const existingCloudBackup = useQuery(
@@ -333,6 +351,7 @@ function BackupListForDeployment({
           downloadZipExport={downloadZipExport}
           canCreate={canCreate}
           canImport={canImport}
+          missingSourcePermission={missingSourcePermission}
           canDelete={canDelete}
           sourceConnection={sourceConnection}
           restoreDeploymentBackup={restoreDeploymentBackup}
