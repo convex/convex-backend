@@ -6,7 +6,6 @@ import { stringifyValue } from "@common/lib/stringifyValue";
 import {
   PlatformDeploymentResponse,
   AuditLogEventResponse,
-  RoleStatementAction,
 } from "@convex-dev/platform/managementApi";
 import { TeamResponse, MemberResponse } from "generatedApi";
 import { AuditLogAction } from "api/auditLog";
@@ -22,7 +21,6 @@ import { DeployKeyLink } from "elements/DeployKeyLink";
 import { HelpTooltip } from "@ui/HelpTooltip";
 import { formatUsd } from "@common/lib/utils";
 import { useProjectById } from "api/projects";
-import { BACKUP_ACTION_ALIASES } from "lib/permissions";
 
 // TODO: Figure out how to get typing on metadata in
 // big brain
@@ -73,10 +71,7 @@ export function AuditLogItem({
             members={members}
           />{" "}
           <EntryAction
-            action={
-              (BACKUP_ACTION_ALIASES[entry.action as RoleStatementAction] ??
-                entry.action) as AuditLogAction
-            }
+            action={entry.action}
             metadata={entry.metadata as AuditLogEntryMetadata}
             team={team}
             members={members}
@@ -574,6 +569,8 @@ function EntryAction({
           from the backup <BackupIdentifier backup={metadata.current?.backup} />
         </span>
       );
+    case "deployment:backups:configureSchedule":
+    case "deployment:backups:disableSchedule":
     case "deployment:backups:configurePeriodic":
     case "deployment:backups:disablePeriodic": {
       if (

@@ -1,5 +1,6 @@
 import { Combobox, Option } from "@ui/Combobox";
 import { DateRangePicker } from "@common/elements/DateRangePicker";
+import { AuditLogEventResponse } from "@convex-dev/platform/managementApi";
 import { endOfToday, startOfDay } from "date-fns";
 import sortBy from "lodash/sortBy";
 import type { DateRange } from "react-day-picker";
@@ -49,8 +50,8 @@ const AUDIT_LOG_ACTIONS = [
   "deployment:customDomain:delete",
   "deployment:backups:create",
   "deployment:backups:import",
-  "deployment:backups:configurePeriodic",
-  "deployment:backups:disablePeriodic",
+  "deployment:backups:configureSchedule",
+  "deployment:backups:disableSchedule",
   "deployment:backups:delete",
   "member:invite",
   "member:cancelInvitation",
@@ -93,12 +94,12 @@ const AUDIT_LOG_ACTIONS = [
   "customRole:delete",
   "agent:authorize",
   "agent:delete",
-] as const satisfies readonly AuditLogAction[];
+] as const satisfies readonly AuditLogEventResponse["action"][];
 
 // Assert that AUDIT_LOG_ACTIONS is exhaustive
 type AssertSubset<Sub extends Super, Super> = Sub;
 type _AllActionsListed = AssertSubset<
-  AuditLogAction,
+  AuditLogEventResponse["action"],
   (typeof AUDIT_LOG_ACTIONS)[number]
 >;
 

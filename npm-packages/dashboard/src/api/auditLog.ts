@@ -8,12 +8,8 @@ import {
 import { managementApiClient } from "api/api";
 import { useAuthHeader } from "hooks/fetching";
 
-// Older big-brain builds require the Periodic names when filtering.
-export type AuditLogAction = Exclude<
-  operations["list audit log events"]["parameters"]["query"]["action"],
-  | undefined
-  | "deployment:backups:configureSchedule"
-  | "deployment:backups:disableSchedule"
+export type AuditLogAction = NonNullable<
+  operations["list audit log events"]["parameters"]["query"]["action"]
 >;
 
 const useInfinite = createInfiniteHook(managementApiClient, "management-api");
