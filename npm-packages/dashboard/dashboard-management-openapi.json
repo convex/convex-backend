@@ -1347,6 +1347,45 @@
         }
       }
     },
+    "/teams/{team_id}/integrations/{integration}/health": {
+      "get": {
+        "operationId": "get_team_integration_health",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "description": "Team ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "integration",
+            "in": "path",
+            "description": "Integration slug, e.g. `daytona`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationLinkHealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/teams/{team_id}/integrations/{integration}/unlink": {
       "post": {
         "operationId": "unlink_team_integration",
@@ -5451,6 +5490,47 @@
         "properties": {
           "hasFailedPayment": {
             "type": "boolean"
+          }
+        }
+      },
+      "IntegrationHealthStatusResponse": {
+        "type": "string",
+        "enum": [
+          "healthy",
+          "warning",
+          "blocked"
+        ]
+      },
+      "IntegrationLinkHealthResponse": {
+        "type": "object",
+        "required": [
+          "link",
+          "status"
+        ],
+        "properties": {
+          "link": {
+            "$ref": "#/components/schemas/IntegrationLinkResponse"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IntegrationHealthStatusResponse"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actionUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

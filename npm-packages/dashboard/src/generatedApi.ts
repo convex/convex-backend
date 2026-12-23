@@ -788,6 +788,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{team_id}/integrations/{integration}/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_team_integration_health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{team_id}/integrations/{integration}/unlink": {
         parameters: {
             query?: never;
@@ -2475,6 +2491,15 @@ export interface components {
         HasFailedPaymentResponse: {
             hasFailedPayment: boolean;
         };
+        /** @enum {string} */
+        IntegrationHealthStatusResponse: "healthy" | "warning" | "blocked";
+        IntegrationLinkHealthResponse: {
+            link: components["schemas"]["IntegrationLinkResponse"];
+            status: components["schemas"]["IntegrationHealthStatusResponse"];
+            message?: string | null;
+            reason?: string | null;
+            actionUrl?: string | null;
+        };
         IntegrationLinkResponse: {
             integration: string;
             status: components["schemas"]["IntegrationLinkStatusResponse"];
@@ -3339,6 +3364,8 @@ export type GetSpendingLimitsResponse = components['schemas']['GetSpendingLimits
 export type GroupRoleMappingResponse = components['schemas']['GroupRoleMappingResponse'];
 export type HasAssociatedWorkOsTeamResponse = components['schemas']['HasAssociatedWorkOSTeamResponse'];
 export type HasFailedPaymentResponse = components['schemas']['HasFailedPaymentResponse'];
+export type IntegrationHealthStatusResponse = components['schemas']['IntegrationHealthStatusResponse'];
+export type IntegrationLinkHealthResponse = components['schemas']['IntegrationLinkHealthResponse'];
 export type IntegrationLinkResponse = components['schemas']['IntegrationLinkResponse'];
 export type IntegrationLinkStatusResponse = components['schemas']['IntegrationLinkStatusResponse'];
 export type InvitationEligibleEmailsResponse = components['schemas']['InvitationEligibleEmailsResponse'];
@@ -4575,6 +4602,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeamIntegrationsResponse"];
+                };
+            };
+        };
+    };
+    get_team_integration_health: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Team ID */
+                team_id: number;
+                /** @description Integration slug, e.g. `daytona` */
+                integration: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationLinkHealthResponse"];
                 };
             };
         };
