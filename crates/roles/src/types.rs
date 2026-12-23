@@ -989,11 +989,11 @@ pub enum RoleStatementAction {
     ImportBackups,
     #[serde(rename = "deployment:backups:configureSchedule")]
     #[serde(alias = "deployment:backups:configurePeriodic")]
-    #[strum(serialize = "deployment:backups:configurePeriodic")]
+    #[strum(serialize = "deployment:backups:configureSchedule")]
     ConfigurePeriodicBackups,
     #[serde(rename = "deployment:backups:disableSchedule")]
     #[serde(alias = "deployment:backups:disablePeriodic")]
-    #[strum(serialize = "deployment:backups:disablePeriodic")]
+    #[strum(serialize = "deployment:backups:disableSchedule")]
     DisablePeriodicBackups,
     #[serde(rename = "deployment:backups:delete")]
     #[strum(serialize = "deployment:backups:delete")]

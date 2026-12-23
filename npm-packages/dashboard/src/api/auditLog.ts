@@ -3,11 +3,18 @@ import { createInfiniteHook } from "swr-openapi";
 import {
   AuditLogEventResponse,
   ListAuditLogEventsResponse,
+  operations,
 } from "@convex-dev/platform/managementApi";
 import { managementApiClient } from "api/api";
 import { useAuthHeader } from "hooks/fetching";
 
-export type AuditLogAction = AuditLogEventResponse["action"];
+// Older big-brain builds require the Periodic names when filtering.
+export type AuditLogAction = Exclude<
+  operations["list audit log events"]["parameters"]["query"]["action"],
+  | undefined
+  | "deployment:backups:configureSchedule"
+  | "deployment:backups:disableSchedule"
+>;
 
 const useInfinite = createInfiniteHook(managementApiClient, "management-api");
 
