@@ -34,6 +34,7 @@ use common::{
     knobs::CLOUD_BACKUP_DEFAULT_EXPIRATION,
     runtime::Runtime,
     types::{
+        is_daily_or_weekly_backup_schedule,
         Backup,
         BackupBase,
         BackupScheduleBody,
@@ -754,6 +755,15 @@ pub async fn set_backup_schedule(
     let mut model = BackupScheduleModel::new(&mut tx);
     let existing_document = model.get().await?;
     let existing = existing_document.as_deref().map(|document| &**document);
+    if !existing.is_some_and(|schedule| schedule.cronspec == cronspec)
+        && !is_daily_or_weekly_backup_schedule(&cronspec)
+    {
+        return Err(anyhow::anyhow!(ErrorMetadata::bad_request(
+            "InvalidCronspec",
+            "Backup schedules must run daily or weekly",
+        ))
+        .into());
+    }
     let now = app.runtime().generate_timestamp()?;
     let mut schedule = BackupSchedule {
         cronspec,

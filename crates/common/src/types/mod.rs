@@ -72,6 +72,7 @@ pub use backend_state::{
     UserStopState,
 };
 pub use backups::{
+    is_daily_or_weekly_backup_schedule,
     Backup,
     BackupBase,
     BackupScheduleBody,

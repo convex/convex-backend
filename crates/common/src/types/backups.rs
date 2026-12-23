@@ -293,6 +293,10 @@ impl From<BackupScheduleResponse> for BackupScheduleBody {
     }
 }
 
+pub fn is_daily_or_weekly_backup_schedule(cronspec: &str) -> bool {
+    describe_cron_schedule(cronspec).is_some()
+}
+
 fn describe_cron_schedule(
     cronspec: &str,
 ) -> Option<(BackupScheduleRecurrence, BackupScheduleTime)> {
