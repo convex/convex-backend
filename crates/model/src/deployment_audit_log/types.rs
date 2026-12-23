@@ -289,6 +289,19 @@ pub enum DeploymentAuditLogEvent {
         table_names_deleted: BTreeMap<ComponentPath, Vec<TableName>>,
         table_count_deleted: u64,
     },
+    RequestSnapshotImport {
+        id: String,
+        component: ComponentPath,
+        import_mode: ImportMode,
+        import_format: ImportFormat,
+        requestor: ImportRequestor,
+    },
+    ConfirmSnapshotImport {
+        id: String,
+    },
+    CancelSnapshotImport {
+        id: String,
+    },
     DeleteScheduledJobsTable {
         component_id: Option<String>,
         component: ComponentPath,
@@ -616,6 +629,21 @@ impl DeploymentAuditLogEvent {
                 )
             },
             DeploymentAuditLogEvent::ClearTables => obj!(),
+            DeploymentAuditLogEvent::RequestSnapshotImport {
+                id,
+                component,
+                import_mode,
+                import_format,
+                requestor,
+            } => obj!(
+                "id" => id,
+                "component" => component.serialize(),
+                "import_mode" => import_mode.to_string(),
+                "import_format" => ConvexObject::try_from(import_format)?,
+                "requestor" => ConvexObject::try_from(requestor)?,
+            ),
+            DeploymentAuditLogEvent::ConfirmSnapshotImport { id }
+            | DeploymentAuditLogEvent::CancelSnapshotImport { id } => obj!("id" => id),
             DeploymentAuditLogEvent::DeleteScheduledJobsTable {
                 component_id,
                 component,
@@ -1098,6 +1126,21 @@ impl TryFrom<ConvexObject> for DeploymentAuditLogEvent {
                     table_names_deleted,
                     table_count_deleted: remove_int64(&mut fields, "table_count_deleted")? as u64,
                 }
+            },
+            "request_snapshot_import" => DeploymentAuditLogEvent::RequestSnapshotImport {
+                id: remove_string(&mut fields, "id")?,
+                component: ComponentPath::deserialize(
+                    remove_nullable_string(&mut fields, "component")?.as_deref(),
+                )?,
+                import_mode: remove_string(&mut fields, "import_mode")?.parse()?,
+                import_format: remove_object(&mut fields, "import_format")?,
+                requestor: remove_object(&mut fields, "requestor")?,
+            },
+            "confirm_snapshot_import" => DeploymentAuditLogEvent::ConfirmSnapshotImport {
+                id: remove_string(&mut fields, "id")?,
+            },
+            "cancel_snapshot_import" => DeploymentAuditLogEvent::CancelSnapshotImport {
+                id: remove_string(&mut fields, "id")?,
             },
             "delete_scheduled_jobs_table" => {
                 let component_id = remove_nullable_string(&mut fields, "component_id")?;

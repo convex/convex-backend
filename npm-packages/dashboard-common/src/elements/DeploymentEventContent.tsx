@@ -125,6 +125,16 @@ export function DeploymentEventContent({
       body = <SnapshotImportContent event={event} />;
       break;
 
+    case "request_snapshot_import":
+    case "confirm_snapshot_import":
+    case "cancel_snapshot_import":
+      body = (
+        <span>
+          Import ID <Variable variableName={event.metadata.id} />
+        </span>
+      );
+      break;
+
     case "update_usage_limit":
       body = UsageLimitUpdateBody({ event });
       break;
@@ -429,6 +439,17 @@ export function ActionText({ event }: { event: DeploymentAuditLogEvent }) {
       }
       return <span>imported a snapshot from a {format} file</span>;
     }
+
+    case "request_snapshot_import":
+      return event.metadata.requestor.type === "snapshotImport"
+        ? "requested a snapshot import"
+        : "requested a backup restore";
+
+    case "confirm_snapshot_import":
+      return "confirmed a snapshot import";
+
+    case "cancel_snapshot_import":
+      return "canceled a snapshot import";
 
     case "delete_scheduled_jobs_table":
       return (

@@ -2978,6 +2978,7 @@ impl<RT: Runtime> Application<RT> {
     pub async fn import_finish_upload(
         &self,
         identity: Identity,
+        request_metadata: RequestMetadata,
         format: ImportFormat,
         mode: ImportMode,
         component_path: ComponentPath,
@@ -2991,6 +2992,7 @@ impl<RT: Runtime> Application<RT> {
         start_stored_import(
             self,
             identity,
+            request_metadata,
             format,
             mode,
             component_path,
@@ -3914,6 +3916,37 @@ impl<RT: Runtime> Application<RT> {
             .insert(events.clone(), &request_metadata)
             .await?;
         Ok((t, events))
+    }
+
+    async fn execute_with_audit_log_events_and_overloaded_retries<'a, F, T>(
+        &self,
+        identity: Identity,
+        request_metadata: RequestMetadata,
+        write_source: impl Into<WriteSource>,
+        f: F,
+    ) -> anyhow::Result<T>
+    where
+        F: Send + Sync,
+        T: Send,
+        F: for<'b> Fn(
+            &'b mut Transaction<RT>,
+        )
+            -> ShortBoxFuture<'b, 'a, anyhow::Result<(T, Vec<DeploymentAuditLogEvent>)>>,
+    {
+        let (ts, (value, events), _) = self
+            .database
+            .execute_with_overloaded_retries(
+                identity,
+                FunctionUsageTracker::new(),
+                write_source,
+                |tx| {
+                    Self::insert_deployment_audit_log_events(tx, &f, request_metadata.clone())
+                        .into()
+                },
+            )
+            .await?;
+        Self::send_audit_logs(&self.log_manager_client, events, ts)?;
+        Ok(value)
     }
 
     /// [`Self::execute_audited_with_occ_retries`] with the default OCC retry

@@ -516,6 +516,7 @@ impl<RT: Runtime> SnapshotImportExecutor<RT> {
 pub async fn start_stored_import<RT: Runtime>(
     application: &Application<RT>,
     identity: Identity,
+    request_metadata: RequestMetadata,
     format: ImportFormat,
     mode: ImportMode,
     component_path: ComponentPath,
@@ -523,16 +524,15 @@ pub async fn start_stored_import<RT: Runtime>(
     requestor: ImportRequestor,
 ) -> anyhow::Result<DeveloperDocumentId> {
     identity.require_operation(DeploymentOp::ImportBackups)?;
-    let (_, id, _) = application
-        .database
-        .execute_with_overloaded_retries(
+    // Creating an import requires the original identity to be an admin or system.
+    application
+        .execute_with_audit_log_events_and_overloaded_retries(
             identity,
-            FunctionUsageTracker::new(),
+            request_metadata,
             "snapshot_import_store_uploaded",
             |tx| {
                 async {
-                    let mut model = SnapshotImportModel::new(tx);
-                    model
+                    let id = SnapshotImportModel::new(tx)
                         .start_import(
                             format.clone(),
                             mode,
@@ -540,18 +540,29 @@ pub async fn start_stored_import<RT: Runtime>(
                             fq_object_key.clone(),
                             requestor.clone(),
                         )
-                        .await
+                        .await?;
+                    let event =
+                        (!matches!(requestor, ImportRequestor::CloudRestore { .. })).then(|| {
+                            DeploymentAuditLogEvent::RequestSnapshotImport {
+                                id: id.encode(),
+                                component: component_path.clone(),
+                                import_mode: mode,
+                                import_format: format.clone(),
+                                requestor: requestor.clone(),
+                            }
+                        });
+                    Ok((id, event.into_iter().collect()))
                 }
                 .into()
             },
         )
-        .await?;
-    Ok(id)
+        .await
 }
 
 pub async fn start_upload<RT: Runtime>(
     application: &Application<RT>,
     identity: Identity,
+    request_metadata: RequestMetadata,
     format: ImportFormat,
     mode: ImportMode,
     component_path: ComponentPath,
@@ -559,28 +570,36 @@ pub async fn start_upload<RT: Runtime>(
     let upload_token = application
         .start_upload_for_snapshot_import(identity.clone())
         .await?;
-    let (_, id, _) = application
-        .database
-        .execute_with_overloaded_retries(
+    application
+        .execute_with_audit_log_events_and_overloaded_retries(
             identity,
-            FunctionUsageTracker::new(),
+            request_metadata,
             "snapshot_import_start_upload",
             |tx| {
                 async {
-                    SnapshotImportModel::new(tx)
+                    let id = SnapshotImportModel::new(tx)
                         .start_upload(
                             format.clone(),
                             mode,
                             component_path.clone(),
                             upload_token.clone(),
                         )
-                        .await
+                        .await?;
+                    Ok((
+                        id,
+                        vec![DeploymentAuditLogEvent::RequestSnapshotImport {
+                            id: id.encode(),
+                            component: component_path.clone(),
+                            import_mode: mode,
+                            import_format: format.clone(),
+                            requestor: ImportRequestor::SnapshotImport,
+                        }],
+                    ))
                 }
                 .into()
             },
         )
-        .await?;
-    Ok(id)
+        .await
 }
 
 pub async fn upload_part<RT: Runtime>(
@@ -718,51 +737,63 @@ pub async fn complete_upload<RT: Runtime>(
 pub async fn perform_import<RT: Runtime>(
     application: &Application<RT>,
     identity: Identity,
+    request_metadata: RequestMetadata,
     import_id: DeveloperDocumentId,
 ) -> anyhow::Result<()> {
-    identity.require_operation(DeploymentOp::ImportBackups)?;
     application
-        .database
-        .execute_with_overloaded_retries(
-            identity,
-            FunctionUsageTracker::new(),
+        .execute_with_audit_log_events_and_overloaded_retries(
+            import_transition_actor(identity)?,
+            request_metadata,
             "snapshot_import_perform",
             |tx| {
                 async {
-                    let mut import_model = SnapshotImportModel::new(tx);
-                    import_model.confirm_import(import_id).await?;
-                    Ok(())
+                    let changed = SnapshotImportModel::new(tx)
+                        .confirm_import(import_id)
+                        .await?;
+                    let event = changed.then(|| DeploymentAuditLogEvent::ConfirmSnapshotImport {
+                        id: import_id.encode(),
+                    });
+                    Ok(((), event.into_iter().collect()))
                 }
                 .into()
             },
         )
-        .await?;
-    Ok(())
+        .await
 }
 
 pub async fn cancel_import<RT: Runtime>(
     application: &Application<RT>,
     identity: Identity,
+    request_metadata: RequestMetadata,
     import_id: DeveloperDocumentId,
 ) -> anyhow::Result<()> {
-    identity.require_operation(DeploymentOp::ImportBackups)?;
     application
-        .database
-        .execute_with_overloaded_retries(
-            identity,
-            FunctionUsageTracker::new(),
+        .execute_with_audit_log_events_and_overloaded_retries(
+            import_transition_actor(identity)?,
+            request_metadata,
             "snapshot_import_cancel",
             |tx| {
                 async {
-                    let mut import_model = SnapshotImportModel::new(tx);
-                    import_model.cancel_import(import_id).await?;
-                    Ok(())
+                    let changed = SnapshotImportModel::new(tx)
+                        .cancel_import(import_id)
+                        .await?;
+                    let event = changed.then(|| DeploymentAuditLogEvent::CancelSnapshotImport {
+                        id: import_id.encode(),
+                    });
+                    Ok(((), event.into_iter().collect()))
                 }
                 .into()
             },
         )
-        .await?;
-    Ok(())
+        .await
+}
+
+fn import_transition_actor(identity: Identity) -> anyhow::Result<Identity> {
+    identity.require_operation(DeploymentOp::ImportBackups)?;
+    Ok(match identity {
+        Identity::ActingUser(admin, _) => Identity::DeploymentAdmin(admin),
+        identity => identity,
+    })
 }
 
 async fn wait_for_import_worker<RT: Runtime>(
@@ -803,6 +834,7 @@ async fn wait_for_import_worker<RT: Runtime>(
 pub async fn do_import<RT: Runtime>(
     application: &Application<RT>,
     identity: Identity,
+    request_metadata: RequestMetadata,
     format: ImportFormat,
     mode: ImportMode,
     component_path: ComponentPath,
@@ -812,6 +844,7 @@ pub async fn do_import<RT: Runtime>(
     do_import_from_object_key(
         application,
         identity,
+        request_metadata,
         format,
         mode,
         component_path,
@@ -823,6 +856,7 @@ pub async fn do_import<RT: Runtime>(
 pub async fn do_import_from_object_key<RT: Runtime>(
     application: &Application<RT>,
     identity: Identity,
+    request_metadata: RequestMetadata,
     format: ImportFormat,
     mode: ImportMode,
     component_path: ComponentPath,
@@ -831,6 +865,7 @@ pub async fn do_import_from_object_key<RT: Runtime>(
     let import_id = start_stored_import(
         application,
         identity.clone(),
+        request_metadata.clone(),
         format,
         mode,
         component_path,
@@ -853,7 +888,7 @@ pub async fn do_import_from_object_key<RT: Runtime>(
         },
     }
 
-    perform_import(application, identity.clone(), import_id).await?;
+    perform_import(application, identity.clone(), request_metadata, import_id).await?;
 
     let snapshot_import = wait_for_import_worker(application, identity.clone(), import_id).await?;
     match &snapshot_import.state {

@@ -247,7 +247,7 @@ impl<'a, RT: Runtime> SnapshotImportModel<'a, RT> {
         .await
     }
 
-    pub async fn confirm_import(&mut self, id: DeveloperDocumentId) -> anyhow::Result<()> {
+    pub async fn confirm_import(&mut self, id: DeveloperDocumentId) -> anyhow::Result<bool> {
         let current_state = self.must_get(id).await?.into_value().state;
         match current_state {
             ImportState::WaitingForConfirmation { .. } => {
@@ -255,10 +255,11 @@ impl<'a, RT: Runtime> SnapshotImportModel<'a, RT> {
                     progress_message: "Importing".to_string(),
                     checkpoint_messages: vec![],
                 })
-                .await
+                .await?;
+                Ok(true)
             },
             // The CLI prompt may still be open after the dashboard confirms the import.
-            ImportState::InProgress { .. } | ImportState::Completed { .. } => Ok(()),
+            ImportState::InProgress { .. } | ImportState::Completed { .. } => Ok(false),
             ImportState::Uploading { .. } => anyhow::bail!(ErrorMetadata::conflict(
                 "CannotConfirmImport",
                 "Cannot confirm an import that is still uploading"
@@ -274,22 +275,22 @@ impl<'a, RT: Runtime> SnapshotImportModel<'a, RT> {
         }
     }
 
-    pub async fn cancel_import(&mut self, id: DeveloperDocumentId) -> anyhow::Result<()> {
+    pub async fn cancel_import(&mut self, id: DeveloperDocumentId) -> anyhow::Result<bool> {
         let current_state = self.must_get(id).await?.into_value().state;
         match current_state {
             ImportState::Uploading { .. }
             | ImportState::Uploaded
             | ImportState::WaitingForConfirmation { .. }
             | ImportState::InProgress { .. } => {
-                self.fail_import(id, "Import canceled".to_string()).await?
+                self.fail_import(id, "Import canceled".to_string()).await?;
+                Ok(true)
             },
             ImportState::Completed { .. } => anyhow::bail!(ErrorMetadata::conflict(
                 "CannotCancelImport",
                 "Cannot cancel an import that has completed"
             )),
-            ImportState::Failed(_) => {},
+            ImportState::Failed(_) => Ok(false),
         }
-        Ok(())
     }
 
     pub async fn upload_token(

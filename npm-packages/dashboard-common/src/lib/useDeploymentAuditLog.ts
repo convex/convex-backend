@@ -100,6 +100,9 @@ function processDeploymentAuditLogEvent(
     case "build_indexes":
     case "clear_tables":
     case "snapshot_import":
+    case "request_snapshot_import":
+    case "confirm_snapshot_import":
+    case "cancel_snapshot_import":
     case "delete_scheduled_jobs_table":
     case "delete_tables":
     case "delete_component":

@@ -35,9 +35,11 @@ use common::{
             Path,
             Query,
         },
+        ExtractRequestMetadata,
         HttpResponseError,
     },
     knobs::MAX_IMPORT_UPLOAD_PART_BYTES,
+    RequestMetadata,
 };
 use errors::ErrorMetadata;
 use futures::{
@@ -266,9 +268,16 @@ pub async fn get_import(
 pub async fn confirm_import_job(
     MtState(st): MtState<LocalAppState>,
     ExtractIdentity(identity): ExtractIdentity,
+    ExtractRequestMetadata(request_metadata): ExtractRequestMetadata,
     Path(id): Path<String>,
 ) -> Result<impl IntoResponse, HttpResponseError> {
-    snapshot_import::perform_import(&st.application, identity, decode_import_id(&id)?).await?;
+    snapshot_import::perform_import(
+        &st.application,
+        identity,
+        request_metadata,
+        decode_import_id(&id)?,
+    )
+    .await?;
     Ok(StatusCode::OK)
 }
 
@@ -302,9 +311,16 @@ pub async fn confirm_import_job(
 pub async fn cancel_import_job(
     MtState(st): MtState<LocalAppState>,
     ExtractIdentity(identity): ExtractIdentity,
+    ExtractRequestMetadata(request_metadata): ExtractRequestMetadata,
     Path(id): Path<String>,
 ) -> Result<impl IntoResponse, HttpResponseError> {
-    snapshot_import::cancel_import(&st.application, identity, decode_import_id(&id)?).await?;
+    snapshot_import::cancel_import(
+        &st.application,
+        identity,
+        request_metadata,
+        decode_import_id(&id)?,
+    )
+    .await?;
     Ok(StatusCode::OK)
 }
 
@@ -540,20 +556,28 @@ struct CreateImportForm {
 pub async fn create_import(
     MtState(st): MtState<LocalAppState>,
     ExtractIdentity(identity): ExtractIdentity,
+    ExtractRequestMetadata(request_metadata): ExtractRequestMetadata,
     request: Request,
 ) -> Result<Response, HttpResponseError> {
     let id = if json_content_type(request.headers()) {
         identity.require_operation(keybroker::DeploymentOp::ImportBackups)?;
         let Json(args) = Json::<ImportQueryArgs>::from_request(request, &()).await?;
         let (format, mode, component_path) = args.parse()?;
-        snapshot_import::start_upload(&st.application, identity, format, mode, component_path)
-            .await?
+        snapshot_import::start_upload(
+            &st.application,
+            identity,
+            request_metadata,
+            format,
+            mode,
+            component_path,
+        )
+        .await?
     } else {
         let multipart = match Multipart::from_request(request, &()).await {
             Ok(multipart) => multipart,
             Err(rejection) => return Ok(rejection.into_response()),
         };
-        create_multipart_import(&st, identity, multipart).await?
+        create_multipart_import(&st, identity, request_metadata, multipart).await?
     };
     Ok(Json(ImportFinishUploadResponse {
         import_id: id.encode(),
@@ -564,6 +588,7 @@ pub async fn create_import(
 async fn create_multipart_import(
     st: &LocalAppState,
     identity: Identity,
+    request_metadata: RequestMetadata,
     mut multipart: Multipart,
 ) -> anyhow::Result<DeveloperDocumentId> {
     identity.require_operation(keybroker::DeploymentOp::ImportBackups)?;
@@ -614,6 +639,7 @@ async fn create_multipart_import(
     snapshot_import::start_stored_import(
         &st.application,
         identity,
+        request_metadata,
         format,
         mode,
         component_path,
@@ -756,6 +782,7 @@ fn import_multipart_error(error: MultipartError) -> anyhow::Error {
 pub async fn import(
     MtState(st): MtState<LocalAppState>,
     ExtractIdentity(identity): ExtractIdentity,
+    ExtractRequestMetadata(request_metadata): ExtractRequestMetadata,
     Query(ImportQueryArgs {
         table_name,
         component_path,
@@ -774,6 +801,7 @@ pub async fn import(
     let num_written = do_import(
         &st.application,
         identity,
+        request_metadata,
         format,
         mode,
         component_path,
@@ -855,6 +883,7 @@ pub struct ImportFinishUploadResponse {
 pub async fn import_finish_upload(
     MtState(st): MtState<LocalAppState>,
     ExtractIdentity(identity): ExtractIdentity,
+    ExtractRequestMetadata(request_metadata): ExtractRequestMetadata,
     Json(ImportFinishUploadArgs {
         import:
             ImportQueryArgs {
@@ -873,6 +902,7 @@ pub async fn import_finish_upload(
         .application
         .import_finish_upload(
             identity,
+            request_metadata,
             format,
             mode,
             component_path,
@@ -897,13 +927,14 @@ pub struct PerformImportArgs {
 pub async fn perform_import(
     MtState(st): MtState<LocalAppState>,
     ExtractIdentity(identity): ExtractIdentity,
+    ExtractRequestMetadata(request_metadata): ExtractRequestMetadata,
     Json(PerformImportArgs { import_id }): Json<PerformImportArgs>,
 ) -> Result<impl IntoResponse, HttpResponseError> {
     let import_id = DeveloperDocumentId::decode(&import_id).context(ErrorMetadata::bad_request(
         "InvalidImport",
         format!("invalid import id {import_id}"),
     ))?;
-    snapshot_import::perform_import(&st.application, identity, import_id).await?;
+    snapshot_import::perform_import(&st.application, identity, request_metadata, import_id).await?;
     Ok(())
 }
 
@@ -916,12 +947,13 @@ pub struct CancelImportArgs {
 pub async fn cancel_import(
     MtState(st): MtState<LocalAppState>,
     ExtractIdentity(identity): ExtractIdentity,
+    ExtractRequestMetadata(request_metadata): ExtractRequestMetadata,
     Json(CancelImportArgs { import_id }): Json<CancelImportArgs>,
 ) -> Result<impl IntoResponse, HttpResponseError> {
     let import_id = DeveloperDocumentId::decode(&import_id).context(ErrorMetadata::bad_request(
         "InvalidImport",
         format!("invalid import id {import_id}"),
     ))?;
-    snapshot_import::cancel_import(&st.application, identity, import_id).await?;
+    snapshot_import::cancel_import(&st.application, identity, request_metadata, import_id).await?;
     Ok(())
 }

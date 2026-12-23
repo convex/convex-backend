@@ -20,6 +20,7 @@ use chrono::{
 use common::{
     components::ComponentPath,
     document::ParsedDocument,
+    execution_context::RequestMetadata,
     http::{
         extract::{
             Json,
@@ -526,6 +527,7 @@ pub struct RestoreBackupResponse {
 pub async fn restore_backup(
     MtState(st): MtState<LocalAppState>,
     ExtractIdentity(identity): ExtractIdentity,
+    ExtractRequestMetadata(request_metadata): ExtractRequestMetadata,
     Json(RestoreBackupRequest {
         backup_id,
         source_deployment_name,
@@ -540,7 +542,7 @@ pub async fn restore_backup(
         .into());
     }
     Ok(Json(
-        restore_local_backup(&st.application, identity, &backup_id).await?,
+        restore_local_backup(&st.application, identity, request_metadata, &backup_id).await?,
     ))
 }
 
@@ -565,6 +567,7 @@ pub fn require_deployment_backup(export: &Export) -> anyhow::Result<()> {
 pub async fn restore_local_backup(
     app: &Application<ProdRuntime>,
     identity: Identity,
+    request_metadata: RequestMetadata,
     backup_id: &str,
 ) -> anyhow::Result<RestoreBackupResponse> {
     identity.require_operation(DeploymentOp::ImportBackups)?;
@@ -619,6 +622,7 @@ pub async fn restore_local_backup(
     let import_id = start_stored_import(
         app,
         identity,
+        request_metadata,
         ImportFormat::Zip,
         ImportMode::ReplaceAll,
         ComponentPath::root(),

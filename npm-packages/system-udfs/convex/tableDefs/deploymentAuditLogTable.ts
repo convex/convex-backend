@@ -307,6 +307,28 @@ export const snapshotImport = auditLogEventValidator("snapshot_import", {
   table_count_deleted: v.int64(),
 });
 
+const requestSnapshotImport = auditLogEventValidator(
+  "request_snapshot_import",
+  {
+    id: v.string(),
+    component: v.union(v.null(), v.string()),
+    import_mode: snapshotImportMode,
+    import_format: snapshotImportFormat,
+    requestor: snapshotImportRequestor,
+  },
+);
+
+const confirmSnapshotImport = auditLogEventValidator(
+  "confirm_snapshot_import",
+  {
+    id: v.string(),
+  },
+);
+
+const cancelSnapshotImport = auditLogEventValidator("cancel_snapshot_import", {
+  id: v.string(),
+});
+
 const componentMetadata = {
   component_id: v.union(v.null(), v.string()),
   component: v.union(v.null(), v.string()),
@@ -566,6 +588,9 @@ const deploymentAuditLogTable = defineTable(
     changeSystemStopState,
     clearTables,
     snapshotImport,
+    requestSnapshotImport,
+    confirmSnapshotImport,
+    cancelSnapshotImport,
     deleteScheduledJobsTable,
     deleteTables,
     deleteComponent,
