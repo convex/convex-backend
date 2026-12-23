@@ -2186,7 +2186,7 @@
           "Backups"
         ],
         "summary": "Restore backup",
-        "description": "Creates an import that replaces all tables once confirmed through the import\nAPI. Requires the `deployment:backups:import` permission.",
+        "description": "Creates an import that replaces all tables once confirmed through the import\nAPI. Requires `deployment:backups:import` on each deployment involved.\nRestoring from another deployment's backup also requires\n`deployment:backups:download` on that deployment.",
         "operationId": "restore_backup",
         "requestBody": {
           "content": {

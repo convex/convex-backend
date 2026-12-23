@@ -228,6 +228,9 @@ identity.
 | `deployment:backups:create`, `deployment:backups:import`, `deployment:backups:delete` | Create, restore, or delete backups.     |     ✓      |  ✓ _non-prod_  |       ✓       |
 | `deployment:backups:configureSchedule`, `deployment:backups:disableSchedule`          | Configure or disable scheduled backups. |     ✓      |  ✓ _non-prod_  |       ✓       |
 
+Restoring from another deployment's backup also requires
+`deployment:backups:download` on that deployment.
+
 ## Access tokens
 
 Access tokens nest under their owning resource. The actions follow the same

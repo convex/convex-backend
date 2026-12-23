@@ -903,7 +903,9 @@ export interface paths {
         /**
          * Restore backup
          * @description Creates an import that replaces all tables once confirmed through the import
-         *     API. Requires the `deployment:backups:import` permission.
+         *     API. Requires `deployment:backups:import` on each deployment involved.
+         *     Restoring from another deployment's backup also requires
+         *     `deployment:backups:download` on that deployment.
          */
         post: operations["restore_backup"];
         delete?: never;
