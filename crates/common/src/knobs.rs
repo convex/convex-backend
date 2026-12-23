@@ -1374,12 +1374,6 @@ pub static MYSQL_INDEX_SCAN_CONCURRENCY: LazyLock<NonZeroUsize> = LazyLock::new(
     )
 });
 
-/// When nonzero, ZIP exports serve split-eligible V6 pages from the JOIN and
-/// verify this percentage against the split path. Zero serves from the split
-/// path.
-pub static MYSQL_INDEX_SCAN_SHADOW_PERCENT: LazyLock<u8> =
-    LazyLock::new(|| env_config("MYSQL_INDEX_SCAN_SHADOW_PERCENT", 0_u64).min(100) as u8);
-
 /// Minimum V6 index batch size per worker to justify the extra document-fetch
 /// round trip. Smaller batches use the index-to-documents JOIN.
 pub static MYSQL_INDEX_SCAN_MIN_ROWS_PER_WORKER: LazyLock<NonZeroUsize> = LazyLock::new(|| {

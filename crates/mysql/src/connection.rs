@@ -847,7 +847,6 @@ pub struct ConvexMySqlPool<RT: Runtime> {
     /// Limits the total number of connections that can be handed out
     /// simultaneously.
     semaphore: Semaphore,
-    pub(crate) index_scan_shadow: Semaphore,
     /// Number of connections that exist, whether idle or checked out. Unlike
     /// the permits held on `semaphore`, this excludes connections that are
     /// still being created.
@@ -978,7 +977,6 @@ impl<RT: Runtime> ConvexMySqlPool<RT> {
             rds_iam_auth,
             use_prepared_statements,
             semaphore: Semaphore::new(*MYSQL_MAX_CONNECTIONS),
-            index_scan_shadow: Semaphore::new(1),
             established: Arc::new(AtomicUsize::new(0)),
             waiters: AtomicUsize::new(0),
             connection_rate_limiter: ConnectionRateLimiter::new(),

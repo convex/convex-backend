@@ -728,12 +728,6 @@ pub fn initialize_indexes_log_maintenance_rounds(cluster_name: &str) {
 }
 
 register_convex_counter!(
-    pub(crate) MYSQL_V6_INDEX_SHADOW_PAGES_TOTAL,
-    "Sampled V6 split index scan pages by comparison outcome",
-    &["cluster_name", "outcome"]
-);
-
-register_convex_counter!(
     MYSQL_V6_POINT_READS_TOTAL,
     "V6 reads of one exact index key by outcome. Every outcome but `hit` falls back to the full \
      index query",
@@ -755,20 +749,14 @@ pub fn log_v6_point_read(cluster_name: &str, outcome: PointReadOutcome) {
         .with_label_values(&[cluster_name, outcome.into()])
         .inc();
 }
-/// Publishes baseline series before the first read for each outcome.
-pub fn initialize_v6_read_counters(cluster_name: &str) {
+/// Publishes zeroes so each outcome's first read has a baseline to increase
+/// from.
+pub fn initialize_v6_point_reads(cluster_name: &str) {
     use strum::IntoEnumIterator as _;
     for outcome in PointReadOutcome::iter() {
         MYSQL_V6_POINT_READS_TOTAL
             .with_label_values(&[cluster_name, outcome.into()])
             .inc_by(0);
-    }
-    if *common::knobs::MYSQL_INDEX_SCAN_SHADOW_PERCENT > 0 {
-        for outcome in ["match", "mismatch", "skipped", "error", "timeout"] {
-            MYSQL_V6_INDEX_SHADOW_PAGES_TOTAL
-                .with_label_values(&[cluster_name, outcome])
-                .inc_by(0);
-        }
     }
 }
 

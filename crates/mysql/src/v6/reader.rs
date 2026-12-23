@@ -3,13 +3,11 @@ use std::{
     collections::HashMap,
     ops::Bound,
     sync::Arc,
-    time::Duration,
 };
 
 use anyhow::Context;
 use common::{
     cover,
-    errors::report_error,
     index::{
         IndexKeyBytes,
         MAX_INDEX_KEY_PREFIX_LEN,
@@ -67,7 +65,6 @@ use super::{
 use crate::{
     chunks::smart_chunks,
     connection::is_no_such_table_error,
-    document_encoding,
     metrics::{
         self,
         PointReadOutcome,
@@ -89,11 +86,6 @@ pub(crate) struct IndexReader<'a, RT: Runtime> {
     pub(crate) deployment_id: PersistenceDeploymentId,
 }
 
-struct FetchedRevision {
-    document: EncodedIndexDocument,
-    deleted: bool,
-}
-
 impl<'a, RT: Runtime> IndexReader<'a, RT> {
     pub(crate) fn scan(
         self,
@@ -103,7 +95,6 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
         interval: Interval,
         order: Order,
         size_hint: usize,
-        shadow_percent: u8,
         retention_validator: Arc<dyn RetentionValidator>,
     ) -> impl Stream<Item = anyhow::Result<(IndexKeyBytes, LatestDocument)>> + 'a {
         try_stream_block!({
@@ -146,7 +137,7 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
             let mut refreshed = false;
             loop {
                 let concurrency = index_scan_concurrency(page_size);
-                let query_type = if concurrency > 1 && shadow_percent == 0 {
+                let query_type = if concurrency > 1 {
                     IndexQueryType::IndexOnly
                 } else {
                     IndexQueryType::JoinDocuments
@@ -156,20 +147,17 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
                 let buckets = queried_bounds.covering(snapshot_bucket);
                 let prepare_timer =
                     metrics::query_index_sql_prepare_timer(self.pool.cluster_name());
-                let page_query = |query_type| {
-                    sql::index_query(
-                        self.deployment_id,
-                        persistence_index_id,
-                        read_timestamp,
-                        lower.clone(),
-                        upper.clone(),
-                        order,
-                        page_size,
-                        &buckets,
-                        query_type,
-                    )
-                };
-                let (query, params) = page_query(query_type);
+                let (query, params) = sql::index_query(
+                    self.deployment_id,
+                    persistence_index_id,
+                    read_timestamp,
+                    lower.clone(),
+                    upper.clone(),
+                    order,
+                    page_size,
+                    &buckets,
+                    query_type,
+                );
                 prepare_timer.finish();
                 let execute_timer =
                     metrics::query_index_sql_execute_timer(self.pool.cluster_name());
@@ -253,82 +241,6 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
                     .validate_snapshot(read_timestamp)
                     .await?;
                 retention_validate_timer.finish();
-                if concurrency > 1
-                    && shadow_percent > 0
-                    && rand::random_range(0..100) < shadow_percent
-                {
-                    // Compare while the authoritative page is still buffered, with no
-                    // queued shadow work and at most one shadow page per pool.
-                    let outcome = if snapshot_bucket >= floor
-                        && let Ok(_permit) = self.pool.index_scan_shadow.try_acquire()
-                    {
-                        let shadow = async {
-                            let (query, params) = page_query(IndexQueryType::IndexOnly);
-                            let mut connection = self
-                                .pool
-                                .acquire("v6_index_scan_shadow", self.db_name)
-                                .await?;
-                            stats.sql_statements += 1;
-                            let mut pointers = connection
-                                .query_collect(&query, params, page_size, Ok)
-                                .await?;
-                            drop(connection);
-                            let state = pointers.first().context("Missing V6 shadow page state")?;
-                            // A changed maintenance view can invalidate the shared bucket list.
-                            if state.get_opt::<i64, _>(9).context("row[9]")?? != created_through_ts
-                                || state.get_opt::<i64, _>(10).context("row[10]")??
-                                    != oldest_kept_ts
-                            {
-                                return Ok(None);
-                            }
-                            if column::maybe_bytes(state, 1)?.is_none() {
-                                pointers.clear();
-                            }
-                            let revisions = self
-                                .fetch_documents(&pointers, concurrency, &mut stats)
-                                .await?;
-                            retention_validator
-                                .validate_snapshot(read_timestamp)
-                                .await?;
-                            anyhow::Ok(Some((
-                                first_shadow_difference(&rows, &pointers, &revisions)?,
-                                pointers.len(),
-                            )))
-                        };
-                        match tokio::time::timeout(Duration::from_secs(1), shadow).await {
-                            Ok(Ok(Some((Some(position), split_count)))) => {
-                                let bound_prefix_len = |bound: &Bound<sql::SqlKey>| {
-                                    bound.as_ref().map(|key| key.prefix.len())
-                                };
-                                let mut error = anyhow::anyhow!(
-                                    "MySQL V6 index shadow mismatch: cluster={}, deployment={:?}, \
-                                     tablet={tablet_id}, persistence_index_id={}, \
-                                     snapshot={read_timestamp}, order={order:?}, \
-                                     limit={page_size}, lower_prefix_len={:?}, \
-                                     upper_prefix_len={:?}, join_count={}, \
-                                     split_count={split_count}, first_difference={position}",
-                                    self.pool.cluster_name(),
-                                    self.deployment_id,
-                                    persistence_index_id.value(),
-                                    bound_prefix_len(&lower),
-                                    bound_prefix_len(&upper),
-                                    rows.len(),
-                                );
-                                report_error(&mut error).await;
-                                "mismatch"
-                            },
-                            Ok(Ok(Some((None, _)))) => "match",
-                            Ok(Ok(None)) => "skipped",
-                            Ok(Err(_)) => "error",
-                            Err(_) => "timeout",
-                        }
-                    } else {
-                        "skipped"
-                    };
-                    metrics::MYSQL_V6_INDEX_SHADOW_PAGES_TOTAL
-                        .with_label_values(&[self.pool.cluster_name(), outcome])
-                        .inc();
-                }
                 let documents = match query_type {
                     IndexQueryType::JoinDocuments => None,
                     IndexQueryType::IndexOnly => {
@@ -393,7 +305,7 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
                                 table_id,
                                 InternalId::try_from(column::bytes(&row, 6)?)?,
                             );
-                            let revision = documents
+                            documents
                                 .get(&(id, ts))
                                 .context(DanglingIndexReference)
                                 .with_context(|| {
@@ -402,9 +314,8 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
                                          document_id={id}, ts={ts}, key_len={key_len}",
                                         persistence_index_id.value()
                                     )
-                                })?;
-                            (!revision.deleted)
-                                .then_some(&revision.document)
+                                })?
+                                .as_ref()
                                 .context(DanglingIndexReference)
                                 .with_context(|| {
                                     format!(
@@ -515,10 +426,16 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
         rows: &[mysql_async::Row],
         concurrency: usize,
         stats: &mut metrics::QueryIndexStats<'_>,
-    ) -> anyhow::Result<HashMap<(InternalDocumentId, Timestamp), FetchedRevision>> {
+    ) -> anyhow::Result<HashMap<(InternalDocumentId, Timestamp), Option<EncodedIndexDocument>>>
+    {
         let pointers = rows
             .iter()
-            .map(document_pointer)
+            .map(|row| {
+                let table = TabletId(InternalId::try_from(column::bytes(row, 5)?)?);
+                let id = InternalId::try_from(column::bytes(row, 6)?)?;
+                let ts = Timestamp::try_from(row.get_opt::<i64, _>(4).context("row[4]")??)?;
+                anyhow::Ok((InternalDocumentId::new(table, id), ts))
+            })
             .collect::<anyhow::Result<Vec<_>>>()?;
         let queries: Vec<_> = smart_chunks(&pointers)
             .map(|chunk| self.fetch_document_revisions(chunk))
@@ -536,7 +453,12 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
     async fn fetch_document_revisions(
         &self,
         revisions: &[(InternalDocumentId, Timestamp)],
-    ) -> anyhow::Result<Vec<((InternalDocumentId, Timestamp), FetchedRevision)>> {
+    ) -> anyhow::Result<
+        Vec<(
+            (InternalDocumentId, Timestamp),
+            Option<EncodedIndexDocument>,
+        )>,
+    > {
         let mut params = vec![self.deployment_id.into()];
         for &(id, ts) in revisions {
             params.extend([
@@ -557,53 +479,19 @@ impl<'a, RT: Runtime> IndexReader<'a, RT> {
                 let tablet = TabletId(InternalId::try_from(column::bytes(&row, 2)?)?);
                 let deleted: bool = row.get_opt(4).context("row[4]")??;
                 let prev_ts: Option<i64> = row.get_opt(5).context("row[5]")??;
-                let revision = FetchedRevision {
-                    document: EncodedIndexDocument {
-                        value: row.take_opt(3).context("row[3]")??,
-                        tablet,
-                        ts,
-                        prev_ts: prev_ts.map(Timestamp::try_from).transpose()?,
-                    },
-                    deleted,
+                let document = EncodedIndexDocument {
+                    value: row.take_opt(3).context("row[3]")??,
+                    tablet,
+                    ts,
+                    prev_ts: prev_ts.map(Timestamp::try_from).transpose()?,
                 };
-                Ok(((InternalDocumentId::new(tablet, id), ts), revision))
+                Ok((
+                    (InternalDocumentId::new(tablet, id), ts),
+                    (!deleted).then_some(document),
+                ))
             })
             .await
     }
-}
-
-fn document_pointer(row: &Row) -> anyhow::Result<(InternalDocumentId, Timestamp)> {
-    let table = TabletId(InternalId::try_from(column::bytes(row, 5)?)?);
-    let id = InternalId::try_from(column::bytes(row, 6)?)?;
-    let ts = Timestamp::try_from(row.get_opt::<i64, _>(4).context("row[4]")??)?;
-    Ok((InternalDocumentId::new(table, id), ts))
-}
-
-fn first_shadow_difference(
-    joined: &[Row],
-    pointers: &[Row],
-    revisions: &HashMap<(InternalDocumentId, Timestamp), FetchedRevision>,
-) -> anyhow::Result<Option<usize>> {
-    for (position, (join, pointer)) in joined.iter().zip(pointers).enumerate() {
-        if (0..7).any(|column| join.as_ref(column) != pointer.as_ref(column)) {
-            return Ok(Some(position));
-        }
-        let value = column::maybe_bytes(join, 7)?;
-        let prev_ts: Option<i64> = join.get_opt(8).context("row[8]")??;
-        let same = match revisions.get(&document_pointer(pointer)?) {
-            None => value.is_none() && prev_ts.is_none(),
-            Some(FetchedRevision { document, deleted }) => {
-                value == Some(document.value.as_slice())
-                    && prev_ts == document.prev_ts.map(i64::from)
-                    && (!deleted
-                        || document_encoding::decode(&document.value, document.tablet)?.is_none())
-            },
-        };
-        if !same {
-            return Ok(Some(position));
-        }
-    }
-    Ok((joined.len() != pointers.len()).then_some(joined.len().min(pointers.len())))
 }
 
 fn joined_document(
