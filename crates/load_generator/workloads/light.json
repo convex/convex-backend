@@ -37,7 +37,7 @@
     },
     {
       "name": "CloudBackup",
-      "rate": 0.00005
+      "rate": 0.00011
     }
   ]
 }

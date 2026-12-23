@@ -162,6 +162,7 @@ async function runScenario(
   adminKey: string,
 ) {
   const scenarioSpec = scenarioMessage.scenario;
+  if (scenarioSpec.name === "CloudBackup" && !config.provisionerInfo) return;
   console.log(`Running scenario: ${scenarioSpec.name}`);
   const createScenarioInstance = () =>
     createScenario(config, scenarioSpec, adminKey);
