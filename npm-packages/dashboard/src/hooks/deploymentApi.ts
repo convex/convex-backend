@@ -11,6 +11,7 @@ import { logDeploymentEvent } from "convex-analytics";
 import { reportHttpError } from "hooks/fetching";
 import { ConnectedDeploymentContext } from "@common/lib/deploymentContext";
 import { useLaunchDarkly } from "hooks/useLaunchDarkly";
+import type { RestoreBackupRequest } from "@convex-dev/platform/deploymentApi";
 import {
   ConfigurePeriodicBackupArgs,
   PeriodicBackupConfig,
@@ -121,7 +122,7 @@ export function useRequestDeploymentBackup() {
 
 export function useRestoreDeploymentBackup() {
   const post = useDeploymentBackupPost();
-  return (args: { sourceDeploymentName: string; exportId: Id<"_exports"> }) =>
+  return (args: RestoreBackupRequest) =>
     post(
       "/api/v1/backups/restore",
       "Cloud backup restoration successfully requested.",

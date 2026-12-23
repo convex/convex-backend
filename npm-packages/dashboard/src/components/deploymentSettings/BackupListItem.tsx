@@ -490,7 +490,7 @@ function RestoreConfirmation({
                 if (
                   !(await restoreDeploymentBackup?.({
                     sourceDeploymentName: backup.sourceDeploymentName,
-                    exportId: backup.snapshotId,
+                    backupId: backup.snapshotId,
                   }))
                 )
                   return;
