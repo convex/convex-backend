@@ -346,6 +346,7 @@ const deploymentInfo: Omit<DeploymentInfo, "deploymentUrl" | "adminKey"> = {
   connectionStateCheckIntervalMs: 2500,
   environmentVariableSecretsEnabled: false,
   fastClearTableEnabled: false,
+  activeSubscriptionsEnabled: false,
 };
 
 function DeploymentInfoProvider({

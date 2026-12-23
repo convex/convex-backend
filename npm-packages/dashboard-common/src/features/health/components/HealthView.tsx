@@ -13,9 +13,14 @@ import { HealthCard } from "@common/elements/HealthCard";
 import { ChartForFunctionRate } from "@common/features/health/components/ChartForFunctionRate";
 import { DeploymentSummary } from "@common/features/health/components/DeploymentSummary";
 import { SubscriptionInvalidations } from "@common/features/health/components/SubscriptionInvalidations";
+import { ActiveSubscriptions } from "@common/features/health/components/ActiveSubscriptions";
+import { ActiveSubscriptionsSummary } from "@common/features/health/components/ActiveSubscriptionsSummary";
 import { PlatformDeploymentResponse } from "@convex-dev/platform/managementApi";
 import { Sheet } from "@ui/Sheet";
-import { PermissionsContext } from "@common/lib/deploymentContext";
+import {
+  DeploymentInfoContext,
+  PermissionsContext,
+} from "@common/lib/deploymentContext";
 import { NoPermissionMessage } from "@common/elements/NoPermissionMessage";
 
 export function HealthView({
@@ -41,13 +46,14 @@ export function HealthView({
 }) {
   const { useIsOperationAllowed } = useContext(PermissionsContext);
   const canViewMetrics = useIsOperationAllowed("ViewMetrics");
+  const { activeSubscriptionsEnabled } = useContext(DeploymentInfoContext);
 
   const {
     closedDescription: concurrencyClosedDescription,
     lag,
     running,
     queued,
-  } = useConcurrencyStatus(canViewMetrics, 4);
+  } = useConcurrencyStatus(canViewMetrics, activeSubscriptionsEnabled ? 5 : 4);
 
   return (
     <PageContent>
@@ -59,15 +65,20 @@ export function HealthView({
             <div>
               {deployment && teamSlug && projectSlug && (
                 <DisclosureSection id="summary" title="Summary" defaultOpen>
-                  <DeploymentSummary
-                    deployment={deployment}
-                    teamSlug={teamSlug}
-                    projectSlug={projectSlug}
-                    lastBackupTime={lastBackupTime}
-                    teamMembers={teamMembers}
-                    regions={regions}
-                    showDeployProgress
-                  />
+                  <div className="flex flex-col gap-4 lg:flex-row">
+                    <DeploymentSummary
+                      deployment={deployment}
+                      teamSlug={teamSlug}
+                      projectSlug={projectSlug}
+                      lastBackupTime={lastBackupTime}
+                      teamMembers={teamMembers}
+                      regions={regions}
+                      showDeployProgress
+                    />
+                    {canViewMetrics && activeSubscriptionsEnabled && (
+                      <ActiveSubscriptionsSummary />
+                    )}
+                  </div>
                 </DisclosureSection>
               )}
 
@@ -124,6 +135,7 @@ export function HealthView({
                         kind="functionConcurrency"
                       />
                     </HealthCard>
+                    {activeSubscriptionsEnabled && <ActiveSubscriptions />}
                     <SubscriptionInvalidations />
                   </div>
                 ) : (

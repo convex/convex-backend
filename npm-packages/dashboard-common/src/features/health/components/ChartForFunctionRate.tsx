@@ -138,6 +138,7 @@ export function ChartForFunctionRate({
     | "failureRate"
     | "schedulerStatus"
     | "functionConcurrency"
+    | "activeSubscriptions"
     | "functionCalls"
     | "subscriptionInvalidations";
 }) {
@@ -212,13 +213,15 @@ export function ChartForFunctionRate({
                     kind === "subscriptionInvalidations"
                       ? formatNumberCompact(value as number)
                       : kind === "schedulerStatus" ||
-                          kind === "functionConcurrency"
+                          kind === "functionConcurrency" ||
+                          kind === "activeSubscriptions"
                         ? value
                         : `${value.toFixed((value as number) % 1 === 0 ? 0 : 2)}%`
                   }
                   domain={
                     kind !== "schedulerStatus" &&
                     kind !== "functionConcurrency" &&
+                    kind !== "activeSubscriptions" &&
                     kind !== "functionCalls" &&
                     kind !== "subscriptionInvalidations"
                       ? [0, 100]
@@ -227,6 +230,7 @@ export function ChartForFunctionRate({
                   interval={
                     kind === "schedulerStatus" ||
                     kind === "functionConcurrency" ||
+                    kind === "activeSubscriptions" ||
                     kind === "functionCalls" ||
                     kind === "subscriptionInvalidations"
                       ? 0
@@ -234,6 +238,7 @@ export function ChartForFunctionRate({
                   }
                   allowDecimals={
                     kind !== "functionCalls" &&
+                    kind !== "activeSubscriptions" &&
                     kind !== "subscriptionInvalidations"
                   }
                   tick={{ fontSize: 11, fill: "currentColor" }}
@@ -282,6 +287,8 @@ export function ChartForFunctionRate({
                             "Lag Time (minutes)"
                           ) : kind === "functionConcurrency" ? (
                             line.key
+                          ) : kind === "activeSubscriptions" ? (
+                            line.name
                           ) : kind === "subscriptionInvalidations" ? (
                             <SubscriptionInvalidationLabel
                               dataKey={line.key}
@@ -341,6 +348,8 @@ export function ChartForFunctionRate({
                                         "Lag Time"
                                       ) : kind === "functionConcurrency" ? (
                                         (dataPoint.dataKey as string)
+                                      ) : kind === "activeSubscriptions" ? (
+                                        (dataPoint.name as string)
                                       ) : kind ===
                                         "subscriptionInvalidations" ? (
                                         <SubscriptionInvalidationLabel
@@ -360,17 +369,22 @@ export function ChartForFunctionRate({
                                         : kind === "functionConcurrency" ||
                                             kind === "functionCalls"
                                           ? `${formatNumberCompact(dataPoint.value as number)} ${(dataPoint.value as number) === 1 ? "call" : "calls"}`
-                                          : kind === "subscriptionInvalidations"
-                                            ? `${formatNumberCompact(dataPoint.value as number)} ${(dataPoint.value as number) === 1 ? "invalidation" : "invalidations"}`
-                                            : `${(
-                                                dataPoint.value as number
-                                              ).toFixed(
-                                                (dataPoint.value as number) %
-                                                  1 ===
-                                                  0
-                                                  ? 0
-                                                  : 2,
-                                              )}%`}
+                                          : kind === "activeSubscriptions"
+                                            ? formatNumberCompact(
+                                                dataPoint.value as number,
+                                              )
+                                            : kind ===
+                                                "subscriptionInvalidations"
+                                              ? `${formatNumberCompact(dataPoint.value as number)} ${(dataPoint.value as number) === 1 ? "invalidation" : "invalidations"}`
+                                              : `${(
+                                                  dataPoint.value as number
+                                                ).toFixed(
+                                                  (dataPoint.value as number) %
+                                                    1 ===
+                                                    0
+                                                    ? 0
+                                                    : 2,
+                                                )}%`}
                                     </div>
                                   </span>
                                 ),

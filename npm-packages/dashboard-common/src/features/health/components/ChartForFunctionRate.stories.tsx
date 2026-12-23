@@ -223,6 +223,36 @@ export const SubscriptionInvalidationsWithRest: Story = {
   },
 };
 
+export const ActiveSubscriptions: Story = {
+  render: (args) =>
+    subscriptionInvalidationsRender(
+      args,
+      "Active Subscriptions (WebSockets)",
+      "The maximum number of clients with an open WebSocket subscription in a given minute. This includes the Convex Dashboard.",
+    ),
+  args: {
+    kind: "activeSubscriptions",
+    chartData: {
+      xAxisKey: "time",
+      data: [
+        { time: "12:00 PM", subscriptions: 118 },
+        { time: "12:01 PM", subscriptions: 124 },
+        { time: "12:02 PM", subscriptions: 131 },
+        { time: "12:03 PM", subscriptions: 162 },
+        { time: "12:04 PM", subscriptions: 157 },
+        { time: "12:05 PM", subscriptions: 140 },
+      ],
+      lineKeys: [
+        {
+          key: "subscriptions",
+          name: "Subscriptions",
+          color: "var(--chart-line-1)",
+        },
+      ],
+    },
+  },
+};
+
 export const Empty: Story = {
   args: {
     chartData: null,

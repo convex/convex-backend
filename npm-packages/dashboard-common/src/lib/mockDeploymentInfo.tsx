@@ -124,6 +124,7 @@ export const mockDeploymentInfo: DeploymentInfo = {
   connectionStateCheckIntervalMs: 2500,
   environmentVariableSecretsEnabled: true,
   fastClearTableEnabled: false,
+  activeSubscriptionsEnabled: true,
   openFeedbackForm: () => {},
   captureEvent: () => {},
 };

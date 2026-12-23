@@ -6,6 +6,7 @@ import { PlatformDeploymentResponse } from "@convex-dev/platform/managementApi";
 import { DeploymentInfoContext } from "@common/lib/deploymentContext";
 import { mockDeploymentInfo } from "@common/lib/mockDeploymentInfo";
 import { DeploymentSummary } from "./DeploymentSummary";
+import { ActiveSubscriptionsCount } from "./ActiveSubscriptionsSummary";
 import { BackfillingIndexes, SchemaValidationByTable } from "./DeployProgress";
 
 const mockLastPushEvent = {
@@ -330,6 +331,24 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Production: Story = {};
+
+export const WithActiveSubscriptions: Story = {
+  render: (args) => (
+    <ConvexProvider client={mockClient}>
+      <DeploymentInfoContext.Provider value={mockDeploymentInfo}>
+        <div className="flex flex-col gap-4 lg:flex-row">
+          <DeploymentSummary {...args} />
+          <ActiveSubscriptionsCount
+            count={137}
+            history={Array.from({ length: 60 }, (_, i) =>
+              Math.round(120 + 30 * Math.sin(i / 6) + i * 0.4),
+            )}
+          />
+        </div>
+      </DeploymentInfoContext.Provider>
+    </ConvexProvider>
+  ),
+};
 
 export const ProductionWithRecentBackup: Story = {
   args: {

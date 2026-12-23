@@ -160,6 +160,7 @@ export function DeploymentInfoProvider({
     connectionStateCheckIntervalMs,
     environmentVariableSecrets,
     fastClearTable,
+    activeSubscriptions,
   } = useLaunchDarkly();
   const [, openFeedbackForm] = useFeedbackFormOpen();
   const posthog = usePostHogLib();
@@ -347,6 +348,7 @@ export function DeploymentInfoProvider({
         connectionStateCheckIntervalMs,
         environmentVariableSecretsEnabled: environmentVariableSecrets,
         fastClearTableEnabled: fastClearTable,
+        activeSubscriptionsEnabled: activeSubscriptions,
       });
     };
     if (accessTokenRef.current && (deploymentOverride || deploymentName)) {
@@ -367,6 +369,7 @@ export function DeploymentInfoProvider({
     authRefreshKey,
     environmentVariableSecrets,
     fastClearTable,
+    activeSubscriptions,
   ]);
 
   return deploymentInfo ? (

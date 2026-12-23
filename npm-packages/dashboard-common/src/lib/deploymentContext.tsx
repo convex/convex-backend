@@ -371,6 +371,8 @@ export type DeploymentInfo = (
   environmentVariableSecretsEnabled: boolean;
   /** Clears tables with one backend request that swaps in an empty table. */
   fastClearTableEnabled: boolean;
+  /** Shows the active subscription count and chart on the health page. */
+  activeSubscriptionsEnabled: boolean;
   /** Opens the feedback sheet. Absent where there is nowhere to send it,
    *  such as the self-hosted dashboard. */
   openFeedbackForm?: (context: FeedbackContext) => void;

@@ -164,6 +164,66 @@ export function useSchedulerLag() {
   };
 }
 
+type ActiveSubscriptionsResponse = {
+  timeseries: TimeseriesResponse;
+  current: number;
+};
+
+export function useActiveSubscriptions():
+  | { chartData: ChartData; current: number }
+  | undefined {
+  const url = "/api/app_metrics/active_subscriptions";
+  const isDisconnected = useDeploymentIsDisconnected();
+  const deploymentUrl = useDeploymentUrl();
+  const authHeader = useDeploymentAuthHeader();
+  const fetcher = async () => {
+    const start = new Date(Date.now() - 60 * 60 * 1000); // 1 hour ago
+    const end = new Date();
+    const windowArgs = {
+      start: serializeDate(start),
+      end: serializeDate(end),
+      num_buckets: 60,
+    };
+    const window = JSON.stringify(windowArgs);
+    const params = { window };
+    const queryString = new URLSearchParams(params).toString();
+    return deploymentFetch([
+      deploymentUrl,
+      `${url}?${queryString}`,
+      authHeader,
+    ]);
+  };
+
+  const { data: d } = useSWR(
+    isDisconnected ? null : `${deploymentUrl}${url}`,
+    fetcher,
+    { refreshInterval: 8 * 1000 },
+  );
+  if (!d) {
+    return undefined;
+  }
+  const { timeseries, current } = d as ActiveSubscriptionsResponse;
+  const buckets = responseToTimeseries(timeseries);
+  const data = buckets.map((value) => ({
+    time: format(value.time, "h:mm a"),
+    subscriptions: value.metric ?? null,
+  }));
+  return {
+    chartData: {
+      data,
+      xAxisKey: "time",
+      lineKeys: [
+        {
+          key: "subscriptions",
+          name: "Subscriptions",
+          color: "var(--chart-line-1)",
+        },
+      ],
+    },
+    current,
+  };
+}
+
 type LatencyMetricsResponse = [number, TimeseriesResponse][];
 type TopKMetricsResponse = [string, TimeseriesResponse][];
 
