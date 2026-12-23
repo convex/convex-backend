@@ -467,6 +467,10 @@ impl<RT: Runtime> FunctionRouter<RT> {
         inits: Vec<(ValidatedPathAndArgs, ExecutionId)>,
         context: ExecutionContext,
     ) -> anyhow::Result<BTreeMap<ResolvedComponentFunctionPath, FunctionOutcome>> {
+        let udf_runtime = BackendInfoModel::new(tx)
+            .get()
+            .await?
+            .and_then(|info| info.default_udf_runtime);
         let in_memory_index_last_modified = self
             .database
             .snapshot(tx.begin_timestamp())?
@@ -476,6 +480,7 @@ impl<RT: Runtime> FunctionRouter<RT> {
         let (function_tx, outcomes, usage_stats) = self
             .function_runner
             .run_component_inits(
+                udf_runtime,
                 tx.identity().clone(),
                 tx.begin_timestamp(),
                 FunctionWrites {

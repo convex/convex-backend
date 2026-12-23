@@ -332,6 +332,7 @@ impl<RT: Runtime> FunctionRunner<RT> for InProcessFunctionRunner<RT> {
     #[fastrace::trace]
     async fn run_component_inits(
         &self,
+        udf_runtime: Option<UdfRuntime>,
         identity: Identity,
         ts: RepeatableTimestamp,
         existing_writes: FunctionWrites,
@@ -378,7 +379,7 @@ impl<RT: Runtime> FunctionRunner<RT> for InProcessFunctionRunner<RT> {
             log_line_sender: None,
             function_started_sender: None,
             udf_type: UdfType::Init,
-            udf_runtime: None,
+            udf_runtime,
             identity,
             existing_writes,
             default_system_env_vars,

@@ -108,6 +108,7 @@ pub trait FunctionRunner<RT: Runtime>: Send + Sync + 'static {
     /// Each init runs with its own `ExecutionId` in `context`'s request.
     async fn run_component_inits(
         &self,
+        udf_runtime: Option<UdfRuntime>,
         identity: Identity,
         ts: RepeatableTimestamp,
         existing_writes: FunctionWrites,
