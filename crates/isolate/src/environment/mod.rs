@@ -27,6 +27,7 @@ use common::{
     },
 };
 use deno_core::v8;
+use model::modules::module_versions::FullModuleSource;
 use rand_chacha::ChaCha12Rng;
 use serde_json::Value as JsonValue;
 use value::NamespacedTableMapping;
@@ -103,8 +104,7 @@ pub trait OpProvider {
     fn get_all_table_mappings(&mut self) -> anyhow::Result<NamespacedTableMapping>;
 }
 
-/// [`OpProvider`] plus what only the V8 syscall layer needs: the module source
-/// an import resolves to, and the syscalls themselves.
+/// Syscalls shared by both runtimes and module lookup for V8 imports.
 #[allow(async_fn_in_trait)]
 pub trait SyscallProvider<RT: Runtime>: OpProvider + 'static {
     async fn lookup_source(
@@ -114,6 +114,16 @@ pub trait SyscallProvider<RT: Runtime>: OpProvider + 'static {
     ) -> anyhow::Result<Option<(Arc<V8ModuleSource>, ModuleCodeCacheResult)>>;
 
     fn syscall(&mut self, name: &str, args: JsonValue) -> anyhow::Result<JsonValue>;
+}
+
+/// Providers that can serve UTF-8 module text to the Wasm guest.
+#[allow(async_fn_in_trait)]
+pub trait WasmModuleProvider<RT: Runtime>: SyscallProvider<RT> {
+    async fn lookup_utf8_source(
+        &mut self,
+        path: &str,
+        timeout: &mut Timeout<RT>,
+    ) -> anyhow::Result<Option<Arc<FullModuleSource>>>;
 }
 
 /// A [`JsEnvironment`] that can run inside V8, i.e. one whose async

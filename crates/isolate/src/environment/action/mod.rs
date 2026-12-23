@@ -56,6 +56,7 @@ use common::{
     sync::spsc,
     types::{
         HttpActionRoute,
+        UdfRuntime,
         UdfType,
     },
     value::ConvexValue,
@@ -87,15 +88,15 @@ use model::{
         EnvVarName,
         EnvVarValue,
     },
-    modules::user_error::FunctionNotFoundError,
+    modules::{
+        module_versions::FullModuleSource,
+        user_error::FunctionNotFoundError,
+    },
 };
 use parking_lot::Mutex;
 use rand_chacha::ChaCha12Rng;
 use serde_json::Value as JsonValue;
-use sync_types::{
-    CanonicalizedUdfPath,
-    ModulePath,
-};
+use sync_types::CanonicalizedUdfPath;
 use tokio::sync::{
     mpsc,
     oneshot,
@@ -172,6 +173,7 @@ use crate::{
         JsEnvironment,
         OpProvider,
         SyscallProvider,
+        WasmModuleProvider,
     },
     execution_scope::ExecutionScope,
     helpers::{
@@ -271,7 +273,7 @@ impl<RT: Runtime> Drop for ActionSyscallProvider<RT> {
 
 /// The interface between an action's JS and the outside world
 #[allow(async_fn_in_trait)]
-pub trait ActionInnerProvider<RT: Runtime>: SyscallProvider<RT> + HeapSize + 'static {
+pub trait ActionInnerProvider<RT: Runtime>: WasmModuleProvider<RT> + HeapSize + 'static {
     type Outcome;
     type HttpOutcome;
 
@@ -280,21 +282,16 @@ pub trait ActionInnerProvider<RT: Runtime>: SyscallProvider<RT> + HeapSize + 'st
     fn component(&self) -> ComponentId;
     fn syscall_trace(&self) -> SyscallTrace;
 
-    async fn initialize(&mut self, timeout: &mut Timeout<RT>) -> anyhow::Result<()>;
-    /// Does the same as `initialize`, and also returns the read set of the
-    /// database reads that initialization made. Returns `None` if this
-    /// provider cannot produce a read set.
-    ///
-    /// The read set tells a caller whether an already evaluated module tree
-    /// can be reused: two initializations with equal `range_hashes` read
-    /// the same data, so the modules would evaluate the same way.
-    async fn initialize_with_read_set(
+    /// Preload modules for the engine executing this action. When requested,
+    /// return the initialization read set if available. Matching read sets
+    /// let the caller reuse a previously evaluated module tree.
+    async fn initialize(
         &mut self,
         timeout: &mut Timeout<RT>,
-    ) -> anyhow::Result<Option<ContextReadSet>> {
-        self.initialize(timeout).await?;
-        Ok(None)
-    }
+        runtime: UdfRuntime,
+        capture_read_set: bool,
+    ) -> anyhow::Result<Option<ContextReadSet>>;
+
     fn begin_execution(&mut self) -> anyhow::Result<()>;
 
     /// Hands `request` to the task executor, returning the ID that its
@@ -542,7 +539,11 @@ impl<RT: Runtime, S: ActionInnerProvider<RT>> ActionEnvironment<RT, S> {
 
         {
             let state = scope.state_mut()?;
-            state.environment.provider.initialize(timeout).await?;
+            state
+                .environment
+                .provider
+                .initialize(timeout, UdfRuntime::V8, false)
+                .await?;
         }
 
         /*
@@ -780,7 +781,11 @@ impl<RT: Runtime, S: ActionInnerProvider<RT>> ActionEnvironment<RT, S> {
         let mut scope = RequestScope::<RT, Self>::enter(v8_scope);
         {
             let state = scope.state_mut()?;
-            state.environment.provider.initialize(timeout).await?;
+            state
+                .environment
+                .provider
+                .initialize(timeout, UdfRuntime::V8, false)
+                .await?;
         }
         let (path, arguments, _) = request_params.path_and_args.consume();
 
@@ -1420,16 +1425,15 @@ impl<RT: Runtime> ActionInnerProvider<RT> for ActionSyscallProvider<RT> {
         self.syscall_trace.lock().clone()
     }
 
-    async fn initialize(&mut self, timeout: &mut Timeout<RT>) -> anyhow::Result<()> {
-        self.phase.initialize(timeout, false).await?;
-        Ok(())
-    }
-
-    async fn initialize_with_read_set(
+    async fn initialize(
         &mut self,
         timeout: &mut Timeout<RT>,
+        runtime: UdfRuntime,
+        capture_read_set: bool,
     ) -> anyhow::Result<Option<ContextReadSet>> {
-        self.phase.initialize(timeout, true).await
+        self.phase
+            .initialize(timeout, runtime, capture_read_set)
+            .await
     }
 
     fn begin_execution(&mut self) -> anyhow::Result<()> {
@@ -1669,17 +1673,25 @@ impl<RT: Runtime> OpProvider for ActionSyscallProvider<RT> {
     }
 }
 
+impl<RT: Runtime> WasmModuleProvider<RT> for ActionSyscallProvider<RT> {
+    async fn lookup_utf8_source(
+        &mut self,
+        path: &str,
+        _timeout: &mut Timeout<RT>,
+    ) -> anyhow::Result<Option<Arc<FullModuleSource>>> {
+        self.phase.get_utf8_module(&path.parse()?)
+    }
+}
+
 impl<RT: Runtime> SyscallProvider<RT> for ActionSyscallProvider<RT> {
     // We lookup all modules' sources upfront when initializing the action
     // environment, so this function always returns immediately.
     async fn lookup_source(
         &mut self,
         path: &str,
-        timeout: &mut Timeout<RT>,
+        _timeout: &mut Timeout<RT>,
     ) -> anyhow::Result<Option<(Arc<V8ModuleSource>, ModuleCodeCacheResult)>> {
-        let user_module_path: ModulePath = path.parse()?;
-        let result = self.phase.get_module(&user_module_path, timeout)?;
-        Ok(result)
+        self.phase.get_module(&path.parse()?)
     }
 
     fn syscall(&mut self, name: &str, args: JsonValue) -> anyhow::Result<JsonValue> {

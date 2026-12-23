@@ -11,6 +11,7 @@ use common::{
 };
 use deno_core::v8;
 use model::{
+    config::module_loader::ModuleLoader,
     modules::{
         module_versions::{
             FullModuleSource,
@@ -24,14 +25,12 @@ use value::heap_size::HeapSize;
 
 use crate::environment::ModuleCodeCacheResult;
 
-/// A `ModuleLoader` that also has the ability to store V8 code caches.
+/// Extends the UTF-8 module loader with V8 external strings and compiled code.
 #[async_trait]
-pub trait ModuleCache<RT: Runtime>: Sync + Send + 'static {
-    /// Approximately the same thing as
-    /// [`ModuleLoader::get_module_with_metadata`][model::config::module_loader::ModuleLoader::get_module_with_metadata],
-    /// but returns a different type. As with that method, note that
-    /// `source_package` may differ from `module_metadata.source_package_id`.
-    async fn get_module_with_metadata(
+pub trait ModuleCache<RT: Runtime>: ModuleLoader<RT> {
+    /// Like [`ModuleLoader::get_module_with_metadata`], the source package
+    /// may be newer than `module_metadata.source_package_id`.
+    async fn get_v8_module_with_metadata(
         &self,
         module_metadata: &ParsedDocument<ModuleMetadata>,
         source_package: &ParsedDocument<SourcePackage>,
@@ -78,16 +77,6 @@ impl V8ExternalString {
             Self::OneByte(s.chars().map(|c| c as u32 as u8).collect::<Vec<_>>().into())
         } else {
             Self::TwoByte(s.encode_utf16().collect::<Vec<_>>().into())
-        }
-    }
-
-    /// The inverse of [`Self::new`], for consumers that need the source as
-    /// plain text rather than as a V8 string — the wasm runtime bundles module
-    /// text with esbuild and never builds a V8 string out of it.
-    pub fn to_utf8(&self) -> String {
-        match self {
-            Self::OneByte(s) => s.iter().map(|&byte| byte as char).collect(),
-            Self::TwoByte(s) => String::from_utf16_lossy(s),
         }
     }
 

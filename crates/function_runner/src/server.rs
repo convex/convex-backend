@@ -178,11 +178,13 @@ pub trait StorageForDeployment<RT: Runtime>: Debug + Clone + Send + Sync + 'stat
         use_case: StorageUseCase,
     ) -> anyhow::Result<Arc<dyn Storage>>;
 
-    /// Reads a source package's modules out of `modules_storage`.
+    /// Reads the package for one runtime. Each runtime fills its own cache
+    /// entries, so a loader may apply runtime-specific rewrites here.
     async fn download_package(
         &self,
         modules_storage: Arc<dyn Storage>,
         source_package: &SourcePackage,
+        _runtime: UdfRuntime,
     ) -> anyhow::Result<BTreeMap<CanonicalizedModulePath, ModuleConfig>> {
         download_package(modules_storage, source_package).await
     }

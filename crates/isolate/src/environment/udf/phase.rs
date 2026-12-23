@@ -34,7 +34,11 @@ use model::{
         EnvVarName,
         EnvVarValue,
     },
-    modules::ModuleModel,
+    modules::{
+        module_versions::FullModuleSource,
+        types::ModuleMetadata,
+        ModuleModel,
+    },
     source_packages::{
         types::SourcePackage,
         SourcePackageModel,
@@ -245,6 +249,36 @@ impl<RT: Runtime> UdfPhase<RT> {
         module_path: &ModulePath,
         timeout: &mut Timeout<RT>,
     ) -> anyhow::Result<Option<(Arc<V8ModuleSource>, ModuleCodeCacheResult)>> {
+        self.load_module(module_path, timeout, async |loader, metadata, package| {
+            let source = loader
+                .get_v8_module_with_metadata(metadata, package)
+                .await?;
+            Ok((source, loader.clone().code_cache_result(metadata)))
+        })
+        .await
+    }
+
+    pub async fn get_utf8_module(
+        &mut self,
+        module_path: &ModulePath,
+        timeout: &mut Timeout<RT>,
+    ) -> anyhow::Result<Option<Arc<FullModuleSource>>> {
+        self.load_module(module_path, timeout, async |loader, metadata, package| {
+            loader.get_module_with_metadata(metadata, package).await
+        })
+        .await
+    }
+
+    async fn load_module<T>(
+        &mut self,
+        module_path: &ModulePath,
+        timeout: &mut Timeout<RT>,
+        load: impl AsyncFnOnce(
+            &Arc<dyn ModuleCache<RT>>,
+            &ParsedDocument<ModuleMetadata>,
+            &ParsedDocument<SourcePackage>,
+        ) -> anyhow::Result<T>,
+    ) -> anyhow::Result<Option<T>> {
         if self.phase != Phase::Importing {
             anyhow::bail!(ErrorMetadata::bad_request(
                 "NoDynamicImport",
@@ -265,7 +299,7 @@ impl<RT: Runtime> UdfPhase<RT> {
             module_path: module_path.clone().canonicalize(),
         };
         let source_package = source_package.clone();
-        let Some((module_metadata, module_source)) = timeout
+        timeout
             .with_release_permit(PauseReason::LoadModule, async {
                 let Some(module_metadata) = ModuleModel::new(self.tx_mut()?)
                     .get_metadata(path.clone())
@@ -286,21 +320,11 @@ impl<RT: Runtime> UdfPhase<RT> {
                         .get(module_metadata.source_package_id)
                         .await?
                 };
-                let module_source = self
-                    .module_loader
-                    .get_module_with_metadata(&module_metadata, &source_package)
-                    .await?;
-                Ok(Some((module_metadata, module_source)))
+                load(&self.module_loader, &module_metadata, &source_package)
+                    .await
+                    .map(Some)
             })
-            .await?
-        else {
-            return Ok(None);
-        };
-        let code_cache_result = self
-            .module_loader
-            .clone()
-            .code_cache_result(&module_metadata);
-        Ok(Some((module_source, code_cache_result)))
+            .await
     }
 
     pub fn tx(&mut self) -> anyhow::Result<&mut Transaction<RT>> {

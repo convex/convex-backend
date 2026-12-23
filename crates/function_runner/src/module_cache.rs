@@ -1,6 +1,9 @@
 use std::sync::Arc;
 
-use async_lru::async_lru::AsyncLru;
+use async_lru::multi_type_async_lru::{
+    LruKey,
+    MultiTypeAsyncLru,
+};
 use async_trait::async_trait;
 use common::{
     document::ParsedDocument,
@@ -15,9 +18,11 @@ use common::{
         try_join,
         Runtime,
     },
+    types::UdfRuntime,
 };
 use isolate::module_cache::V8ModuleSource;
 use model::{
+    config::module_loader::ModuleLoader,
     modules::{
         module_versions::FullModuleSource,
         types::ModuleMetadata,
@@ -41,10 +46,29 @@ use crate::{
 /// Identifies a module by the source package it was loaded from, so filling
 /// the cache from a downloaded package doesn't need to hash every module in it.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub(crate) struct ModuleCacheKey {
+struct ModuleCacheKey {
+    package: PackageFetchKey,
+    module_path: CanonicalizedModulePath,
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+struct V8ModuleKey(ModuleCacheKey);
+
+impl LruKey for V8ModuleKey {
+    type Value = V8ModuleSource;
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+struct Utf8ModuleKey(ModuleCacheKey);
+
+impl LruKey for Utf8ModuleKey {
+    type Value = FullModuleSource;
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+struct PackageFetchKey {
     deployment_name: String,
     source_package_sha256: Sha256Digest,
-    module_path: CanonicalizedModulePath,
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -55,13 +79,11 @@ pub(crate) struct CodeCacheKey {
 }
 
 #[derive(Clone)]
-pub(crate) struct ModuleCache<RT: Runtime>(
-    AsyncLru<RT, ModuleCacheKey, V8ModuleSource, (String, Sha256Digest)>,
-);
+pub(crate) struct ModuleCache<RT: Runtime>(MultiTypeAsyncLru<RT>);
 
 impl<RT: Runtime> ModuleCache<RT> {
     pub(crate) fn new(rt: RT) -> Self {
-        Self(AsyncLru::new(
+        Self(MultiTypeAsyncLru::new(
             rt,
             *FUNRUN_MODULE_CACHE_SIZE,
             *FUNRUN_MODULE_MAX_CONCURRENCY,
@@ -100,34 +122,31 @@ impl<RT: Runtime, S: StorageForDeployment<RT>> FunctionRunnerModuleLoader<RT, S>
             sha256: module_metadata.sha256.clone(),
         }
     }
-}
 
-#[async_trait]
-impl<RT: Runtime, S: StorageForDeployment<RT>> isolate::module_cache::ModuleCache<RT>
-    for FunctionRunnerModuleLoader<RT, S>
-{
-    async fn get_module_with_metadata(
+    async fn load<K: LruKey>(
         &self,
         module_metadata: &ParsedDocument<ModuleMetadata>,
         source_package: &ParsedDocument<SourcePackage>,
-    ) -> anyhow::Result<Arc<V8ModuleSource>> {
-        let key = ModuleCacheKey {
+        runtime: UdfRuntime,
+        key: fn(ModuleCacheKey) -> K,
+        convert: fn(FullModuleSource) -> K::Value,
+    ) -> anyhow::Result<Arc<K::Value>> {
+        let package_key = PackageFetchKey {
             deployment_name: self.deployment_name.clone(),
             source_package_sha256: source_package.sha256.clone(),
-            module_path: module_metadata.path.clone(),
         };
-        let result = self
-            .cache
+        let module_key = key(ModuleCacheKey {
+            package: package_key.clone(),
+            module_path: module_metadata.path.clone(),
+        });
+        self.cache
             .0
-            .get_and_prepopulate(&key, || {
-                let deployment_name = self.deployment_name.clone();
+            .get_and_prepopulate(&module_key, || {
                 let modules_storage = self.modules_storage.clone();
                 let storage = self.storage.clone();
                 let source_package = source_package.clone();
-                let source_package_sha256 = source_package.sha256.clone();
-                let fetch_key = (self.deployment_name.clone(), source_package.sha256.clone());
                 (
-                    fetch_key,
+                    package_key.clone(),
                     // async_lru polls this future from its own task, which only
                     // inherits the fastrace span. Reattaching the caller's
                     // tracing span (the isolate worker's, which records
@@ -138,28 +157,74 @@ impl<RT: Runtime, S: StorageForDeployment<RT>> isolate::module_cache::ModuleCach
                         propagate_tracing(async move {
                             let _timer = module_load_timer("package");
                             let package = storage
-                                .download_package(modules_storage, &source_package)
+                                .download_package(modules_storage, &source_package, runtime)
                                 .await?;
                             Ok(package
                                 .into_iter()
                                 .map(move |(module_path, module_config)| {
                                     (
-                                        ModuleCacheKey {
-                                            deployment_name: deployment_name.clone(),
-                                            source_package_sha256: source_package_sha256.clone(),
+                                        key(ModuleCacheKey {
+                                            package: package_key.clone(),
                                             module_path,
-                                        },
-                                        Arc::new(V8ModuleSource::new(FullModuleSource {
+                                        }),
+                                        Arc::new(convert(FullModuleSource {
                                             source: module_config.source,
                                             source_map: module_config.source_map,
                                         })),
                                     )
                                 })
-                                .collect())
+                                .collect::<Vec<_>>())
                         }),
                     ),
                 )
             })
+            .await
+    }
+}
+
+#[async_trait]
+impl<RT: Runtime, S: StorageForDeployment<RT>> ModuleLoader<RT>
+    for FunctionRunnerModuleLoader<RT, S>
+{
+    async fn get_module_with_metadata(
+        &self,
+        module_metadata: &ParsedDocument<ModuleMetadata>,
+        source_package: &ParsedDocument<SourcePackage>,
+    ) -> anyhow::Result<Arc<FullModuleSource>> {
+        let result = self
+            .load(
+                module_metadata,
+                source_package,
+                UdfRuntime::Wasm,
+                Utf8ModuleKey,
+                std::convert::identity,
+            )
+            .await?;
+        record_module_sizes(
+            result.source.heap_size(),
+            result.source_map.as_ref().map(|sm| sm.len()),
+        );
+        Ok(result)
+    }
+}
+
+#[async_trait]
+impl<RT: Runtime, S: StorageForDeployment<RT>> isolate::module_cache::ModuleCache<RT>
+    for FunctionRunnerModuleLoader<RT, S>
+{
+    async fn get_v8_module_with_metadata(
+        &self,
+        module_metadata: &ParsedDocument<ModuleMetadata>,
+        source_package: &ParsedDocument<SourcePackage>,
+    ) -> anyhow::Result<Arc<V8ModuleSource>> {
+        let result = self
+            .load(
+                module_metadata,
+                source_package,
+                UdfRuntime::V8,
+                V8ModuleKey,
+                V8ModuleSource::new,
+            )
             .await?;
         record_module_sizes(
             result.source().heap_size(),

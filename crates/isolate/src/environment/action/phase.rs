@@ -27,6 +27,7 @@ use common::{
     types::{
         ConvexOrigin,
         ModuleEnvironment,
+        UdfRuntime,
     },
 };
 use database::{
@@ -45,6 +46,7 @@ use model::{
         EnvironmentVariablesModel,
     },
     modules::{
+        module_versions::FullModuleSource,
         types::ModuleMetadata,
         ModuleModel,
     },
@@ -117,6 +119,11 @@ struct ComponentEnvCtx {
     parent_env_vars: BTreeMap<EnvVarName, EnvVarValue>,
 }
 
+enum PreloadedModule {
+    V8(Arc<V8ModuleSource>),
+    Utf8(Arc<FullModuleSource>),
+}
+
 enum ActionPreloaded<RT: Runtime> {
     Created {
         tx: Transaction<RT>,
@@ -130,7 +137,7 @@ enum ActionPreloaded<RT: Runtime> {
         module_loader: Arc<dyn ModuleCache<RT>>,
         modules: BTreeMap<
             CanonicalizedModulePath,
-            (Arc<ParsedDocument<ModuleMetadata>>, Arc<V8ModuleSource>),
+            (Arc<ParsedDocument<ModuleMetadata>>, PreloadedModule),
         >,
         env_vars: BTreeMap<EnvVarName, EnvVarValue>,
         component_env: Option<ComponentEnvCtx>,
@@ -171,6 +178,7 @@ impl<RT: Runtime> ActionPhase<RT> {
     pub async fn initialize(
         &mut self,
         timeout: &mut Timeout<RT>,
+        runtime: UdfRuntime,
         capture_read_set: bool,
     ) -> anyhow::Result<Option<ContextReadSet>> {
         anyhow::ensure!(self.phase == Phase::Importing);
@@ -224,9 +232,18 @@ impl<RT: Runtime> ActionPhase<RT> {
                         ),
                     };
                     let path = metadata.path.clone();
-                    let module = module_loader
-                        .get_module_with_metadata(&metadata, source_package)
-                        .await?;
+                    let module = match runtime {
+                        UdfRuntime::V8 => PreloadedModule::V8(
+                            module_loader
+                                .get_v8_module_with_metadata(&metadata, source_package)
+                                .await?,
+                        ),
+                        UdfRuntime::Wasm => PreloadedModule::Utf8(
+                            module_loader
+                                .get_module_with_metadata(&metadata, source_package)
+                                .await?,
+                        ),
+                    };
                     modules.insert(path, (metadata, module));
                 }
 
@@ -323,10 +340,39 @@ impl<RT: Runtime> ActionPhase<RT> {
     }
 
     pub fn get_module(
-        &mut self,
+        &self,
         module_path: &ModulePath,
-        _timeout: &mut Timeout<RT>,
     ) -> anyhow::Result<Option<(Arc<V8ModuleSource>, ModuleCodeCacheResult)>> {
+        let Some((loader, metadata, source)) = self.preloaded_module(module_path)? else {
+            return Ok(None);
+        };
+        let PreloadedModule::V8(source) = source else {
+            anyhow::bail!("Expected a V8 action module");
+        };
+        Ok(Some((
+            source.clone(),
+            loader.clone().code_cache_result(metadata),
+        )))
+    }
+
+    pub fn get_utf8_module(
+        &self,
+        module_path: &ModulePath,
+    ) -> anyhow::Result<Option<Arc<FullModuleSource>>> {
+        let Some((_, _, source)) = self.preloaded_module(module_path)? else {
+            return Ok(None);
+        };
+        let PreloadedModule::Utf8(source) = source else {
+            anyhow::bail!("Expected a UTF-8 action module");
+        };
+        Ok(Some(source.clone()))
+    }
+
+    fn preloaded_module(
+        &self,
+        module_path: &ModulePath,
+    ) -> anyhow::Result<Option<(&Arc<dyn ModuleCache<RT>>, &ModuleMetadata, &PreloadedModule)>>
+    {
         let ActionPreloaded::Ready {
             ref module_loader,
             ref modules,
@@ -348,8 +394,7 @@ impl<RT: Runtime> ActionPhase<RT> {
             module.environment
         );
 
-        let code_cache_result = module_loader.clone().code_cache_result(module);
-        Ok(Some((source.clone(), code_cache_result)))
+        Ok(Some((module_loader, module, source)))
     }
 
     pub fn begin_execution(&mut self) -> anyhow::Result<()> {

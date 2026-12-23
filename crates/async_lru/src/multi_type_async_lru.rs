@@ -10,6 +10,7 @@ use std::{
         Hash,
         Hasher,
     },
+    marker::PhantomData,
     sync::Arc,
 };
 
@@ -25,6 +26,21 @@ use crate::async_lru::{
 pub trait LruKey: Any + Hash + Eq + Clone + Send + Sync + Debug {
     type Value: SizedValue + Send + Sync;
 }
+
+/// Only requests for the same key type can share a batch, even when two
+/// generators use the same identifier for their fetch.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+struct BatchKey<K, F>(PhantomData<K>, F);
+
+impl<K: LruKey, F: Any + Hash + Eq + Clone + Send + Sync + Debug> LruKey for BatchKey<K, F> {
+    type Value = K::Value;
+}
+
+/// Fetch key for [`MultiTypeAsyncLru::get`]. Being private to this module, it
+/// can't collide with a caller's batch that uses `K` itself as its fetch key;
+/// joining a single-key fetch would leave the batch's other keys unproduced.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+struct SingleKeyFetch<K>(K);
 
 trait BaseLruKey: Any + Send + Sync + Debug {
     fn eq(&self, other: &dyn BaseLruKey) -> bool;
@@ -105,19 +121,43 @@ impl<RT: Runtime> MultiTypeAsyncLru<RT> {
         Arc<Key::Value>: From<V>,
         F: Future<Output = anyhow::Result<V>> + Send + 'static,
     {
+        self.get_and_prepopulate(key, || {
+            let key = key.clone();
+            (
+                SingleKeyFetch(key.clone()),
+                value_generator().map(|value| Ok([(key, Arc::from(value?))])),
+            )
+        })
+        .await
+    }
+
+    /// Like [`AsyncLru::get_and_prepopulate`], with fetches deduplicated by
+    /// both `Key`'s type and the fetch key. The batch must include every
+    /// requested key that shares that fetch.
+    pub async fn get_and_prepopulate<Key, FetchKey, F, Entries>(
+        &self,
+        key: &Key,
+        value_generator: impl FnOnce() -> (FetchKey, F),
+    ) -> anyhow::Result<Arc<Key::Value>>
+    where
+        Key: LruKey,
+        FetchKey: Any + Hash + Eq + Clone + Send + Sync + Debug,
+        F: Future<Output = anyhow::Result<Entries>> + Send + 'static,
+        Entries: IntoIterator<Item = (Key, Arc<Key::Value>)>,
+    {
         let result = self
             .inner
             .get_and_prepopulate(key as &dyn BaseLruKey, || {
-                let key = key.clone();
+                let (fetch_key, entries) = value_generator();
                 (
-                    Box::new(key.clone()),
-                    value_generator().map(|value| {
-                        let mut hashmap = HashMap::new();
-                        hashmap.insert(
-                            Box::new(key) as GenericKey,
-                            <Arc<Key::Value>>::from(value?) as Arc<dyn BaseLruValue>,
-                        );
-                        Ok(hashmap)
+                    Box::new(BatchKey::<Key, _>(PhantomData, fetch_key)),
+                    entries.map(|entries| {
+                        Ok(entries?
+                            .into_iter()
+                            .map(|(key, value)| {
+                                (Box::new(key) as GenericKey, value as Arc<dyn BaseLruValue>)
+                            })
+                            .collect::<HashMap<_, _>>())
                     }),
                 )
             })
