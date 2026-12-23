@@ -1,5 +1,4 @@
 import { DatabricksQueryId, DateRange, useUsageQuery } from "api/usage";
-import { DeploymentType } from "generatedApi";
 import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 
 export const USAGE_SUMMARY_QUERY_ID = "b63fe48d-320c-401a-8682-0a0b36b50e2b";
@@ -9,7 +8,6 @@ export const USAGE_SUMMARY_BY_DAY_QUERY_ID =
 const QUERY_IDS_: {
   summary: DatabricksQueryId;
   backupStorageEstimate: DatabricksQueryId;
-  functionBreakdown: DatabricksQueryId;
   functionUsageByDay: DatabricksQueryId;
   deploymentsByClassAndRegion: DatabricksQueryId;
   deploymentCountByType: DatabricksQueryId;
@@ -17,7 +15,6 @@ const QUERY_IDS_: {
 } = {
   summary: USAGE_SUMMARY_QUERY_ID,
   backupStorageEstimate: "b58b3969-d916-460a-a7b6-210af082b24a",
-  functionBreakdown: "76c86baa-418e-4d7f-ac21-46f397030595",
   functionUsageByDay: "1494e223-155e-4ec3-9972-b5e0b6ca857c",
   deploymentsByClassAndRegion: "dfc73057-1948-4b99-a3bf-9ae802a395ee",
   deploymentCountByType: "34801c2e-06a8-4cc5-8ecc-dd412b908763",
@@ -96,29 +93,9 @@ export type BackupStorageSummary = {
   fileStorage: number;
 };
 
-// Function name of the row the breakdown query emits per project to carry the
-// functions that fall outside the top-N it returns, so project totals stay exact.
+// Function name of the row that carries the functions outside the function
+// usage query's top-N, so totals stay exact.
 export const REST_OF_FUNCTIONS = "_rest";
-
-export type UsageDeploymentType = DeploymentType | "local";
-
-export interface AggregatedFunctionMetrics {
-  function: string;
-  projectId: number;
-  callCount: number;
-  databaseIngressSize: number;
-  databaseEgressSize: number;
-  textSearchGb: number; // query-GB
-  vectorSearchGb: number; // query-GB
-  queryMutationComputeTime: number; // GB-hours
-  actionComputeConvexTime: number; // GB-hours
-  actionComputeNodeTime: number; // GB-hours
-  dataEgress: number; // bytes
-  aiGatewayCost: number; // dollars
-  // Null on the `_rest` row, which spans every deployment type.
-  deploymentType: UsageDeploymentType | null;
-  componentPath: string;
-}
 
 // Usage per day and function. Functions outside the query's top-N are rolled
 // into a `REST_OF_FUNCTIONS` row per deployment and day.
@@ -464,64 +441,6 @@ export function useBackupStorageSummary(
           fileStorage: Number(row[1]),
         }
       : undefined,
-    error: undefined,
-  };
-}
-
-export function useUsageTeamMetricsByFunction(
-  teamId: number,
-  period: DateRange | null,
-  projectId: number | null,
-  componentPrefix: string | null,
-): { data: AggregatedFunctionMetrics[] | undefined; error: any } {
-  const { data, error } = useUsageQuery({
-    queryId: QUERY_IDS_.functionBreakdown,
-    teamId,
-    projectId,
-    period,
-    componentPrefix,
-  });
-
-  if (error) {
-    return { data: undefined, error };
-  }
-
-  return {
-    data: data?.map(
-      ([
-        _teamId,
-        functionName,
-        projectIdField,
-        callCount,
-        databaseIngressSize,
-        databaseEgressSize,
-        textSearchGb,
-        vectorSearchGb,
-        queryMutationComputeTime,
-        actionComputeConvexTime,
-        actionComputeNodeTime,
-        dataEgress,
-        deploymentType,
-        componentPath,
-        aiGatewayCost,
-      ]) => ({
-        function: functionName,
-        projectId: Number(projectIdField),
-        callCount: Number(callCount),
-        databaseIngressSize: Number(databaseIngressSize),
-        databaseEgressSize: Number(databaseEgressSize),
-        textSearchGb: Number(textSearchGb),
-        vectorSearchGb: Number(vectorSearchGb),
-        queryMutationComputeTime: Number(queryMutationComputeTime) / 60 / 60,
-        actionComputeConvexTime: Number(actionComputeConvexTime) / 60 / 60,
-        actionComputeNodeTime: Number(actionComputeNodeTime) / 60 / 60,
-        dataEgress: Number(dataEgress),
-        // SQL NULL arrives as "" (see useUsageQuery).
-        deploymentType: (deploymentType || null) as UsageDeploymentType | null,
-        componentPath,
-        aiGatewayCost: Number(aiGatewayCost),
-      }),
-    ),
     error: undefined,
   };
 }

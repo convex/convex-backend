@@ -48,20 +48,6 @@ export type PostHogEventMap = {
     via: PostHogEventMap["command_palette_opened"]["via"] | null;
   };
   data_filters_applied: FiltersAppliedProperties;
-  usage_function_breakdown_metric_changed: {
-    metric: string;
-  };
-  usage_function_breakdown_page_changed: {
-    metric: string;
-    page: number;
-    totalPages: number;
-  };
-  usage_function_breakdown_show_more_clicked: {
-    metric: string;
-    // Number of function rows visible after the click.
-    shownCount: number;
-    totalCount: number;
-  };
   // A usage metric's "Group by" selection changed, e.g. from "byProject" to
   // "byFunction".
   usage_group_by_changed: {

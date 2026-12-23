@@ -3,14 +3,12 @@ import { useUsageByPricingPeriod } from "hooks/useUsageByPricingPeriod";
 import { useLaunchDarkly } from "hooks/useLaunchDarkly";
 import { UsageMetricKey, usePostHog } from "hooks/usePostHog";
 import { Sheet } from "@ui/Sheet";
-import { Spinner } from "@ui/Spinner";
 import { UsageChartSkeleton } from "./UsageChartSkeleton";
 import { Button } from "@ui/Button";
 import { SegmentedControl } from "@ui/SegmentedControl";
 import { TeamResponse } from "generatedApi";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useGlobalLocalStorage } from "@common/lib/useGlobalLocalStorage";
-import { useDeployments } from "api/deployments";
 import { useHasCustomRolePermission } from "api/roles";
 import { useTeamEntitlements } from "api/teams";
 import { NoPermissionMessage } from "elements/NoPermissionMessage";
@@ -34,10 +32,7 @@ import {
 import { useFeedbackFormOpen, usageFeedback } from "elements/FeedbackForm";
 import { DateRange, useCurrentBillingPeriod } from "api/usage";
 import { cn } from "@ui/cn";
-import { usePagination } from "hooks/usePagination";
-import { PaginationControls } from "elements/PaginationControls";
-import { useProfile } from "api/profile";
-import { QuantityType, formatQuantity } from "./lib/formatQuantity";
+import { QuantityType } from "./lib/formatQuantity";
 import {
   DATABASE_STORAGE_CATEGORIES,
   CATEGORY_RENAMES,
@@ -52,17 +47,6 @@ import {
   DEPLOYMENT_CLASS_CATEGORIES,
   DEPLOYMENT_STATUS_CATEGORIES,
 } from "./lib/teamUsageCategories";
-import {
-  FunctionBreakdownMetric,
-  FunctionMetricsRow,
-  FunctionBreakdownMetricCalls,
-  FunctionBreakdownMetricDatabaseIO,
-  FunctionBreakdownMetricCompute,
-  FunctionBreakdownMetricSearch,
-  FunctionBreakdownMetricDataEgress,
-  FunctionBreakdownMetricAiGateway,
-  TeamUsageByFunctionChart,
-} from "./TeamUsageByFunctionChart";
 import { UsageBarChart, UsageStackedBarChart } from "./UsageBarChart";
 import { UsageChartPeriodContext } from "./DailyChart";
 import {
@@ -71,13 +55,8 @@ import {
 } from "./ExportCsvButton";
 import { UsageByProjectChart } from "./UsageByProjectChart";
 import { UsageByFunctionChart } from "./UsageByFunctionChart";
-import { FunctionBreakdownMovedNotice } from "./FunctionBreakdownMovedNotice";
 import { UsageByTableChart } from "./UsageByTableChart";
-import {
-  UsageChartUnavailable,
-  UsageNoDataError,
-  UsageDataError,
-} from "./TeamUsageError";
+import { UsageChartUnavailable, UsageDataError } from "./TeamUsageError";
 import { TeamUsageToolbar } from "./TeamUsageToolbar";
 import {
   GroupBy,
@@ -96,10 +75,8 @@ import {
   FUNCTION_GROUP_BY_OPTIONS,
   BUSINESS_FUNCTION_GROUP_BY_OPTIONS,
 } from "./GroupBySelector";
-import { ProjectLink } from "./ProjectLink";
 import {
   useUsageTeamSummary,
-  useUsageTeamMetricsByFunction,
   useFunctionUsagePerDay,
   useDatabaseStoragePerDayByProjectAndClass,
   useDatabaseStoragePerDayByTable,
@@ -132,20 +109,7 @@ import {
 // rendered as empty bars, never with real (nonexistent) values.
 const DEPLOYMENT_STATUS_DATA_START = "2026-07-23";
 
-// Matches the `LIMIT` on the function breakdown Databricks query, which returns
-// only the highest-usage projects to keep its result under the 25MB inline cap.
-const MAX_PROJECTS_IN_BREAKDOWN = 250;
-
-const FUNCTION_BREAKDOWN_TABS_ = [
-  FunctionBreakdownMetricCalls,
-  FunctionBreakdownMetricDatabaseIO,
-  FunctionBreakdownMetricCompute,
-  FunctionBreakdownMetricSearch,
-  FunctionBreakdownMetricDataEgress,
-  FunctionBreakdownMetricAiGateway,
-];
-
-export type UsageSectionId =
+type UsageSectionId =
   | "functionCalls"
   | "actionCompute"
   | "databaseStorage"
@@ -254,11 +218,7 @@ function TeamUsageContents({ team }: { team: TeamResponse }) {
   // A project slug resolves to its ID asynchronously; until then, usage
   // queries would read the whole team's usage.
   const projectPending = !!query.projectSlug && projectId === null;
-  const {
-    dashboardShowCashUsage,
-    usageHideFunctionBreakdown,
-    usageDailySpendChart,
-  } = useLaunchDarkly();
+  const { dashboardShowCashUsage, usageDailySpendChart } = useLaunchDarkly();
   // Prices load only with dashboardShowCashUsage.
   const showDailySpend =
     dashboardShowCashUsage &&
@@ -410,23 +370,6 @@ function TeamUsageContents({ team }: { team: TeamResponse }) {
                   showDailySpend={showDailySpend}
                   aiGatewayCostByDay={aiGatewayCostByDay}
                 />
-                {usageHideFunctionBreakdown ? (
-                  <TeamUsageSection
-                    header={<h3 className="py-2">Breakdown by function</h3>}
-                  >
-                    <FunctionBreakdownMovedNotice
-                      isBusinessPlan={isBusinessPlanType}
-                    />
-                  </TeamUsageSection>
-                ) : (
-                  <FunctionBreakdownSection
-                    team={team}
-                    dateRange={dateRange}
-                    projectId={projectId}
-                    componentPrefix={componentPrefix}
-                    shownBillingPeriod={shownBillingPeriod}
-                  />
-                )}
               </div>
 
               {/* Detail pane */}
@@ -554,141 +497,6 @@ function TeamUsageContents({ team }: { team: TeamResponse }) {
             </div>
           </div>
         </UsageChartPeriodContext.Provider>
-      )}
-    </div>
-  );
-}
-
-type UsageInProject = {
-  key: string;
-  projectId: number;
-  rows: FunctionMetricsRow[];
-  total: number;
-};
-
-function useUsageByProject(
-  callsByDeployment: FunctionMetricsRow[] | undefined,
-  metric: FunctionBreakdownMetric,
-): UsageInProject[] | undefined {
-  return useMemo(() => {
-    if (callsByDeployment === undefined) {
-      return undefined;
-    }
-
-    const byProject = groupBy(callsByDeployment, (row) => row.projectId);
-    return Object.entries(byProject)
-      .map(
-        ([projectId, rows]): UsageInProject => ({
-          key: projectId,
-          projectId: rows[0].projectId,
-          rows,
-          total: sumBy(rows, metric.getTotal),
-        }),
-      )
-      .filter((project) => project.total > 0) // Ignore projects with no data for this metric
-      .sort((a, b) => b.total - a.total);
-  }, [callsByDeployment, metric]);
-}
-
-function ChartLoading() {
-  return (
-    <div className="flex h-56 w-full items-center justify-center">
-      <div className="flex items-center justify-center">
-        <Spinner className="size-12" />
-      </div>
-    </div>
-  );
-}
-
-function FunctionUsageBreakdown({
-  usageByProject,
-  team,
-  metricsByDeployment,
-  metric,
-}: {
-  usageByProject: UsageInProject[];
-  metricsByDeployment: FunctionMetricsRow[];
-  metric: FunctionBreakdownMetric;
-  team: TeamResponse;
-}) {
-  const maxValue = useMemo(
-    () =>
-      metricsByDeployment.reduce(
-        (max, row) => Math.max(max, metric.getTotal(row)),
-        0,
-      ),
-    [metricsByDeployment, metric],
-  );
-
-  if (usageByProject.length === 0) {
-    return <UsageNoDataError />;
-  }
-
-  if (maxValue === 0) {
-    return <UsageNoDataError />;
-  }
-
-  return (
-    <div className="scrollbar animate-fadeInFromLoading overflow-y-auto">
-      {usageByProject.map(({ key, projectId, rows, total }) => (
-        <FunctionUsageBreakdownByProject
-          key={key}
-          projectId={projectId}
-          metric={metric}
-          rows={rows}
-          projectTotal={total}
-          maxValue={maxValue}
-          team={team}
-        />
-      ))}
-    </div>
-  );
-}
-
-function FunctionUsageBreakdownByProject({
-  projectId,
-  metric,
-  rows,
-  maxValue,
-  team,
-  projectTotal,
-}: {
-  projectId: number;
-  metric: FunctionBreakdownMetric;
-  rows: FunctionMetricsRow[];
-  team: TeamResponse;
-  maxValue: number;
-  projectTotal: number;
-}) {
-  const { project, isLoading: isLoadingProject } = useProjectById(projectId);
-  const { deployments, isLoading: isLoadingDeployments } =
-    useDeployments(projectId);
-  const member = useProfile();
-
-  return (
-    <div className="mb-4">
-      <p className="flex align-baseline">
-        <ProjectLink
-          project={project ?? null}
-          team={team}
-          memberId={member?.id}
-          isLoading={isLoadingProject}
-        />
-        <span className="flex-1 px-4 py-2 text-right tabular-nums">
-          {formatQuantity(projectTotal, metric.quantityType)}
-        </span>
-      </p>
-
-      {isLoadingDeployments && <ChartLoading />}
-      {!isLoadingDeployments && (
-        <TeamUsageByFunctionChart
-          project={project ?? null}
-          deployments={deployments ?? []}
-          metric={metric}
-          rows={rows}
-          team={team}
-          maxValue={maxValue}
-        />
       )}
     </div>
   );
@@ -916,140 +724,6 @@ function DeploymentCountUsage({
 }
 
 // --- Business plan sections ---
-
-function FunctionBreakdownSection({
-  team,
-  dateRange,
-  projectId,
-  componentPrefix,
-  shownBillingPeriod,
-}: {
-  team: TeamResponse;
-  dateRange: DateRange | null;
-  projectId: number | null;
-  componentPrefix: string | null;
-  shownBillingPeriod: Period;
-}) {
-  const { data: metricsByFunction, error: metricsByFunctionError } =
-    useUsageTeamMetricsByFunction(
-      team.id,
-      dateRange,
-      projectId,
-      componentPrefix,
-    );
-
-  const { capture } = usePostHog();
-  const [functionBreakdownTab, setFunctionBreakdownTab] = useState(
-    FUNCTION_BREAKDOWN_TABS_[0].name,
-  );
-  const metric =
-    FUNCTION_BREAKDOWN_TABS_.find((t) => t.name === functionBreakdownTab) ??
-    FUNCTION_BREAKDOWN_TABS_[0];
-  const usageByProject = useUsageByProject(metricsByFunction, metric);
-
-  // Counted over every returned row, not `usageByProject`, which drops projects
-  // with no usage of the currently selected metric.
-  const isProjectListTruncated =
-    metricsByFunction !== undefined &&
-    new Set(metricsByFunction.map((row) => row.projectId)).size >=
-      MAX_PROJECTS_IN_BREAKDOWN;
-
-  const {
-    visibleItems: visibleProjects,
-    totalPages,
-    currentPage,
-    setCurrentPage,
-  } = usePagination({
-    items: usageByProject ?? [],
-    itemsPerPage: 20,
-  });
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [
-    team,
-    projectId,
-    componentPrefix,
-    dateRange?.from,
-    dateRange?.to,
-    shownBillingPeriod.type,
-    shownBillingPeriod.from,
-    shownBillingPeriod.to,
-    functionBreakdownTab,
-    setCurrentPage,
-  ]);
-
-  const functionBreakdownOptions = FUNCTION_BREAKDOWN_TABS_.map((tab) => ({
-    label: tab.name.replace(/\b\w/g, (c) => c.toUpperCase()),
-    value: tab.name,
-  }));
-
-  return (
-    <TeamUsageSection
-      stickyHeader
-      header={
-        <div className="flex w-full flex-col gap-2">
-          <div className="flex items-center justify-between gap-4">
-            <h3>Breakdown by function</h3>
-
-            <SegmentedControl
-              options={functionBreakdownOptions}
-              value={functionBreakdownTab}
-              onChange={(tab) => {
-                setFunctionBreakdownTab(tab);
-                capture("usage_function_breakdown_metric_changed", {
-                  metric: tab,
-                });
-              }}
-            />
-          </div>
-
-          {(totalPages > 1 || isProjectListTruncated) && (
-            <div className="flex items-center justify-between gap-4">
-              {isProjectListTruncated ? (
-                <p className="text-xs text-content-secondary">
-                  Showing the {MAX_PROJECTS_IN_BREAKDOWN} highest-usage
-                  projects. Select a project above to see its full breakdown.
-                </p>
-              ) : (
-                <div />
-              )}
-              {totalPages > 1 && (
-                <PaginationControls
-                  currentPage={currentPage}
-                  totalPages={totalPages}
-                  onPageChange={(page) => {
-                    setCurrentPage(page);
-                    capture("usage_function_breakdown_page_changed", {
-                      metric: metric.name,
-                      page,
-                      totalPages,
-                    });
-                  }}
-                />
-              )}
-            </div>
-          )}
-        </div>
-      }
-    >
-      <div className="px-4">
-        {metricsByFunctionError ? (
-          <UsageDataError entity="Functions breakdown" />
-        ) : !metricsByFunction ? (
-          <ChartLoading />
-        ) : (
-          <FunctionUsageBreakdown
-            team={team}
-            usageByProject={visibleProjects}
-            metricsByDeployment={metricsByFunction}
-            metric={metric}
-          />
-        )}
-      </div>
-    </TeamUsageSection>
-  );
-}
 
 const getFunctionCalls = (row: DailyFunctionMetrics) => row.callCount;
 const getBusinessCompute = (row: DailyFunctionMetrics) =>

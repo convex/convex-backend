@@ -21,7 +21,6 @@ export const flagDefaults: {
   agentsPage: boolean;
   fastClearTable: boolean;
   usageFunctionBreakdownInMetrics: boolean;
-  usageHideFunctionBreakdown: boolean;
   usageDailySpendChart: boolean;
   usageCsvExport: boolean;
   enableIntegrationLinks: { enabled_integrations: string[] };
@@ -45,7 +44,6 @@ export const flagDefaults: {
   agentsPage: false,
   fastClearTable: false,
   usageFunctionBreakdownInMetrics: false,
-  usageHideFunctionBreakdown: false,
   usageDailySpendChart: false,
   usageCsvExport: false,
   enableIntegrationLinks: { enabled_integrations: [] },

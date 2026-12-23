@@ -10,19 +10,6 @@ export const DATABASE_STORAGE_CATEGORIES = {
   },
 };
 
-export const BANDWIDTH_CATEGORIES = {
-  egress: {
-    name: "Reads",
-    color: "fill-chart-line-1",
-    backgroundColor: "bg-chart-line-1/30 dark:bg-chart-line-1",
-  },
-  ingress: {
-    name: "Writes",
-    color: "fill-chart-line-2",
-    backgroundColor: "bg-chart-line-2/30 dark:bg-chart-line-2",
-  },
-};
-
 export const TAG_CATEGORIES = {
   query: {
     name: "Queries",

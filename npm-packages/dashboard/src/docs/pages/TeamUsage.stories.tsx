@@ -7,7 +7,6 @@ import {
 } from "hooks/usageMetrics";
 import {
   useUsageTeamSummary,
-  useUsageTeamMetricsByFunction,
   useDatabaseStoragePerDayByProjectAndClass,
   useDatabaseStoragePerDayByTable,
   useDocumentCountPerDayByTable,
@@ -190,10 +189,6 @@ const meta = {
       ],
       error: undefined,
     });
-    mocked(useUsageTeamMetricsByFunction).mockReturnValue({
-      data: undefined,
-      error: undefined,
-    });
     mocked(useDatabaseStoragePerDayByProjectAndClass).mockReturnValue({
       data: undefined,
       error: undefined,
@@ -265,23 +260,6 @@ export const AiGateway: Story = {
 
 const FUNCTION_BREAKDOWN_FLAG = {
   docsPage: { launchDarkly: { usageFunctionBreakdownInMetrics: true } },
-};
-
-export const FunctionBreakdownMovedNotice: Story = {
-  decorators: [
-    (Story) => {
-      mockFunctionBreakdownInMetrics("byProject", null);
-      return <Story />;
-    },
-  ],
-  parameters: {
-    docsPage: {
-      launchDarkly: {
-        usageFunctionBreakdownInMetrics: true,
-        usageHideFunctionBreakdown: true,
-      },
-    },
-  },
 };
 
 export const FunctionCallsByProject: Story = {
