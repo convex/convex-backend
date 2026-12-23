@@ -2203,7 +2203,7 @@ pub static EXPORT_MAX_INFLIGHT_PREFETCH_BYTES: LazyLock<usize> = LazyLock::new(|
 
 /// The page size to the table iterator in the export worker.
 pub static EXPORT_WORKER_PAGE_SIZE: LazyLock<usize> =
-    LazyLock::new(|| env_config("EXPORT_WORKER_PAGE_SIZE", 2048));
+    LazyLock::new(|| env_config("EXPORT_WORKER_PAGE_SIZE", 4096));
 
 /// How often to update the client-facing progress message during export.
 pub static EXPORT_PROGRESS_UPDATE_INTERVAL: LazyLock<Duration> =
