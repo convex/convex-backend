@@ -317,11 +317,12 @@ const deploymentInfo: Omit<DeploymentInfo, "deploymentUrl" | "adminKey"> = {
       }),
   },
   CloudImport: (source) => (
-    <div>
+    <span>
+      {source.prefix}
       {"sourceCloudBackupId" in source
         ? source.sourceCloudBackupId
         : source.sourceDeploymentName}
-    </div>
+    </span>
   ),
   TeamMemberLink: SelfHostedAdmin,
   DeployKeyLink: SelfHostedAdmin,

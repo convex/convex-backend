@@ -399,16 +399,8 @@ export function ActionText({ event }: { event: DeploymentAuditLogEvent }) {
     case "clear_tables":
       return <span>cleared tables</span>;
 
-    case "snapshot_import": {
-      if (event.metadata.requestor.type === "cloudRestore") {
-        return (
-          <CloudImport
-            sourceCloudBackupId={Number(
-              event.metadata.requestor.sourceCloudBackupId,
-            )}
-          />
-        );
-      }
+    case "snapshot_import":
+    case "request_snapshot_import": {
       if (event.metadata.requestor.type === "restore") {
         const { sourceDeploymentName, sourceRequestedTime } =
           event.metadata.requestor;
@@ -416,6 +408,25 @@ export function ActionText({ event }: { event: DeploymentAuditLogEvent }) {
           <CloudImport
             sourceDeploymentName={sourceDeploymentName}
             sourceRequestedTime={Number(sourceRequestedTime)}
+            prefix={
+              event.action === "request_snapshot_import"
+                ? "requested a backup restore: "
+                : undefined
+            }
+          />
+        );
+      }
+      if (event.action === "request_snapshot_import") {
+        return event.metadata.requestor.type === "snapshotImport"
+          ? "requested a snapshot import"
+          : "requested a backup restore";
+      }
+      if (event.metadata.requestor.type === "cloudRestore") {
+        return (
+          <CloudImport
+            sourceCloudBackupId={Number(
+              event.metadata.requestor.sourceCloudBackupId,
+            )}
           />
         );
       }
@@ -439,11 +450,6 @@ export function ActionText({ event }: { event: DeploymentAuditLogEvent }) {
       }
       return <span>imported a snapshot from a {format} file</span>;
     }
-
-    case "request_snapshot_import":
-      return event.metadata.requestor.type === "snapshotImport"
-        ? "requested a snapshot import"
-        : "requested a backup restore";
 
     case "confirm_snapshot_import":
       return "confirmed a snapshot import";

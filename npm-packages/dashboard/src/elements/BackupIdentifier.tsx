@@ -1,4 +1,4 @@
-import type { CloudImportSource } from "@common/lib/deploymentContext";
+import type { CloudImportProps } from "@common/lib/deploymentContext";
 import { BackupResponse, useGetCloudBackup } from "api/backups";
 import { useDeploymentByName } from "api/deployments";
 import { useCurrentTeam } from "api/teams";
@@ -23,7 +23,10 @@ export function BackupIdentifier({ backup }: { backup: BackupIdentity }) {
   );
 }
 
-export function CloudImport(source: CloudImportSource) {
+export function CloudImport({
+  prefix = "restored from backup: ",
+  ...source
+}: CloudImportProps) {
   const legacyBackup = useGetCloudBackup(
     "sourceCloudBackupId" in source ? source.sourceCloudBackupId : undefined,
   );
@@ -39,5 +42,10 @@ export function CloudImport(source: CloudImportSource) {
   ) : (
     <Loading fullHeight={false} className="inline-block h-3 w-80" />
   );
-  return <span>restored from backup: {ident}</span>;
+  return (
+    <span>
+      {prefix}
+      {ident}
+    </span>
+  );
 }
