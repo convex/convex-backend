@@ -367,5 +367,11 @@ codegen-units = 16
 opt-level = 3
 codegen-units = 16
 
+[profile.dev.package.rc-zip]
+overflow-checks = false
+
+[profile.release.package.rc-zip]
+overflow-checks = false
+
 [profile.release.package.segment]
 overflow-checks = false

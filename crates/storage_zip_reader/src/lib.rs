@@ -41,6 +41,10 @@ use tokio::io::{
 };
 use tokio_util::io::StreamReader;
 
+fn invalid_zip() -> ErrorMetadata {
+    ErrorMetadata::bad_request("InvalidZip", "invalid zip file")
+}
+
 pub struct StorageZipArchive {
     storage: Arc<dyn Storage>,
     object_key: FullyQualifiedObjectKey,
@@ -75,6 +79,9 @@ impl StorageZipArchive {
         let mut read_stream: Option<StreamReader<_, _>> = None;
         loop {
             if let Some(offset) = fsm.wants_read() {
+                // `offset` can come from the archive, and nothing is left to
+                // read at the end of the file.
+                anyhow::ensure!(offset < attributes.size, invalid_zip());
                 if offset == read_position
                     && let Some(reader) = &mut read_stream
                 {
@@ -107,17 +114,22 @@ impl StorageZipArchive {
                     read_stream = Some(StreamReader::new(stream));
                 }
             }
-            match fsm
-                .process()
-                .context(ErrorMetadata::bad_request("InvalidZip", "invalid zip file"))?
-            {
+            match fsm.process().context(invalid_zip())? {
                 FsmResult::Continue(next) => fsm = next,
                 FsmResult::Done(archive) => {
+                    for entry in archive.entries() {
+                        // Excludes the local header, so `end` is before the end of the file.
+                        let end = entry.header_offset.checked_add(entry.compressed_size);
+                        anyhow::ensure!(
+                            end.is_some_and(|end| end < attributes.size),
+                            invalid_zip()
+                        );
+                    }
                     return Ok(Self {
                         storage,
                         object_key,
                         archive,
-                    })
+                    });
                 },
             }
         }
