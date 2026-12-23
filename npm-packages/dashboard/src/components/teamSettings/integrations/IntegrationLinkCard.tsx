@@ -27,12 +27,14 @@ export const INTEGRATION_LINKS = {
     category: "Sandboxes",
     description: DAYTONA_DESCRIPTION,
     logo: DAYTONA_LOGO,
+    accountLabel: "Organization",
   },
   "daytona-staging": {
     name: "Daytona (Staging)",
     category: "Sandboxes",
     description: DAYTONA_DESCRIPTION,
     logo: DAYTONA_LOGO,
+    accountLabel: "Organization",
   },
 } satisfies Record<
   string,
@@ -41,6 +43,7 @@ export const INTEGRATION_LINKS = {
     category: string;
     description: string;
     logo: { light: string; dark: string };
+    accountLabel: string;
   }
 >;
 
@@ -133,7 +136,10 @@ export function IntegrationLinkCard({
         footer={
           link ? (
             <CatalogStatus dot={active ? "bg-util-success" : "bg-util-warning"}>
-              {active ? "Connected" : "Disconnecting"}
+              {active ? "Connected to " : "Disconnecting from "}
+              <span className="font-semibold text-content-primary">
+                {link.accountName}
+              </span>
             </CatalogStatus>
           ) : undefined
         }
@@ -149,7 +155,7 @@ export function IntegrationLinkCard({
           }
           onClose={() => setShowDetails(false)}
         >
-          <IntegrationLinkDetails name={name} link={link} />
+          <IntegrationLinkDetails slug={slug} link={link} />
         </Modal>
       )}
       {showDisconnectDialog && link && (
@@ -198,12 +204,13 @@ function IntegrationLinkLogo({
 }
 
 function IntegrationLinkDetails({
-  name,
+  slug,
   link,
 }: {
-  name: string;
+  slug: IntegrationLinkSlug;
   link: IntegrationLinkResponse;
 }) {
+  const { name, accountLabel } = INTEGRATION_LINKS[slug];
   const active = link.status === "active";
   return (
     <div className="flex flex-col gap-4 text-sm">
@@ -216,6 +223,10 @@ function IntegrationLinkDetails({
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
         <dt className="text-content-secondary">Status</dt>
         <dd>{active ? "Connected" : "Disconnecting"}</dd>
+        <dt className="text-content-secondary">{accountLabel}</dt>
+        <dd className="truncate" title={link.accountId}>
+          {link.accountName}
+        </dd>
         <dt className="text-content-secondary">Connected</dt>
         <dd>{formatDate(new Date(link.connectedTime))}</dd>
       </dl>

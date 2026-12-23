@@ -107,6 +107,8 @@ export const WithConnectedIntegrationLinks: Story = {
       (["daytona", "daytona-staging"] as const).map((integration) => ({
         integration,
         status: integration === "daytona" ? "active" : "unlinkPending",
+        accountId: "org_2f8c1a",
+        accountName: "Acme Sandboxes",
         connectedTime: Date.parse("2026-12-01T00:00:00Z"),
       })),
     );

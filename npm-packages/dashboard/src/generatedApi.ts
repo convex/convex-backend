@@ -2503,6 +2503,8 @@ export interface components {
         IntegrationLinkResponse: {
             integration: string;
             status: components["schemas"]["IntegrationLinkStatusResponse"];
+            accountId: string;
+            accountName: string;
             /** Format: int64 */
             connectedTime: number;
         };
