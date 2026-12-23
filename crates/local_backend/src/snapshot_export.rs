@@ -197,7 +197,12 @@ pub async fn set_export_expiration(
     Path(SetExportExpirationPathArgs { snapshot_id }): Path<SetExportExpirationPathArgs>,
     Json(SetExportExpirationRequest { expiration_ts_ns }): Json<SetExportExpirationRequest>,
 ) -> Result<StatusCode, HttpResponseError> {
-    identity.require_operation(keybroker::DeploymentOp::DeleteBackups)?;
+    if !identity.is_system() {
+        Err(anyhow::anyhow!(ErrorMetadata::forbidden(
+            "SetExportExpirationForbidden",
+            "Must have system identity to set export expiration"
+        )))?;
+    }
     let snapshot_id: DeveloperDocumentId = snapshot_id
         .parse::<DeveloperDocumentId>()
         .map_err(|e| anyhow::anyhow!(e))?;
