@@ -4,6 +4,7 @@ use anyhow::Context;
 use application::snapshot_import::{
     self,
     do_import,
+    parse_import_component_path,
 };
 use axum::{
     body::{
@@ -368,7 +369,7 @@ impl ImportQueryArgs {
         Ok((
             parse_format_arg(self.table_name, self.format)?,
             self.mode,
-            ComponentPath::deserialize(self.component_path.as_deref())?,
+            parse_import_component_path(self.component_path.as_deref())?,
         ))
     }
 }
@@ -783,17 +784,11 @@ pub async fn import(
     MtState(st): MtState<LocalAppState>,
     ExtractIdentity(identity): ExtractIdentity,
     ExtractRequestMetadata(request_metadata): ExtractRequestMetadata,
-    Query(ImportQueryArgs {
-        table_name,
-        component_path,
-        format,
-        mode,
-    }): Query<ImportQueryArgs>,
+    Query(import): Query<ImportQueryArgs>,
     stream: Body,
 ) -> Result<impl IntoResponse, HttpResponseError> {
     identity.require_operation(keybroker::DeploymentOp::ImportBackups)?;
-    let format = parse_format_arg(table_name, format)?;
-    let component_path = ComponentPath::deserialize(component_path.as_deref())?;
+    let (format, mode, component_path) = import.parse()?;
     let body_stream = stream
         .into_data_stream()
         .map_err(anyhow::Error::from)
@@ -885,19 +880,12 @@ pub async fn import_finish_upload(
     ExtractIdentity(identity): ExtractIdentity,
     ExtractRequestMetadata(request_metadata): ExtractRequestMetadata,
     Json(ImportFinishUploadArgs {
-        import:
-            ImportQueryArgs {
-                table_name,
-                component_path,
-                format,
-                mode,
-            },
+        import,
         upload_token,
         part_tokens,
     }): Json<ImportFinishUploadArgs>,
 ) -> Result<impl IntoResponse, HttpResponseError> {
-    let format = parse_format_arg(table_name, format)?;
-    let component_path = ComponentPath::deserialize(component_path.as_deref())?;
+    let (format, mode, component_path) = import.parse()?;
     let import_id = st
         .application
         .import_finish_upload(

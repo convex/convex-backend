@@ -141,7 +141,10 @@ use storage::{
     Storage,
     MAX_NUM_PARTS,
 };
-use sync_types::backoff::Backoff;
+use sync_types::{
+    backoff::Backoff,
+    identifier::MAX_IDENTIFIER_LEN,
+};
 use thousands::Separable;
 use usage_tracking::{
     CallType,
@@ -208,6 +211,40 @@ mod table_change;
 mod worker;
 
 pub use worker::SnapshotImportWorker;
+
+const MAX_IMPORT_COMPONENT_DEPTH: usize = 64;
+const MAX_IMPORT_COMPONENT_PATH_BYTES: usize =
+    MAX_IMPORT_COMPONENT_DEPTH * (MAX_IDENTIFIER_LEN + 1) - 1;
+
+pub fn parse_import_component_path(path: Option<&str>) -> anyhow::Result<ComponentPath> {
+    if let Some(path) = path {
+        anyhow::ensure!(
+            path.len() <= MAX_IMPORT_COMPONENT_PATH_BYTES,
+            ErrorMetadata::bad_request(
+                "InvalidComponentPath",
+                format!(
+                    "Import component paths must be at most {MAX_IMPORT_COMPONENT_PATH_BYTES} \
+                     bytes."
+                ),
+            )
+        );
+        validate_component_path_depth(path.split('/').count())?;
+    }
+    ComponentPath::deserialize(path)
+}
+
+fn validate_component_path_depth(depth: usize) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        depth <= MAX_IMPORT_COMPONENT_DEPTH,
+        ErrorMetadata::bad_request(
+            "InvalidComponentPath",
+            format!(
+                "Import component paths can contain at most {MAX_IMPORT_COMPONENT_DEPTH} names."
+            ),
+        )
+    );
+    Ok(())
+}
 
 // NB: This is a bandaid. In general, we want to retry forever on system
 // failures, because all system failures should be transient. If we have

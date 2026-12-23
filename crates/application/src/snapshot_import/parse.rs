@@ -78,6 +78,7 @@ use value::{
 use crate::snapshot_import::{
     import_error::ImportError,
     metrics::log_snapshot_import_found_legacy_generated_schema,
+    validate_component_path_depth,
 };
 
 pub type ImportDocumentStream = BoxStream<'static, anyhow::Result<JsonValue>>;
@@ -415,7 +416,9 @@ pub fn parse_component_path(
     base_component_path: &ComponentPath,
 ) -> anyhow::Result<ComponentPath> {
     let mut component_names = Vec::new();
+    validate_component_path_depth(base_component_path.len())?;
     while let Some(captures) = COMPONENT_NAME_PATTERN.captures(filename) {
+        validate_component_path_depth(base_component_path.len() + component_names.len() + 1)?;
         filename = captures.get(1).map_or("", |c| c.as_str());
         let component_name_str = captures
             .get(2)

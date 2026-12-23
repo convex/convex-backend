@@ -36,6 +36,8 @@ use model::components::config::{
     ComponentDefinitionConfigModel,
 };
 
+use super::validate_component_path_depth;
+
 #[async_recursion]
 pub async fn prepare_component_for_import<RT>(
     database: &Database<RT>,
@@ -44,6 +46,7 @@ pub async fn prepare_component_for_import<RT>(
 where
     RT: Runtime,
 {
+    validate_component_path_depth(component_path.len())?;
     let mut tx = database.begin(Identity::system()).await?;
     if let Some(metadata) = BootstrapComponentsModel::new(&mut tx).resolve_path(component_path)? {
         let component_id = if metadata.component_type.is_root() {
