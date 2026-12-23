@@ -53,7 +53,7 @@ function useProjectBySlugWithStatus(
   teamId: number | undefined,
   projectSlug: string | undefined,
 ) {
-  const { data, isLoading, isValidating } = useManagementApiQuery({
+  const { data, error, isLoading, isValidating } = useManagementApiQuery({
     path: "/teams/{team_id_or_slug}/projects/{project_slug}",
     pathParams: {
       team_id_or_slug: teamId?.toString() || "",
@@ -66,10 +66,12 @@ function useProjectBySlugWithStatus(
   // 404s -- but only report loading while a request is actually in flight.
   // Reporting the failure as loading would strand callers that wait for this to
   // settle, since the retained project never starts matching the new slug.
-  const isStale = data !== undefined && data.slug !== projectSlug;
+  const isStale =
+    (data !== undefined && data.slug !== projectSlug) ||
+    (error as { code?: string } | undefined)?.code === "ProjectNotFound";
   return {
-    project: isLoading || isStale ? undefined : data,
-    isLoading: isLoading || (isStale && isValidating),
+    project: isStale ? undefined : data,
+    isLoading: (data === undefined && isLoading) || (isStale && isValidating),
   };
 }
 
