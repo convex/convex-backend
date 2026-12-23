@@ -6,6 +6,7 @@ import { stringifyValue } from "@common/lib/stringifyValue";
 import {
   PlatformDeploymentResponse,
   AuditLogEventResponse,
+  RoleStatementAction,
 } from "@convex-dev/platform/managementApi";
 import { TeamResponse, MemberResponse } from "generatedApi";
 import { AuditLogAction } from "api/auditLog";
@@ -21,6 +22,7 @@ import { DeployKeyLink } from "elements/DeployKeyLink";
 import { HelpTooltip } from "@ui/HelpTooltip";
 import { formatUsd } from "@common/lib/utils";
 import { useProjectById } from "api/projects";
+import { BACKUP_ACTION_ALIASES } from "lib/permissions";
 
 // TODO: Figure out how to get typing on metadata in
 // big brain
@@ -71,7 +73,10 @@ export function AuditLogItem({
             members={members}
           />{" "}
           <EntryAction
-            action={entry.action}
+            action={
+              (BACKUP_ACTION_ALIASES[entry.action as RoleStatementAction] ??
+                entry.action) as AuditLogAction
+            }
             metadata={entry.metadata as AuditLogEntryMetadata}
             team={team}
             members={members}
