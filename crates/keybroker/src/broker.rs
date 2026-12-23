@@ -804,7 +804,7 @@ impl AdminIdentity {
             key,
             is_read_only,
             allowed_operations,
-            legacy_allowed_operations,
+            legacy_allowed_operations: _,
             validated_at,
             principal,
             token_id,
@@ -832,12 +832,11 @@ impl AdminIdentity {
                 })
                 .collect()
         };
-        let allowed_ops = match allowed_operations {
-            Some(AllowedOperations::AllOperations(())) => AllowedOps::All,
-            Some(AllowedOperations::OnlyOperations(list)) => {
+        let allowed_ops = match allowed_operations.context("Missing allowed_operations")? {
+            AllowedOperations::AllOperations(()) => AllowedOps::All,
+            AllowedOperations::OnlyOperations(list) => {
                 AllowedOps::Only(decode_ops(list.operations))
             },
-            None => AllowedOps::from_legacy_ops(decode_ops(legacy_allowed_operations)),
         };
         // TODO(nipunn) remove the `unwrap_or_else` once services push
         let validated_at = validated_at

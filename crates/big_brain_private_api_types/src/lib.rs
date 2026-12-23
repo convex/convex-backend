@@ -16,7 +16,6 @@ use common::types::{
 use keybroker::{
     AdminIdentityPrincipal,
     AllowedOps,
-    DeploymentOp,
 };
 use serde::{
     Deserialize,
@@ -131,8 +130,6 @@ pub struct AccessTokenDeploymentAuthResponse {
     pub is_authorized: bool,
     pub authorized_entity: Option<AdminIdentityPrincipal>,
     pub is_read_only: Option<bool>,
-    #[serde(default)]
-    pub allowed_ops: Option<Vec<DeploymentOp>>,
     #[serde(default)]
     pub allowed_operations: Option<AllowedOps>,
     #[serde(default)]

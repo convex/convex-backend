@@ -20,14 +20,6 @@ impl AllowedOps {
         }
     }
 
-    pub fn from_legacy_ops(ops: Vec<DeploymentOp>) -> Self {
-        if ops.is_empty() {
-            Self::All
-        } else {
-            Self::Only(ops)
-        }
-    }
-
     pub fn as_legacy_ops(&self) -> &[DeploymentOp] {
         match self {
             Self::All => &[],
