@@ -10,6 +10,7 @@ use common::{
     execution_context::RequestMetadata,
     log_streaming::LogSender,
     runtime::Runtime,
+    types::is_daily_or_weekly_backup_schedule,
 };
 use database::{
     Database,
@@ -58,6 +59,11 @@ async fn run_once<RT: Runtime>(
 ) -> anyhow::Result<()> {
     let mut tx = database.begin_system().await?;
     let schedule = BackupScheduleModel::new(&mut tx).get().await?;
+    if let Some(schedule) = &schedule
+        && !is_daily_or_weekly_backup_schedule(&schedule.cronspec)
+    {
+        metrics::log_custom_backup_schedule_read();
+    }
     let now = rt.generate_timestamp()?;
     if let Some(schedule) = &schedule
         && schedule.next_run <= now
