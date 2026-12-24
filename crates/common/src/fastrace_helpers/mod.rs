@@ -151,6 +151,7 @@ impl SamplingConfig {
                     ("/api/push_config", 0.1),
                     ("conductor/load-instance", 0.01),
                     ("usage_tracking_worker/send_usage", 0.01),
+                    ("export_worker/export", 0.1),
                     ("commit", 0.01),
                 ]
                 .into_iter()

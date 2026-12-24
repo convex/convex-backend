@@ -41,7 +41,10 @@ use errors::{
     ErrorMetadata,
     ErrorMetadataAnyhowExt,
 };
-use fastrace::future::FutureExt;
+use fastrace::{
+    future::FutureExt,
+    Span,
+};
 use futures::{
     pin_mut,
     try_join,
@@ -137,6 +140,14 @@ where
     F: Fn(String) -> Fut + Send + Copy,
     Fut: Future<Output = anyhow::Result<()>> + Send,
 {
+    // Keep the overview off the local parent stack so page traces are sampled
+    // separately.
+    let overview = get_sampled_span(
+        &components.deployment_name,
+        "export_worker/export",
+        &mut components.runtime.rng(),
+    );
+    let setup = Span::enter_with_parent("export_worker/setup", &overview);
     let timer = export_timer(&components.deployment_name);
     let exports_storage = &components.exports_storage;
     update_progress("Beginning backup".to_string()).await?;
@@ -205,8 +216,6 @@ where
             // Start upload.
             let mut upload = exports_storage.start_upload().await?;
             let (sender, receiver) = mpsc::channel::<Bytes>(1);
-            let uploader =
-                upload.try_write_parallel_and_hash(ReceiverStream::new(receiver).map(Ok));
             let writer = ChannelWriter::new(sender, 5 * (1 << 20));
             let usage = FunctionUsageTracker::new();
 
@@ -225,9 +234,11 @@ where
                 .table_iterator()
                 .with_page_size(*EXPORT_WORKER_PAGE_SIZE)
                 .multi(tablet_ids);
+            drop(setup);
 
             let zipper = construct_zip_snapshot(
                 components,
+                &overview,
                 writer,
                 tables,
                 table_iterator,
@@ -240,8 +251,13 @@ where
                 requestor,
                 update_progress,
             );
+            let upload_parts = Span::enter_with_parent("export_worker/upload_parts", &overview);
+            let uploader = upload
+                .try_write_parallel_and_hash(ReceiverStream::new(receiver).map(Ok))
+                .in_span(upload_parts);
             let (_, ()) = try_join!(uploader, zipper)?;
-            let zip_object_key = upload.complete().await?;
+            let completion = Span::enter_with_parent("export_worker/complete_upload", &overview);
+            let zip_object_key = upload.complete().in_span(completion).await?;
             (zip_object_key, usage)
         },
     };
@@ -281,6 +297,7 @@ async fn write_tables_table<'a, 'b: 'a>(
 }
 
 pub async fn write_table<'a, 'b: 'a, F, Fut, RT: Runtime>(
+    components: &ExportComponents<RT>,
     path_prefix: &str,
     zip_snapshot_upload: &'a mut ZipSnapshotUpload<'b>,
     table_iterator: &mut MultiTableIterator<RT>,
@@ -297,18 +314,41 @@ where
     F: Fn(String) -> Fut + Send,
     Fut: Future<Output = anyhow::Result<()>> + Send,
 {
+    let deployment = &components.deployment_name;
+    let rt = &components.runtime;
+    let new_root = || {
+        get_sampled_span(deployment, "export_worker/write_table", &mut rt.rng())
+            .with_property(|| ("dev.convex.component_path", component_path.to_string()))
+            .with_property(|| ("dev.convex.table_name", table_name.to_string()))
+    };
+    let mut root = new_root();
     let mut table_upload = zip_snapshot_upload
         .start_table(path_prefix, table_name.clone())
         .await?;
 
-    let stream = table_iterator.stream_documents_in_table(*tablet_id, *by_id, None);
+    let stream = table_iterator.stream_documents_in_table_by_index_ordered_with_source(
+        *tablet_id,
+        *by_id,
+        common::bootstrap_model::index::database_index::IndexedFields::by_id(),
+        None,
+    );
     pin_mut!(stream);
 
     // Write documents from stream to table uploads
     let mut num_documents: u64 = 0;
     let mut total_bytes: u64 = 0;
     let mut last_log_time = Instant::now();
-    while let Some(LatestDocument { value: doc, .. }) = stream.try_next().await? {
+    while let Some(entry) = std::future::poll_fn(|cx| {
+        let _parent = root.set_local_parent();
+        stream.try_poll_next_unpin(cx)
+    })
+    .await
+    .transpose()?
+    {
+        let Some((_, _, LatestDocument { value: doc, .. })) = entry else {
+            root = new_root();
+            continue;
+        };
         let doc_size = doc.size() as u64;
         usage.track_database_egress(component_path.clone(), &table_name, doc_size, false);
         usage.track_database_egress_v2(component_path.clone(), &table_name, doc_size, false);
@@ -341,6 +381,7 @@ where
 
 async fn construct_zip_snapshot<F, Fut, RT: Runtime>(
     components: &ExportComponents<RT>,
+    overview: &Span,
     mut writer: ChannelWriter,
     tables: BTreeMap<TabletId, (TableNamespace, TableNumber, TableName, Option<TableCount>)>,
     mut table_iterator: MultiTableIterator<RT>,
@@ -358,6 +399,18 @@ where
     Fut: Future<Output = anyhow::Result<()>> + Send,
 {
     let mut zip_snapshot_upload = ZipSnapshotUpload::new(&mut writer).await?;
+    let table_span = |component_path: &ComponentPath, table_name: &str| {
+        Span::enter_with_parent("export_worker/table", overview).with_properties(|| {
+            [
+                (
+                    "dev.convex.instance_name",
+                    components.deployment_name.clone(),
+                ),
+                ("dev.convex.component_path", component_path.to_string()),
+                ("dev.convex.table_name", table_name.to_owned()),
+            ]
+        })
+    };
 
     // Aim to write things in fast -> slow order in the zip snapshot. This is
     // helpful, because TableIterator has an overhead proportional to the time
@@ -370,6 +423,7 @@ where
         let path_prefix = get_export_path_prefix(component_path);
         let in_component_str = component_path.in_component_str();
 
+        let _table = table_span(component_path, "_tables");
         update_progress(format!("Backing up _tables{in_component_str}")).await?;
         let root = get_sampled_span(
             &components.deployment_name,
@@ -404,21 +458,11 @@ where
             .get(tablet_id)
             .ok_or_else(|| anyhow::anyhow!("no by_id index for {} found", tablet_id))?;
 
-        let root = get_sampled_span(
-            &components.deployment_name,
-            "export_worker/write_table",
-            &mut components.runtime.rng(),
-        )
-        .with_properties(|| {
-            [
-                ("dev.convex.component_path", component_path.to_string()),
-                ("dev.convex.table_name", table_name.to_string()),
-            ]
-        });
-
+        let _table = table_span(component_path, table_name);
         update_progress(format!("Backing up {table_name}{in_component_str}")).await?;
 
         write_table(
+            components,
             &path_prefix,
             &mut zip_snapshot_upload,
             &mut table_iterator,
@@ -431,7 +475,6 @@ where
             table_count.map(|c| c.num_values()),
             &in_component_str,
         )
-        .in_span(root)
         .await?;
 
         table_iterator.unregister_table(*tablet_id)?;
@@ -444,6 +487,7 @@ where
             let namespace: TableNamespace = component_id.into();
             let path_prefix = get_export_path_prefix(&component_path);
             let in_component_str = component_path.in_component_str();
+            let _table = table_span(&component_path, "_storage");
             update_progress(format!("Backing up _storage{in_component_str}")).await?;
 
             let root = get_sampled_span(
@@ -479,7 +523,7 @@ where
         }
     }
 
-    // Complete upload.
+    let _finalize = Span::enter_with_parent("export_worker/finalize_zip", overview);
     zip_snapshot_upload.complete().await?;
     writer.compat_write().close().await?;
     Ok(())

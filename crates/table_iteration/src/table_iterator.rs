@@ -266,6 +266,7 @@ impl<RT: Runtime> TableIterator<RT> {
             indexed_fields,
             cursor,
         );
+        let stream = stream.try_filter_map(|entry| std::future::ready(Ok(entry)));
         pin_mut!(stream);
         while let Some(rev) = stream.try_next().await? {
             yield rev;
@@ -532,6 +533,7 @@ impl<RT: Runtime> MultiTableIterator<RT> {
             indexed_fields,
             cursor,
         );
+        let stream = stream.try_filter_map(|entry| std::future::ready(Ok(entry)));
         pin_mut!(stream);
         while let Some((_, key, rev)) = stream.try_next().await? {
             yield (key, rev);
@@ -563,8 +565,10 @@ impl<RT: Runtime> MultiTableIterator<RT> {
     /// additionally remembers this metadata for every table that the caller is
     /// interested in. This allows each subsequent table iteration to continue
     /// where the previous walk left off.
-    #[try_stream(ok = SnapshotIndexEntry, error = anyhow::Error)]
-    async fn stream_documents_in_table_by_index_ordered_with_source(
+    ///
+    /// Yields `None` between pages, before fetching the next page.
+    #[try_stream(ok = Option<SnapshotIndexEntry>, error = anyhow::Error)]
+    pub async fn stream_documents_in_table_by_index_ordered_with_source(
         &mut self,
         tablet_id: TabletId,
         index_id: IndexRef,
@@ -726,7 +730,7 @@ impl<RT: Runtime> MultiTableIterator<RT> {
                 // Make sure we yield to not starve other tokio tasks.
                 tokio::task::consume_budget().await;
 
-                yield (source, key, rev);
+                yield Some((source, key, rev));
             }
             if let Some(error) = terminal_error {
                 Err(error)?;
@@ -736,6 +740,7 @@ impl<RT: Runtime> MultiTableIterator<RT> {
                 anyhow::ensure!(skipped_keys.is_empty());
                 break;
             }
+            yield None;
         }
     }
 }
