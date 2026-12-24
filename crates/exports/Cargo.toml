@@ -35,6 +35,7 @@ humansize = { workspace = true }
 itertools = { workspace = true }
 keybroker = { workspace = true }
 metrics = { workspace = true }
+mime = { workspace = true }
 mime2ext = { workspace = true }
 model = { workspace = true }
 serde = { workspace = true }

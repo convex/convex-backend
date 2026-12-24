@@ -4,6 +4,7 @@ use std::{
 };
 
 use anyhow::Context;
+use async_zip::Compression;
 use bytes::Bytes;
 use common::{
     components::ComponentPath,
@@ -174,11 +175,36 @@ where
 
             let content_type = file_storage_entry
                 .content_type
+                .as_deref()
+                .and_then(|ct| ct.parse::<mime::Mime>().ok());
+            let compression = if content_type
                 .as_ref()
-                .map(|ct| ct.parse())
-                .transpose()?;
+                .is_some_and(|ct| match ct.essence_str() {
+                    "image/svg+xml" => false,
+                    "application/pdf"
+                    | "application/zip"
+                    | "application/x-zip-compressed"
+                    | "application/gzip"
+                    | "application/x-gzip"
+                    | "application/x-7z-compressed"
+                    | "application/vnd.rar"
+                    | "application/x-rar-compressed"
+                    | "application/x-bzip2"
+                    | "application/x-xz"
+                    | "application/x-zstd"
+                    | "application/zstd" => true,
+                    _ => matches!(ct.type_().as_str(), "image" | "video" | "audio"),
+                }) {
+                Compression::Stored
+            } else {
+                Compression::Deflate
+            };
             usage
-                .track_storage_call(component_path.clone(), requestor.usage_tag(), content_type)
+                .track_storage_call(
+                    component_path.clone(),
+                    requestor.usage_tag(),
+                    content_type.map(Into::into),
+                )
                 .await;
             usage
                 .track_storage_egress(
@@ -200,7 +226,7 @@ where
                     .in_span(Span::enter_with_local_parent("prefetch_storage_file"))
                     .await?;
                 let stream = StreamReader::new(stream::iter(bytes.into_iter().map(Ok)).boxed());
-                Ok((path, stream, permit))
+                Ok((path, compression, stream, permit))
             } else {
                 // Wait until all other ongoing prefetches are finished, then stream this file
                 // serially.
@@ -209,16 +235,16 @@ where
                     .await?;
                 // Note that fetching won't start until the reader is first polled (which won't
                 // happen until it's passed to `stream_full_file`).
-                Ok((path, file_stream.into_tokio_reader(), permit))
+                Ok((path, compression, file_stream.into_tokio_reader(), permit))
             }
         })
         .try_buffer_unordered(*EXPORT_STORAGE_GET_CONCURRENCY); // Note that this will return entries in an arbitrary order
     pin_mut!(files_stream);
     let mut num_files: u64 = 0;
     let mut last_log_time = Instant::now();
-    while let Some((path, file_stream, permit)) = files_stream.try_next().await? {
+    while let Some((path, compression, file_stream, permit)) = files_stream.try_next().await? {
         zip_snapshot_upload
-            .stream_full_file(path, file_stream)
+            .stream_full_file(path, compression, file_stream)
             .await?;
         drop(permit);
         num_files += 1;

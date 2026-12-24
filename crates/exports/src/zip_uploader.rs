@@ -88,7 +88,11 @@ impl<'a> ZipSnapshotUpload<'a> {
         let writer = ZipFileWriter::with_tokio(out);
         let mut zip_snapshot_upload = Self { writer };
         zip_snapshot_upload
-            .stream_full_file("README.md".to_owned(), README_MD_CONTENTS.as_bytes())
+            .stream_full_file(
+                "README.md".to_owned(),
+                Compression::Deflate,
+                README_MD_CONTENTS.as_bytes(),
+            )
             .await?;
         Ok(zip_snapshot_upload)
     }
@@ -97,10 +101,11 @@ impl<'a> ZipSnapshotUpload<'a> {
     pub async fn stream_full_file(
         &mut self,
         path: String,
+        compression: Compression,
         contents: impl AsyncBufRead,
     ) -> anyhow::Result<()> {
-        let builder = ZipEntryBuilder::new(path.into(), Compression::Deflate)
-            .unix_permissions(ZIP_ENTRY_PERMISSIONS);
+        let builder =
+            ZipEntryBuilder::new(path.into(), compression).unix_permissions(ZIP_ENTRY_PERMISSIONS);
         let mut entry_writer = self
             .writer
             .write_entry_stream(builder.build())
