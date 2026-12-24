@@ -321,7 +321,6 @@ where
             .with_property(|| ("dev.convex.component_path", component_path.to_string()))
             .with_property(|| ("dev.convex.table_name", table_name.to_string()))
     };
-    let mut root = new_root();
     let mut table_upload = zip_snapshot_upload
         .start_table(path_prefix, table_name.clone())
         .await?;
@@ -333,40 +332,61 @@ where
         None,
     );
     pin_mut!(stream);
+    let mut read_page = async || {
+        let root = new_root();
+        let mut documents = Vec::new();
+        let has_next_page = async {
+            while let Some(entry) = stream.try_next().await? {
+                let Some((_, _, LatestDocument { value: doc, .. })) = entry else {
+                    return Ok(true);
+                };
+                documents.push(doc);
+            }
+            Ok::<_, anyhow::Error>(false)
+        }
+        .in_span(Span::enter_with_parent("export_worker/read_page", &root))
+        .await?;
+        Ok::<_, anyhow::Error>((root, documents, has_next_page))
+    };
 
-    // Write documents from stream to table uploads
     let mut num_documents: u64 = 0;
     let mut total_bytes: u64 = 0;
     let mut last_log_time = Instant::now();
-    while let Some(entry) = std::future::poll_fn(|cx| {
-        let _parent = root.set_local_parent();
-        stream.try_poll_next_unpin(cx)
-    })
-    .await
-    .transpose()?
-    {
-        let Some((_, _, LatestDocument { value: doc, .. })) = entry else {
-            root = new_root();
-            continue;
-        };
-        let doc_size = doc.size() as u64;
-        usage.track_database_egress(component_path.clone(), &table_name, doc_size, false);
-        usage.track_database_egress_v2(component_path.clone(), &table_name, doc_size, false);
-        table_upload.write(doc).await?;
-        num_documents += 1;
-        total_bytes += doc_size;
-        if last_log_time.elapsed() >= *EXPORT_PROGRESS_UPDATE_INTERVAL {
-            tracing::info!(
-                "Export table {table_name} in progress: {num_documents} documents, {total_bytes} \
-                 bytes written so far",
-            );
-            update_progress(format!(
-                "Backing up {table_name}{in_component_str}: {} documents",
-                progress_count(num_documents, table_total_docs),
-            ))
-            .await?;
-            last_log_time = Instant::now();
+    let (mut root, mut documents, mut has_next_page) = read_page().await?;
+    loop {
+        let write = async {
+            for doc in documents {
+                let doc_size = doc.size() as u64;
+                let component_path = component_path.clone();
+                usage.track_database_egress(component_path.clone(), &table_name, doc_size, false);
+                usage.track_database_egress_v2(component_path, &table_name, doc_size, false);
+                table_upload.write(doc).await?;
+                num_documents += 1;
+                total_bytes += doc_size;
+                if last_log_time.elapsed() >= *EXPORT_PROGRESS_UPDATE_INTERVAL {
+                    tracing::info!(
+                        "Export table {table_name} in progress: {num_documents} documents, \
+                         {total_bytes} bytes written so far",
+                    );
+                    update_progress(format!(
+                        "Backing up {table_name}{in_component_str}: {} documents",
+                        progress_count(num_documents, table_total_docs),
+                    ))
+                    .await?;
+                    last_log_time = Instant::now();
+                }
+                // Compression can write into the current ZIP part without yielding.
+                tokio::task::consume_budget().await;
+            }
+            Ok::<_, anyhow::Error>(())
         }
+        .in_span(Span::enter_with_parent("export_worker/write_page", &root))
+        .in_span(root);
+        if !has_next_page {
+            write.await?;
+            break;
+        }
+        ((root, documents, has_next_page), ()) = tokio::try_join!(read_page(), write)?;
     }
     tracing::info!(
         "Export table {table_name} complete: {num_documents} documents, {total_bytes} bytes",
