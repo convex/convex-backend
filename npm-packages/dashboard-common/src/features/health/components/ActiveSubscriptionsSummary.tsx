@@ -34,7 +34,7 @@ export function ActiveSubscriptionsCount({
   return (
     <Sheet
       className={cn(
-        "flex min-w-56 flex-col bg-transparent",
+        "flex w-64 shrink-0 flex-col bg-transparent",
         count === undefined && "border-dashed",
       )}
       padding={false}
@@ -90,7 +90,7 @@ export function ActiveSubscriptionsCount({
         </div>
         <div className="relative flex grow items-center justify-center">
           {count === undefined ? (
-            <span className="max-w-56 text-center text-sm text-content-tertiary">
+            <span className="text-center text-sm text-content-tertiary">
               Active subscription data is initializing and will appear here
               shortly.
             </span>
