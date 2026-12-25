@@ -197,14 +197,13 @@ export function DeploymentInfoProvider({
       ? matchedDeployment.deploymentUrl
       : undefined);
 
-  // A cloud deployment's URL comes from the project's deployments list or the
-  // lookup by name, and the project, list, and lookup all stay undefined when
-  // their request fails, not just while it's in flight. So wait only while a
-  // lookup is genuinely outstanding, and report a failed one below: waiting on
-  // the data itself would leave the dashboard on a spinner for as long as the
-  // endpoint kept failing.
+  const hasMatchedDeployment =
+    matchedDeployment !== undefined &&
+    matchedDeployment.name === deploymentName &&
+    matchedDeployment.projectId === currentProject?.id;
   const isDeploymentLookupSettled =
     deploymentOverride !== undefined ||
+    hasMatchedDeployment ||
     ((currentProject?.id !== undefined || !projectLoading) &&
       !deploymentLoading);
   const authRefreshKey = cloudDeploymentUrl !== undefined ? accessToken : null;
