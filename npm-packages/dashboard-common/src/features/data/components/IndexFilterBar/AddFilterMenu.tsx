@@ -7,6 +7,7 @@ import fuzzy from "fuzzy";
 import { useRef, useState } from "react";
 import { Button } from "@ui/Button";
 import { cn } from "@ui/cn";
+import { menuSearchClassName, menuSearchInputClassName } from "@ui/menuStyles";
 import { ContextMenu } from "@common/features/data/components/ContextMenu";
 import { FunnelIcon, IndexIcon } from "@common/elements/icons";
 import {
@@ -92,7 +93,7 @@ export function AddFilterMenu({
         Add filter
       </Button>
       <ContextMenu target={target} onClose={close} placement="bottom-start">
-        <div className="mb-1 flex items-center gap-2 border-b px-3 pb-1.5">
+        <div className={cn(menuSearchClassName, "mb-1")}>
           <MagnifyingGlassIcon className="size-3.5 shrink-0 text-content-secondary" />
           <input
             autoFocus
@@ -116,12 +117,12 @@ export function AddFilterMenu({
             }}
             placeholder="Filter by..."
             aria-label="Filter by field"
-            className="w-full bg-transparent py-0.5 text-xs text-content-primary placeholder:text-content-tertiary focus:outline-none narrow:text-base"
+            className={menuSearchInputClassName}
           />
         </div>
         <div className="scrollbar max-h-80 overflow-y-auto">
           {shownFields.length === 0 && (
-            <div className="px-3 py-1.5 text-xs text-content-tertiary">
+            <div className="px-2 py-1.5 text-xs text-content-tertiary">
               No matching fields.
             </div>
           )}

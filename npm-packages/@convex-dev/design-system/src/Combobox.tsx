@@ -8,7 +8,7 @@ import {
   ComboboxOptions as HeadlessComboboxOptions,
   Label,
 } from "@headlessui/react";
-import { MagnifyingGlassIcon } from "@radix-ui/react-icons";
+import { CheckIcon, MagnifyingGlassIcon } from "@radix-ui/react-icons";
 import { cn } from "@ui/cn";
 import fuzzy from "fuzzy";
 import { ButtonProps } from "@ui/Button";
@@ -25,6 +25,13 @@ import { Tooltip } from "./Tooltip";
 import { DropdownButton } from "./DropdownButton";
 import { Spinner } from "./Spinner";
 import { useIsNarrowScreen } from "./useIsNarrowScreen";
+import {
+  menuItemClassName,
+  menuPanelClassName,
+  menuSearchClassName,
+  menuSheetClassName,
+  menuSearchInputClassName,
+} from "./menuStyles";
 
 const { test } = fuzzy;
 
@@ -262,7 +269,10 @@ export function Combobox<T>({
                     style={
                       isNarrow
                         ? undefined
-                        : { ...floatingStyles, width: getOptionsWidth() }
+                        : {
+                            ...floatingStyles,
+                            width: getOptionsWidth(),
+                          }
                     }
                     className={
                       isNarrow ? "fixed inset-0 z-50 flex items-end" : "z-50"
@@ -278,125 +288,126 @@ export function Combobox<T>({
                       modal={false}
                       static
                       className={cn(
-                        "scrollbar overflow-auto border bg-background-secondary",
-                        isNarrow
-                          ? "relative max-h-[70dvh] w-full rounded-t-xl pb-2 text-sm shadow-xl"
-                          : "mt-1 max-h-59 rounded-md pb-1 text-xs shadow-sm",
+                        menuPanelClassName,
+                        "flex flex-col focus:outline-hidden",
+                        isNarrow ? menuSheetClassName : "max-h-59",
                       )}
-                      ref={(el) => {
-                        el?.scrollTo?.(0, 0);
-                      }}
                     >
                       {optionsHeader && (
-                        <div className="border-b p-1 pb-2">{optionsHeader}</div>
+                        <div className="mb-1 border-b pb-1">
+                          {optionsHeader}
+                        </div>
                       )}
-                      <div className="min-w-fit">
-                        {disableSearch ? (
-                          // Hidden input to enable keyboard navigation
-                          // (arrow keys, Enter, Escape) via HeadlessUI
+                      {disableSearch ? (
+                        // Hidden input to enable keyboard navigation
+                        // (arrow keys, Enter, Escape) via HeadlessUI
+                        <HeadlessComboboxInput
+                          onChange={() => {}}
+                          value=""
+                          autoFocus
+                          className="sr-only"
+                          aria-hidden
+                        />
+                      ) : (
+                        <div className={cn(menuSearchClassName, "mb-1")}>
+                          {isLoadingOptions ? (
+                            <div className="animate-fadeInFromLoading">
+                              <Spinner className="size-3" />
+                            </div>
+                          ) : (
+                            <MagnifyingGlassIcon className="shrink-0 animate-fadeInFromLoading text-content-secondary" />
+                          )}
                           <HeadlessComboboxInput
-                            onChange={() => {}}
-                            value=""
+                            onChange={(event) => {
+                              setQuery(event.target.value);
+                              onFilterChange?.(event.target.value);
+                            }}
+                            value={query}
                             autoFocus
-                            className="sr-only"
-                            aria-hidden
+                            className={menuSearchInputClassName}
+                            placeholder={searchPlaceholder}
                           />
-                        ) : (
-                          <div className="sticky top-0 z-10 flex w-full items-center gap-2 border-b bg-background-secondary px-3 pt-1">
-                            {isLoadingOptions ? (
-                              <div className="animate-fadeInFromLoading">
-                                <Spinner className="size-3" />
-                              </div>
-                            ) : (
-                              <MagnifyingGlassIcon className="animate-fadeInFromLoading text-content-secondary" />
-                            )}
-                            <HeadlessComboboxInput
-                              onChange={(event) => {
-                                setQuery(event.target.value);
-                                onFilterChange?.(event.target.value);
-                              }}
-                              value={query}
-                              autoFocus
-                              className={cn(
-                                "relative w-full truncate py-1.5 text-left text-xs text-content-primary placeholder:text-content-tertiary disabled:cursor-not-allowed disabled:bg-background-tertiary disabled:text-content-secondary narrow:text-base",
-                                "bg-background-secondary focus:outline-hidden",
-                              )}
-                              placeholder={searchPlaceholder}
-                            />
-                          </div>
-                        )}
-                        {displayedOptions.map((option, idx) => (
-                          <HeadlessComboboxOption
-                            key={idx}
-                            value={option.value}
-                            disabled={option.disabled}
-                            className={({ focus }) =>
-                              cn(
-                                "relative w-fit min-w-full cursor-pointer px-3 py-1.5 text-content-primary select-none",
-                                focus && "bg-background-tertiary",
-                                option.disabled &&
-                                  "cursor-not-allowed text-content-secondary opacity-75",
-                              )
-                            }
-                          >
-                            {({ selected }) => (
-                              <span
-                                className={cn(
-                                  "block w-full whitespace-nowrap",
-                                  selected && "font-semibold",
-                                )}
-                              >
-                                {Option ? (
-                                  <Option
-                                    label={option.label}
-                                    value={option.value}
-                                    inButton={false}
-                                    disabled={option.disabled}
-                                  />
-                                ) : (
-                                  option.label
-                                )}
-                              </span>
-                            )}
-                          </HeadlessComboboxOption>
-                        ))}
-
-                        {hasMoreThanMaxOptions && (
-                          <div className="relative w-fit min-w-full cursor-default px-3 py-1.5 text-content-tertiary select-none">
-                            Too many options to display, use the search bar to
-                            refine this list.
-                          </div>
-                        )}
-
-                        {/* Allow users to type a custom value */}
-                        {allowCustomValue &&
-                          !isLoadingOptions &&
-                          query.length > 0 &&
-                          !filtered.some(
-                            (x) => x.value === query || x.label === query,
-                          ) && (
+                        </div>
+                      )}
+                      <div
+                        className="scrollbar min-h-0 flex-1 overflow-auto"
+                        ref={(el) => {
+                          el?.scrollTo?.(0, 0);
+                        }}
+                      >
+                        <div className="flex min-w-fit flex-col">
+                          {displayedOptions.map((option, idx) => (
                             <HeadlessComboboxOption
-                              value={query}
-                              className={({ focus }) =>
-                                `text-content-primary relative cursor-pointer w-60 select-none py-1 px-3 text-xs ${
-                                  focus ? "bg-background-tertiary" : ""
-                                }`
-                              }
+                              key={idx}
+                              value={option.value}
+                              disabled={option.disabled}
+                              className={cn(
+                                menuItemClassName,
+                                "w-fit min-w-full",
+                              )}
                             >
-                              {customValueLabel(query)}
+                              {({ selected }) => (
+                                <>
+                                  <span className="block w-full whitespace-nowrap">
+                                    {Option ? (
+                                      <Option
+                                        label={option.label}
+                                        value={option.value}
+                                        inButton={false}
+                                        disabled={option.disabled}
+                                      />
+                                    ) : (
+                                      option.label
+                                    )}
+                                  </span>
+                                  <CheckIcon
+                                    aria-hidden
+                                    className={cn(
+                                      "ml-auto size-4 shrink-0 text-content-primary",
+                                      !selected && "invisible",
+                                    )}
+                                  />
+                                </>
+                              )}
                             </HeadlessComboboxOption>
+                          ))}
+
+                          {hasMoreThanMaxOptions && (
+                            <div className="w-fit min-w-full cursor-default px-2 py-1.5 text-content-tertiary select-none">
+                              Too many options to display, use the search bar to
+                              refine this list.
+                            </div>
                           )}
 
-                        {filtered.length === 0 && !allowCustomValue && (
-                          <div className="overflow-hidden py-1 pl-4 text-ellipsis text-content-primary">
-                            No options matching "{query}".
-                          </div>
-                        )}
-                        {filtered.length === 0 && isLoadingOptions && (
-                          <div className="m-4 overflow-hidden text-content-primary">
-                            Loading options...
-                          </div>
-                        )}
+                          {/* Allow users to type a custom value */}
+                          {allowCustomValue &&
+                            !isLoadingOptions &&
+                            query.length > 0 &&
+                            !filtered.some(
+                              (x) => x.value === query || x.label === query,
+                            ) && (
+                              <HeadlessComboboxOption
+                                value={query}
+                                className={cn(
+                                  menuItemClassName,
+                                  "w-fit min-w-full",
+                                )}
+                              >
+                                {customValueLabel(query)}
+                              </HeadlessComboboxOption>
+                            )}
+
+                          {filtered.length === 0 && !allowCustomValue && (
+                            <div className="overflow-hidden px-2 py-1.5 text-ellipsis text-content-secondary">
+                              No options matching "{query}".
+                            </div>
+                          )}
+                          {filtered.length === 0 && isLoadingOptions && (
+                            <div className="overflow-hidden px-2 py-1.5 text-content-secondary">
+                              Loading options...
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </HeadlessComboboxOptions>
                   </div>,

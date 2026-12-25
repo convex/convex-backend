@@ -69,7 +69,7 @@ export function InviteRolePicker({
             selectedNames.length > 1 ? selectedNames.join(", ") : undefined
           }
           className={cn(
-            "flex h-[34px] w-32 shrink-0 cursor-pointer items-center gap-1 rounded-md border bg-background-secondary px-2 text-left text-sm hover:bg-background-tertiary sm:w-40",
+            "flex h-[34px] w-32 shrink-0 cursor-pointer items-center gap-1 rounded-md border bg-background-secondary px-2 text-left text-sm hover:bg-background-hover sm:w-40",
             "focus-visible:border-border-selected focus-visible:outline-hidden",
             "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-background-secondary",
             open && "border-border-selected",

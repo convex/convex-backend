@@ -340,8 +340,8 @@ export function DeploymentLabelProjectSettings({
         className={cn(
           "flex h-9.25 items-center gap-2 rounded-full px-3",
           "border bg-background-secondary text-content-primary",
-          "truncate text-sm font-medium transition-opacity hover:bg-background-tertiary",
-          selected && "border-border-selected bg-background-tertiary",
+          "truncate text-sm font-medium transition-opacity hover:bg-background-hover",
+          selected && "border-border-selected bg-background-hover",
         )}
         ref={buttonRef}
         tabIndex={0}

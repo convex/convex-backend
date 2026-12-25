@@ -15,6 +15,7 @@ import {
 } from "@headlessui/react";
 import classNames from "classnames";
 import { cn } from "@ui/cn";
+import { menuSurfaceClassName } from "./menuStyles";
 import { useIsNarrowScreen } from "./useIsNarrowScreen";
 
 // Copied from HeadlessUI Types
@@ -138,7 +139,8 @@ export function Popover({
             style={floatingStyles}
             focus={focus}
             className={classNames(
-              "z-50 bg-background-secondary shadow-md border rounded-lg",
+              "z-50",
+              menuSurfaceClassName,
               padding && "py-4 px-5",
               className,
             )}

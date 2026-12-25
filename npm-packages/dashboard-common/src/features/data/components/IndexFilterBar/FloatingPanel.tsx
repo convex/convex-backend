@@ -15,6 +15,7 @@ import {
 import { ReactNode, useState } from "react";
 import { PortalContainer } from "@ui/PortalContainer";
 import { cn } from "@ui/cn";
+import { menuSurfaceClassName } from "@ui/menuStyles";
 
 // A popover whose open state is owned by the caller, so chips can be opened
 // programmatically (right after they're added) and closing can trigger side
@@ -84,7 +85,8 @@ export function FloatingPanel({
               {...getFloatingProps()}
               aria-label={label}
               className={cn(
-                "z-50 flex flex-col gap-2 rounded-lg border bg-background-secondary p-2 shadow-md",
+                menuSurfaceClassName,
+                "z-50 flex flex-col gap-2 p-2",
                 className,
               )}
             >

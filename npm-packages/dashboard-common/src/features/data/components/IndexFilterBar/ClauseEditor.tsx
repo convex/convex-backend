@@ -66,15 +66,15 @@ function ValueEditor({
         date={typeof value === "number" ? new Date(value) : new Date()}
         onChange={(date) => onChange(date.getTime(), true)}
         onSave={onApply}
-        className="w-full rounded-sm border bg-background-secondary px-2 py-1 text-xs focus:border-border-selected"
+        className="w-full rounded-md border bg-background-secondary px-2 py-1 text-xs focus:border-border-selected"
       />
     );
   }
   const unparsed = unparsedText(value as JSONValue);
   return (
     <ObjectEditor
-      className="w-full min-w-4 rounded-sm border focus-within:border-border-selected"
-      editorClassname="mt-0 rounded-sm bg-background-secondary px-2 py-1 text-xs"
+      className="w-full min-w-4 rounded-md border focus-within:border-border-selected"
+      editorClassname="mt-0 rounded-md bg-background-secondary px-2 py-1 text-xs"
       size="sm"
       placeholder="unset"
       allowTopLevelUndefined

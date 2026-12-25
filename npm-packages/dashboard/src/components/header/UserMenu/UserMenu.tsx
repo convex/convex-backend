@@ -58,7 +58,7 @@ export function UserMenu() {
         placement="bottom-end"
       >
         {profile ? (
-          <div className="flex max-w-[20rem] min-w-[20rem] flex-col gap-1 border-b px-3 pb-2">
+          <div className="mb-1 flex max-w-[20rem] min-w-[20rem] flex-col gap-1 border-b px-2 pt-1 pb-2">
             {profile.name && (
               <div className="text-sm font-semibold text-content-primary">
                 {profile.name}
@@ -89,7 +89,7 @@ export function UserMenu() {
         <ToggleTheme />
         {team ? (
           <>
-            <hr className="mx-4" />
+            <hr className="my-1" />
             <Tooltip
               side="left"
               tip="Settings related to your team (e.g. billing, usage, and inviting team members)."
@@ -121,7 +121,7 @@ export function UserMenu() {
             ) : null}
           </>
         ) : null}
-        <hr className="mx-4" />
+        <hr className="my-1" />
         <MenuItem action={() => openAskAI()}>
           <div
             className="flex w-full items-center justify-between"
@@ -137,7 +137,7 @@ export function UserMenu() {
             <QuestionMarkCircledIcon className="text-content-secondary" />
           </div>
         </MenuItem>
-        <hr className="mx-4" />
+        <hr className="my-1" />
         <MenuItem action={() => logout()}>
           <div className="flex w-full items-center justify-between">
             Log Out

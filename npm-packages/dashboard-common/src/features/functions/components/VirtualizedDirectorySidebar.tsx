@@ -5,7 +5,9 @@ import {
   useRootEntries,
 } from "@common/lib/functions/FunctionsProvider";
 import { NentSwitcher } from "@common/elements/NentSwitcher";
-import { TextInput } from "@ui/TextInput";
+import { MagnifyingGlassIcon } from "@radix-ui/react-icons";
+import { cn } from "@ui/cn";
+import { menuSearchClassName, menuSearchInputClassName } from "@ui/menuStyles";
 
 // Loaded on first render so that `@pierre/trees`, about 70 kB gzipped, is in
 // its own chunk, fetched only on pages that show the sidebar.
@@ -40,14 +42,17 @@ export function VirtualizedDirectorySidebar({
         <NentSwitcher className="mb-4" />
         <h5>Functions</h5>
       </div>
-      <div ref={searchBox} className="px-3 pb-1">
-        <TextInput
+      <div ref={searchBox} className={cn(menuSearchClassName, "mx-3 mb-1")}>
+        <MagnifyingGlassIcon className="shrink-0 text-content-secondary" />
+        <input
           id="Search functions"
-          label="Search functions"
+          aria-label="Search functions"
           placeholder="Search functions..."
           onChange={onChange}
           defaultValue={searchTerm}
           type="search"
+          spellCheck={false}
+          className={menuSearchInputClassName}
         />
       </div>
       <div className="min-h-0 w-full flex-1 pt-1 pb-4">

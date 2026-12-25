@@ -17,6 +17,7 @@ import {
 } from "@radix-ui/react-icons";
 import { Button } from "@ui/Button";
 import { cn } from "@ui/cn";
+import { menuPanelClassName } from "@ui/menuStyles";
 import {
   SchemaGraph,
   SchemaIndex,
@@ -212,8 +213,8 @@ const ResultRow = memo(function ResultRow({
       onClick={() => pick(entry)}
       onMouseEnter={() => setActiveIndex(index)}
       className={cn(
-        "flex w-full items-center gap-1.5 px-2.5 text-left text-xs",
-        index === activeIndex && "bg-background-tertiary",
+        "flex w-full items-center gap-2 rounded-lg px-2 text-left text-xs",
+        index === activeIndex && "bg-background-hover",
       )}
     >
       <EntryIcon entry={entry} />
@@ -412,7 +413,12 @@ export function SchemaSearch({
         )}
       </div>
       {showList && (
-        <div className="mt-1 w-96 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-lg border bg-background-secondary py-1 shadow-sm">
+        <div
+          className={cn(
+            menuPanelClassName,
+            "mt-1 w-96 max-w-[calc(100vw-1.5rem)] overflow-hidden",
+          )}
+        >
           <FixedSizeList
             ref={listRef}
             height={listHeight}

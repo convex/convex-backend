@@ -17,6 +17,7 @@ import { Link } from "@ui/Link";
 import { Popover } from "@ui/Popover";
 import { Tooltip } from "@ui/Tooltip";
 import { cn } from "@ui/cn";
+import { menuSearchClassName } from "@ui/menuStyles";
 import { useIsNarrowScreen } from "@ui/useIsNarrowScreen";
 import { PuzzlePieceIcon } from "@common/elements/icons";
 import { NENT_APP_PLACEHOLDER, Nent, useNents } from "@common/lib/useNents";
@@ -77,7 +78,7 @@ export function NentSwitcherTree({
             tipSide="right"
             className={cn(
               "flex w-full items-center gap-1 truncate rounded-md border bg-background-secondary p-1.5 text-left text-sm text-content-primary",
-              "hover:bg-background-tertiary focus-visible:border-border-selected focus-visible:outline-hidden",
+              "hover:bg-background-hover focus-visible:border-border-selected focus-visible:outline-hidden",
               open && "border-border-selected",
               selectedNent &&
                 "bg-yellow-100/50 hover:bg-yellow-100 dark:bg-yellow-600/20 dark:hover:bg-yellow-600/50",
@@ -295,20 +296,21 @@ function TreePanel({
     <div
       className={cn(
         "flex flex-col",
-        isNarrow ? "max-h-[70dvh] text-sm" : "max-h-80 text-xs",
+        "text-xs narrow:text-sm",
+        isNarrow ? "max-h-[70dvh]" : "max-h-80",
       )}
     >
       {/* The input spans the whole bar, so all of it focuses the input; the
           icon sits on top and lets clicks through. */}
-      <div className="relative border-b">
+      <div className={cn(menuSearchClassName, "relative m-1 block px-0")}>
         {/* Lined up with the top-level rows: the icon over the toggles, and
             the text with the names. Without toggles, the icon lines up with
             the names instead, as in `Combobox`. */}
         <MagnifyingGlassIcon
           style={{
             left: hasToggleColumn
-              ? PADDING + geometry.row / 2 - SEARCH_ICON_SIZE / 2
-              : PADDING + LABEL_PADDING,
+              ? PADDING + geometry.row / 2 - SEARCH_ICON_SIZE / 2 - SEARCH_INSET
+              : PADDING + LABEL_PADDING - SEARCH_INSET,
           }}
           className="pointer-events-none absolute top-1/2 -translate-y-1/2 text-content-secondary"
         />
@@ -341,18 +343,26 @@ function TreePanel({
           style={{
             height: geometry.search,
             paddingLeft: hasToggleColumn
-              ? PADDING + geometry.row + LABEL_GAP + LABEL_PADDING
-              : PADDING + LABEL_PADDING + SEARCH_ICON_SIZE + SEARCH_ICON_GAP,
+              ? PADDING +
+                geometry.row +
+                LABEL_GAP +
+                LABEL_PADDING -
+                SEARCH_INSET
+              : PADDING +
+                LABEL_PADDING +
+                SEARCH_ICON_SIZE +
+                SEARCH_ICON_GAP -
+                SEARCH_INSET,
             // Clears the expand-all button.
             paddingRight:
               expandablePaths.length > 0
-                ? PADDING + geometry.row + LABEL_GAP
+                ? PADDING + geometry.expandButton + LABEL_GAP
                 : 12,
           }}
           className={cn(
             "block w-full bg-transparent text-content-primary placeholder:text-content-tertiary focus:outline-hidden",
             // iOS zooms into inputs with text smaller than 16px.
-            isNarrow ? "text-base" : "text-xs",
+            "text-xs narrow:text-base",
           )}
         />
         {expandablePaths.length > 0 && (
@@ -360,7 +370,7 @@ function TreePanel({
             isAllExpanded={isAllExpanded}
             // A search shows every match's ancestors expanded already.
             disabled={isSearching}
-            size={geometry.row}
+            size={geometry.expandButton}
             treeId={treeId}
             onClick={() =>
               setExpanded(isAllExpanded ? new Set() : new Set(expandablePaths))
@@ -499,15 +509,18 @@ type Geometry = {
    * At most the space between the rail and the children's toggles.
    */
   railHitWidth: number;
-  /** The search bar's height. */
+  /** The search input's height, inside the well's 1px border. */
   search: number;
+  /** The expand-all button, a square inside the search bar. */
+  expandButton: number;
 };
 
 const POINTER: Geometry = {
   row: 28,
   indent: 20,
   railHitWidth: 10,
-  search: 38,
+  search: 28,
+  expandButton: 22,
 };
 // Narrow screens are usually touch screens, where rows need to be tall enough
 // to tap.
@@ -516,6 +529,7 @@ const TOUCH: Geometry = {
   indent: 28,
   railHitWidth: 14,
   search: 44,
+  expandButton: 40,
 };
 
 const PADDING = 4;
@@ -527,6 +541,9 @@ const LABEL_PADDING = 6;
 const SEARCH_ICON_SIZE = 15;
 // Between the search icon and the text, when the icon lines up with the names.
 const SEARCH_ICON_GAP = 8;
+// The search well's margin and border, which the icon and text positions
+// subtract to stay lined up with the rows.
+const SEARCH_INSET = PADDING + 1;
 
 function TreeRow({
   ref,
@@ -617,7 +634,7 @@ function TreeRow({
         }}
         className={cn(
           "flex h-full min-w-0 flex-1 cursor-pointer items-center rounded-md",
-          isActive && "bg-background-tertiary",
+          isActive && "bg-background-hover",
           // Hovering the toggle highlights only the toggle, since a click there
           // expands rather than opens.
           "group-has-[[data-tree-toggle]:hover]/row:bg-transparent",

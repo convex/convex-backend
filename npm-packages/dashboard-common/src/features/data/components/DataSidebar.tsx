@@ -1,6 +1,8 @@
 import { MagnifyingGlassIcon, PlusIcon } from "@radix-ui/react-icons";
 import { useMutation } from "convex/react";
 import classNames from "classnames";
+import { cn } from "@ui/cn";
+import { menuSearchClassName, menuSearchInputClassName } from "@ui/menuStyles";
 import { useContext, useState } from "react";
 import udfs from "@common/udfs";
 import { TextInput } from "@ui/TextInput";
@@ -53,18 +55,16 @@ export function DataSidebar({
         </div>
       )}
       {tableNames.length > 0 && (
-        <div className="flex items-center gap-1 border-b px-3 py-1.5">
-          <MagnifyingGlassIcon className="text-content-secondary" />
+        <div className={cn(menuSearchClassName, "mx-3 mb-1")}>
+          <MagnifyingGlassIcon className="shrink-0 text-content-secondary" />
           <input
             id="Search tables"
+            aria-label="Search tables"
             placeholder="Search tables..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             type="search"
-            className={classNames(
-              "placeholder:text-content-tertiary truncate relative w-full text-left text-xs narrow:text-base text-content-primary disabled:bg-background-tertiary disabled:text-content-secondary disabled:cursor-not-allowed",
-              "focus:outline-hidden bg-background-secondary font-normal",
-            )}
+            className={menuSearchInputClassName}
           />
         </div>
       )}

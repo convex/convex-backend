@@ -298,7 +298,7 @@ const button = tv({
     {
       variant: "neutral",
       disabled: false,
-      class: "hover:bg-background-primary",
+      class: "hover:bg-background-hover",
       loading: false,
     },
     {

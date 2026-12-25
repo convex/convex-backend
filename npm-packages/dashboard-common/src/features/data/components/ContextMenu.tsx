@@ -35,7 +35,6 @@ import {
   useMergeRefs,
   type Placement,
 } from "@floating-ui/react";
-import classNames from "classnames";
 import { ChevronDownIcon, ChevronRightIcon } from "@radix-ui/react-icons";
 import { Cross2Icon } from "@radix-ui/react-icons";
 import { UrlObject } from "url";
@@ -43,6 +42,8 @@ import { Button } from "@ui/Button";
 import { TooltipSide } from "@ui/Tooltip";
 import { Key, KeyboardShortcut } from "@ui/KeyboardShortcut";
 import { useWindowSize } from "react-use";
+import { cn } from "@ui/cn";
+import { menuItemClassName, menuPanelClassName } from "@ui/menuStyles";
 
 function useIsMobile() {
   const { width } = useWindowSize();
@@ -253,7 +254,10 @@ function ContextMenuInner({
                 >
                   {/* 20px = twice the padding in the `shift` middleware (https://floating-ui.com/docs/misc#handling-large-content) */}
                   <div
-                    className="flex max-h-[calc(100vh-20px)] animate-fadeInFromLoading flex-col overflow-x-hidden overflow-y-auto rounded-lg border bg-background-secondary py-2 text-xs whitespace-nowrap shadow-xs outline-hidden dark:border"
+                    className={cn(
+                      menuPanelClassName,
+                      "flex max-h-[calc(100vh-20px)] animate-fadeInFromLoading flex-col overflow-x-hidden overflow-y-auto whitespace-nowrap outline-hidden",
+                    )}
                     ref={refs.setFloating}
                     style={floatingStyles}
                     {...getFloatingProps()}
@@ -301,15 +305,14 @@ function ContextMenuItem({
   return (
     <Button
       variant="unstyled"
-      className={classNames(
-        "w-full flex gap-2 items-center px-3 py-1.5 text-left",
+      className={cn(
+        menuItemClassName,
+        "w-full outline-hidden",
         !isMobile && "max-w-xs",
-        "active:bg-background-tertiary disabled:active:bg-background-secondary focus:bg-background-tertiary disabled:focus:bg-background-secondary outline-hidden",
-        disabled
-          ? "cursor-not-allowed fill-content-tertiary text-content-tertiary"
-          : variant === "danger"
-            ? "text-content-errorSecondary"
-            : ' "text-content-primary"',
+        !disabled && [
+          "focus:bg-background-hover active:bg-background-hover",
+          variant === "danger" && "text-content-errorSecondary",
+        ],
       )}
       disabled={disabled}
       ref={item.ref}
@@ -403,9 +406,10 @@ function ContextMenuSubmenu({
     onOpenChange: setIsOpen,
     placement: "right-start",
     middleware: [
-      // Pull the submenu up by its own top padding and border so its first
-      // item lines up with the parent item that opened it.
-      offset({ mainAxis: 0, alignmentAxis: -9 }),
+      // Pull the submenu up by its border, padding, and first item's margin
+      // so that item lines up with the parent item that opened it, and over
+      // by the parent's padding so it sits against the parent's edge.
+      offset({ mainAxis: 5, alignmentAxis: -7 }),
       flip(),
       shift({ padding: 10 }),
     ],
@@ -482,13 +486,14 @@ function ContextMenuSubmenu({
         role="menuitem"
         ref={useMergeRefs([refs.setReference, item.ref])}
         variant="unstyled"
-        className={classNames(
-          "w-full flex gap-2 items-center px-3 py-1.5 text-left",
+        className={cn(
+          menuItemClassName,
+          "w-full outline-hidden",
           !isMobile && "max-w-xs",
-          "outline-hidden text-content-primary",
-          "active:bg-background-tertiary focus:bg-background-tertiary",
-          !isClickable && "cursor-default hover:bg-background-tertiary",
-          "disabled:text-content-tertiary disabled:hover:bg-background-secondary disabled:cursor-not-allowed",
+          isOpen && !isMobile && "bg-background-hover",
+          "focus:bg-background-hover active:bg-background-hover",
+          !isClickable && "cursor-default",
+          "disabled:bg-transparent",
         )}
         disabled={disabled}
         tabIndex={item.index === parent.activeIndex ? 0 : -1}
@@ -531,12 +536,15 @@ function ContextMenuSubmenu({
                 <FloatingPortal>
                   {/* 20px = twice the padding in the `shift` middleware (https://floating-ui.com/docs/misc#handling-large-content) */}
                   <div
-                    className="z-50 overflow-hidden rounded-lg border bg-background-secondary shadow-md outline-hidden"
+                    className={cn(
+                      menuPanelClassName,
+                      "z-50 overflow-hidden outline-hidden",
+                    )}
                     ref={refs.setFloating}
                     style={floatingStyles}
                     {...getFloatingProps()}
                   >
-                    <div className="flex max-h-[calc(100vh-20px)] flex-col overflow-x-hidden overflow-y-auto py-2 text-xs whitespace-nowrap">
+                    <div className="flex max-h-[calc(100vh-30px)] flex-col overflow-x-hidden overflow-y-auto whitespace-nowrap">
                       {children}
                     </div>
                   </div>

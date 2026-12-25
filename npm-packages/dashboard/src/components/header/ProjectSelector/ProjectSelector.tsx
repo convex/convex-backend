@@ -57,7 +57,7 @@ export function ProjectSelector({
 
   const segmentClassName = cn(
     "flex h-full items-center rounded-full outline-none",
-    "hover:bg-background-tertiary",
+    "hover:bg-background-hover",
     "focus-visible:ring-2 focus-visible:ring-border-selected focus-visible:ring-inset",
   );
   const nameStyle = {
@@ -76,7 +76,7 @@ export function ProjectSelector({
               className={cn(
                 segmentClassName,
                 "px-2",
-                teamActive && "bg-background-tertiary",
+                teamActive && "bg-background-hover",
               )}
               onClick={(event) =>
                 openAnchored(event, { type: "teams" }, "team-switcher")
@@ -94,7 +94,7 @@ export function ProjectSelector({
               className={cn(
                 segmentClassName,
                 "gap-2 px-2",
-                projectActive && "bg-background-tertiary",
+                projectActive && "bg-background-hover",
               )}
               onClick={(event) =>
                 openAnchored(event, { type: "projects" }, "project-switcher")
@@ -114,7 +114,7 @@ export function ProjectSelector({
             className={cn(
               segmentClassName,
               "gap-2 px-2",
-              teamActive && "bg-background-tertiary",
+              teamActive && "bg-background-hover",
             )}
             onClick={(event) =>
               openAnchored(event, { type: "teams" }, "team-switcher")

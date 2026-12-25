@@ -57,7 +57,7 @@ export function CopiedPopper({
       <div
         ref={setCopiedPopperElement}
         style={floatingStyles}
-        className="z-50 flex items-center gap-1 rounded-sm border bg-background-tertiary p-1 text-xs"
+        className="z-50 flex items-center gap-1 rounded-md border bg-background-secondary px-1.5 py-1 text-xs shadow-xs"
         data-testid="copied-popper"
       >
         <CheckCircledIcon />

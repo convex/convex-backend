@@ -15,10 +15,11 @@ import {
   shift,
   Placement,
 } from "@floating-ui/react";
-import classNames from "classnames";
 import { Button, ButtonProps } from "@ui/Button";
 import { Key, KeyboardShortcut } from "@ui/KeyboardShortcut";
 import { Tooltip, TooltipSide } from "@ui/Tooltip";
+import { cn } from "@ui/cn";
+import { menuItemClassName, menuPanelClassName } from "@ui/menuStyles";
 
 export type MenuProps = {
   children: React.ReactElement | (React.ReactElement | null)[];
@@ -74,7 +75,10 @@ export function Menu({
             <HeadlessMenuItems
               ref={setPopperElement}
               style={floatingStyles}
-              className="z-50 flex max-h-128 flex-col gap-1 overflow-auto rounded-lg border bg-background-secondary py-2 text-xs whitespace-nowrap shadow-md focus:outline-hidden narrow:text-sm"
+              className={cn(
+                menuPanelClassName,
+                "z-50 flex max-h-128 flex-col overflow-auto whitespace-nowrap focus:outline-hidden",
+              )}
             >
               {children}
             </HeadlessMenuItems>
@@ -115,20 +119,15 @@ export function MenuItem({
 
   return (
     <HeadlessMenuItem>
-      {({ focus }) => (
+      {() => (
         <Button
           tip={tip}
           tipSide={tipSide}
           variant="unstyled"
-          className={classNames(
-            "mx-1 flex gap-2 items-center p-2 rounded-xs",
-            disabled
-              ? "cursor-not-allowed fill-content-tertiary text-content-tertiary"
-              : "hover:bg-background-tertiary",
-            focus && "bg-background-primary",
-            !disabled && variant === "danger"
-              ? "text-content-errorSecondary"
-              : "text-content-primary",
+          className={cn(
+            menuItemClassName,
+            disabled && "data-focus:bg-transparent",
+            variant === "danger" && "text-content-errorSecondary",
           )}
           disabled={disabled}
           {...actionProp}
@@ -162,20 +161,15 @@ export function MenuLink({
 }>) {
   return (
     <HeadlessMenuItem disabled={disabled}>
-      {({ focus, close }) => (
+      {({ close }) => (
         <a
           href={href}
           target={target}
           aria-disabled={disabled}
           onClick={disabled ? (e) => e.preventDefault() : () => close()}
-          className={classNames(
-            "rounded-xs flex gap-2 items-center mx-1 px-2 py-2 text-content-primary",
-            disabled &&
-              "cursor-not-allowed fill-content-secondary bg-background-tertiary text-content-secondary",
-
-            focus || selected
-              ? "bg-background-primary"
-              : "hover:bg-background-tertiary",
+          className={cn(
+            menuItemClassName,
+            !disabled && selected && "bg-background-hover",
           )}
         >
           {children}

@@ -27,6 +27,13 @@ import {
 } from "@floating-ui/react";
 import { usePortalContainer } from "./PortalContainer";
 import { useIsNarrowScreen } from "./useIsNarrowScreen";
+import {
+  menuItemClassName,
+  menuPanelClassName,
+  menuSearchClassName,
+  menuSheetClassName,
+  menuSearchInputClassName,
+} from "./menuStyles";
 
 const MAX_DISPLAYED_OPTIONS = 100;
 
@@ -170,7 +177,7 @@ export function MultiSelectCombobox({
                     "flex gap-2 w-full justify-between",
                     "truncate relative rounded-md py-1.5 px-1.5 text-left text-sm text-content-primary disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-background-secondary",
                     "border",
-                    "focus:border-border-selected focus:outline-hidden bg-background-secondary hover:bg-background-tertiary",
+                    "focus:border-border-selected focus:outline-hidden bg-background-secondary hover:bg-background-hover",
                     open && "border-border-selected",
                   )}
                 >
@@ -191,7 +198,10 @@ export function MultiSelectCombobox({
                     style={
                       isNarrow
                         ? undefined
-                        : { ...floatingStyles, width: getOptionsWidth() }
+                        : {
+                            ...floatingStyles,
+                            width: getOptionsWidth(),
+                          }
                     }
                     className={
                       isNarrow ? "fixed inset-0 z-50 flex items-end" : "z-50"
@@ -207,72 +217,75 @@ export function MultiSelectCombobox({
                       modal={false}
                       static
                       className={cn(
-                        "scrollbar overflow-auto border bg-background-secondary focus:outline-hidden",
+                        menuPanelClassName,
+                        "flex flex-col focus:outline-hidden",
                         isNarrow
-                          ? "relative max-h-[70dvh] w-full rounded-t-xl pb-2 text-sm shadow-xl"
-                          : "max-h-60 w-fit max-w-80 min-w-full rounded-md pb-1 text-xs shadow-sm",
+                          ? menuSheetClassName
+                          : "max-h-60 w-fit max-w-80 min-w-full",
                       )}
                     >
-                      <div className="min-w-fit">
-                        {disableSearch ? (
-                          // Hidden input to enable keyboard navigation
-                          // (arrow keys, Enter, Escape) via HeadlessUI
+                      {disableSearch ? (
+                        // Hidden input to enable keyboard navigation
+                        // (arrow keys, Enter, Escape) via HeadlessUI
+                        <HeadlessComboboxInput
+                          onChange={() => {}}
+                          value=""
+                          autoFocus
+                          className="sr-only"
+                          aria-hidden
+                        />
+                      ) : (
+                        <div className={cn(menuSearchClassName, "mb-1")}>
+                          <MagnifyingGlassIcon className="shrink-0 text-content-secondary" />
                           <HeadlessComboboxInput
-                            onChange={() => {}}
-                            value=""
+                            onChange={(event) => setQuery(event.target.value)}
+                            value={query}
                             autoFocus
-                            className="sr-only"
-                            aria-hidden
+                            placeholder={`Search ${unitPlural}...`}
+                            className={menuSearchInputClassName}
                           />
-                        ) : (
-                          <div className="sticky top-0 left-0 z-20 flex w-full items-center gap-1 border-b bg-background-secondary px-2 pt-1">
-                            <MagnifyingGlassIcon className="size-4 text-content-secondary" />
-                            <HeadlessComboboxInput
-                              onChange={(event) => setQuery(event.target.value)}
-                              value={query}
-                              autoFocus
-                              placeholder={`Search ${unitPlural}...`}
-                              className={classNames(
-                                "placeholder:text-content-tertiary relative w-full py-1.5 text-left text-xs narrow:text-base text-content-primary disabled:bg-background-tertiary disabled:text-content-secondary disabled:cursor-not-allowed",
-                                "focus:outline-hidden bg-background-secondary",
-                              )}
+                        </div>
+                      )}
+                      <div className="scrollbar min-h-0 flex-1 overflow-auto">
+                        <div className="flex min-w-fit flex-col">
+                          {/* eslint-disable-next-line react/forbid-elements */}
+                          <button
+                            type="button"
+                            className={cn(
+                              menuItemClassName,
+                              "w-full pl-8 hover:bg-background-hover",
+                            )}
+                            onClick={handleSelectAll}
+                          >
+                            {selectedOptions === "all"
+                              ? "Deselect all"
+                              : "Select all"}
+                          </button>
+
+                          {displayedOptions.map((option) => (
+                            <ComboboxOption
+                              key={option}
+                              value={option}
+                              label={
+                                Option ? (
+                                  <Option label={option} inButton={false} />
+                                ) : (
+                                  option
+                                )
+                              }
+                              onOnly={() => {
+                                setSelectedOptions([option]);
+                              }}
                             />
-                          </div>
-                        )}
-                        {/* eslint-disable-next-line react/forbid-elements */}
-                        <button
-                          type="button"
-                          className="w-full cursor-pointer p-2 pl-7 text-left text-content-primary hover:bg-background-tertiary"
-                          onClick={handleSelectAll}
-                        >
-                          {selectedOptions === "all"
-                            ? "Deselect all"
-                            : "Select all"}
-                        </button>
+                          ))}
 
-                        {displayedOptions.map((option) => (
-                          <ComboboxOption
-                            key={option}
-                            value={option}
-                            label={
-                              Option ? (
-                                <Option label={option} inButton={false} />
-                              ) : (
-                                option
-                              )
-                            }
-                            onOnly={() => {
-                              setSelectedOptions([option]);
-                            }}
-                          />
-                        ))}
-
-                        {hasMoreThanMax && (
-                          <div className="w-fit min-w-full cursor-default px-2 py-1.5 text-content-tertiary select-none">
-                            Too many items to display, use the search bar to
-                            refine this list.
-                          </div>
-                        )}
+                          {hasMoreThanMax && (
+                            <div className="w-fit min-w-full cursor-default px-2 py-1.5 text-content-tertiary select-none">
+                              Too many items to display, use the search bar to
+                              refine this list.
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </HeadlessComboboxOptions>
                   </div>,
@@ -301,30 +314,20 @@ function ComboboxOption({
   return (
     <HeadlessComboboxOption
       value={value}
-      className={({ focus }) =>
-        classNames(
-          "w-fit min-w-full flex gap-1 cursor-pointer select-none p-2 text-content-primary group",
-          focus && "bg-background-tertiary",
-        )
-      }
+      className={cn(menuItemClassName, "group w-fit min-w-full")}
       disabled={isHoveringOnly}
     >
       {({ selected }) => (
         <>
           {selected ? (
             <CheckIcon
-              className="h-4 min-w-4 text-neutral-7 dark:text-neutral-4"
+              className="h-4 min-w-4 text-content-primary"
               aria-hidden="true"
             />
           ) : (
             <span className="min-w-4" />
           )}
-          <span
-            className={classNames(
-              "flex gap-2 w-full whitespace-nowrap",
-              selected && "font-semibold",
-            )}
-          >
+          <span className="flex w-full gap-2 whitespace-nowrap">
             {label}
             <Button
               ref={onlyRefs}

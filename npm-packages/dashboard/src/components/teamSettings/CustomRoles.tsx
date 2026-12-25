@@ -854,7 +854,7 @@ function CustomRolesContent({ team }: { team: TeamResponse }) {
               {[
                 <div
                   key="__header__"
-                  className="mx-3 pb-1 text-xs text-content-secondary select-none"
+                  className="px-2 py-1 text-xs text-content-secondary select-none"
                 >
                   Role Template
                 </div>,
@@ -868,7 +868,7 @@ function CustomRolesContent({ team }: { team: TeamResponse }) {
                     {t.label}
                   </MenuItem>
                 )),
-                <hr key="__divider__" className="mx-3 my-1 border-t" />,
+                <hr key="__divider__" className="my-1" />,
                 <MenuItem key="__blank__" action={() => goToNew()}>
                   Start without a template
                 </MenuItem>,

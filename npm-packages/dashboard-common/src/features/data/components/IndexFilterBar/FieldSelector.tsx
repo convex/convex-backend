@@ -26,9 +26,14 @@ import {
 import { FixedSizeList as List } from "react-window";
 import { Button } from "@ui/Button";
 import { cn } from "@ui/cn";
+import {
+  menuItemClassName,
+  menuSearchClassName,
+  menuSearchInputClassName,
+} from "@ui/menuStyles";
 import { Popover } from "@ui/Popover";
 
-const ITEM_SIZE = 24;
+const ITEM_SIZE = 28;
 const MAX_VISIBLE_FIELDS = 25;
 
 export function FieldSelector({
@@ -226,16 +231,17 @@ export function FieldSelector({
       >
         <div className="flex max-h-96 flex-col">
           {/* Search bar */}
-          <div className="flex items-center gap-2 rounded-t-md border-b bg-background-secondary px-3 py-2">
-            <MagnifyingGlassIcon className="size-4 text-content-secondary" />
+          <div className={cn(menuSearchClassName, "m-1 mb-0")}>
+            <MagnifyingGlassIcon className="shrink-0 text-content-secondary" />
             <input
               autoFocus
               ref={searchInputRef}
               type="text"
               placeholder="Search fields..."
+              aria-label="Search fields"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="flex-1 bg-transparent text-xs text-content-primary placeholder:text-content-tertiary focus:outline-none narrow:text-base"
+              className={menuSearchInputClassName}
             />
           </div>
 
@@ -395,9 +401,13 @@ function FieldItem({
       onFocus={() => setFocusedIndex(index)}
       onKeyDown={handleKeyDown}
       className={cn(
-        "mx-1 flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-xs transition-colors",
-        "hover:bg-background-tertiary",
-        "focus:outline-none focus-visible:bg-background-tertiary focus-visible:ring-2 focus-visible:ring-border-selected",
+        menuItemClassName,
+        // Rows are virtualized at ITEM_SIZE, so they're pinned to that height
+        // at every width and pointer, and drop the margin menu items space
+        // themselves with.
+        "mx-1 my-0 h-7 py-0! transition-colors",
+        "hover:bg-background-hover",
+        "focus:outline-none focus-visible:bg-background-hover focus-visible:ring-2 focus-visible:ring-border-selected",
         isDragging && "cursor-grabbing opacity-50",
       )}
     >

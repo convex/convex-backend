@@ -45,7 +45,7 @@ export function Header({ children, logoLink = "/", user }: HeaderProps) {
           className="group flex h-full items-center pl-2"
           data-testid="home-link"
         >
-          <div className="rounded-full p-2 transition-colors group-hover:bg-background-tertiary">
+          <div className="rounded-full p-2 transition-colors group-hover:bg-background-hover">
             <ConvexLogo />
           </div>
         </Link>

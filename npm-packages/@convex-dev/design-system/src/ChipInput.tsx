@@ -9,6 +9,7 @@ import {
 } from "@headlessui/react";
 import { Chip } from "@ui/Chip";
 import { cn } from "@ui/cn";
+import { menuItemClassName, menuPanelClassName } from "@ui/menuStyles";
 import { ReactNode, useRef } from "react";
 
 export type ChipInputOption<T> = { value: T; label: ReactNode };
@@ -159,15 +160,18 @@ export function ChipInput<T extends string | number>({
             <ComboboxOptions
               anchor={{ to: "bottom start", gap: 4 }}
               modal={false}
-              className="z-50 max-h-60 max-w-sm min-w-48 overflow-auto rounded-md border bg-background-secondary py-1 text-xs shadow-sm empty:invisible focus:outline-hidden"
+              className={cn(
+                menuPanelClassName,
+                "z-50 max-h-60 max-w-sm min-w-48 overflow-auto empty:invisible focus:outline-hidden",
+              )}
             >
               {options.map((option) => (
                 <ComboboxOption
                   key={option.value}
                   value={option.value}
-                  className="cursor-pointer truncate px-2 py-1.5 text-content-primary select-none data-focus:bg-background-tertiary"
+                  className={menuItemClassName}
                 >
-                  {option.label}
+                  <span className="min-w-0 truncate">{option.label}</span>
                 </ComboboxOption>
               ))}
             </ComboboxOptions>

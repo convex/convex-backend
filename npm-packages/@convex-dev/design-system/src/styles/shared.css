@@ -75,6 +75,9 @@
   --color-background-primary: var(--background-primary);
   --color-background-secondary: var(--background-secondary);
   --color-background-tertiary: var(--background-tertiary);
+  --color-background-hover: var(--background-hover);
+  --color-background-raised: var(--background-raised);
+  --shadow-raised: var(--raised-shadow);
   --color-background-highlight: var(--background-highlight);
   --color-background-success: var(--background-success);
   --color-background-warning: var(--background-warning);
@@ -395,6 +398,10 @@ html.light {
   --background-primary: rgb(243, 240, 237);
   --background-secondary: rgb(253, 252, 250);
   --background-tertiary: rgb(240, 238, 235);
+  --background-hover: var(--background-tertiary);
+  --background-raised: var(--background-secondary);
+  --raised-shadow:
+    0 8px 24px -6px rgb(0 0 0 / 0.18), 0 2px 6px -2px rgb(0 0 0 / 0.1);
   --background-highlight: var(--yellow-50);
   --background-success: var(--green-100);
   --background-warning: var(--yellow-100);
@@ -426,6 +433,10 @@ html.dark {
   --background-primary: rgb(30, 28, 26);
   --background-secondary: rgb(42, 40, 37);
   --background-tertiary: rgb(60, 58, 55);
+  --background-hover: var(--background-primary);
+  --background-raised: rgb(44, 42, 39);
+  --raised-shadow:
+    0 4px 6px -1px rgb(0 0 0 / 0.08), 0 2px 4px -2px rgb(0 0 0 / 0.08);
   /* Darker than --yellow-900 so --content-secondary stays above 4.5:1 on it. */
   --background-highlight: rgb(90, 63, 0);
   --background-success: var(--green-900);

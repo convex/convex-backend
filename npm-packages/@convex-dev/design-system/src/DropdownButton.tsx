@@ -22,7 +22,7 @@ export const DropdownButton = forwardRef<HTMLElement, DropdownButtonProps>(
           "group flex w-full items-center gap-1",
           "relative truncate rounded-md text-left text-content-primary disabled:cursor-not-allowed disabled:bg-background-tertiary disabled:text-content-secondary",
           "border bg-background-secondary text-sm focus-visible:z-10 focus-visible:border-border-selected focus-visible:outline-hidden",
-          "hover:bg-background-tertiary",
+          "hover:bg-background-hover",
           "cursor-pointer",
           open && "z-10 border-border-selected",
           size === "sm" && "px-1.5 py-1 text-xs",

@@ -7,7 +7,7 @@ import { Tooltip } from "@ui/Tooltip";
 export function ToggleTheme() {
   const { theme: currentTheme, setTheme } = useTheme();
   return (
-    <div className="flex items-center justify-between gap-4 px-3 py-1">
+    <div className="flex items-center justify-between gap-4 px-2 py-1">
       <span className="select-none">Theme</span>
       <fieldset className="flex items-center rounded-full border">
         <ThemeRadioInput

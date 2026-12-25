@@ -527,7 +527,8 @@ async function expectSearchBar({
   const inputRect = input.getBoundingClientRect();
   await expect(inputRect.height).toBe(height);
   await expect(getComputedStyle(input).fontSize).toBe(fontSize);
-  await expect(inputRect.width).toBe(bar.getBoundingClientRect().width);
+  // The bar's border sits outside the input.
+  await expect(inputRect.width).toBe(bar.clientWidth);
 
   const icon = bar.querySelector("svg")!.getBoundingClientRect();
   const iconCenter = icon.left + icon.width / 2;
@@ -546,7 +547,7 @@ async function expectSearchBar({
 export const SearchBar: Story = {
   play: async ({ canvasElement }) => {
     await openTree(canvasElement);
-    await expectSearchBar({ height: 38, fontSize: "12px" });
+    await expectSearchBar({ height: 28, fontSize: "12px" });
   },
 };
 
