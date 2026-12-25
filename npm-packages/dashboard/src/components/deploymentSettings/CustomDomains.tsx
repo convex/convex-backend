@@ -512,35 +512,33 @@ export function CanonicalUrlCombobox({
   }
 
   return (
-    <div className="flex flex-col gap-1">
-      <Combobox
-        label={label}
-        labelHidden={false}
-        disabled={disabled}
-        buttonProps={{
-          tip: disabled ? `Add a custom domain first` : undefined,
-        }}
-        buttonClasses="w-fit"
-        optionsWidth="fit"
-        options={options}
-        selectedOption={canonicalUrlOption}
-        setSelectedOption={async (value: UrlOption | null) => {
-          if (value === null || value.kind === "loading") {
-            captureMessage(
-              "Unexpected value selected in CanonicalUrlCombobox",
-              "error",
-            );
-            return;
-          }
-          await updateCanonicalUrl(
-            value.kind === "default" || value.kind === "unknownDefault"
-              ? null
-              : value.url,
+    <Combobox
+      label={label}
+      labelHidden={false}
+      disabled={disabled}
+      buttonProps={{
+        tip: disabled ? `Add a custom domain first` : undefined,
+      }}
+      buttonClasses="w-fit"
+      optionsWidth="fit"
+      options={options}
+      selectedOption={canonicalUrlOption}
+      setSelectedOption={async (value: UrlOption | null) => {
+        if (value === null || value.kind === "loading") {
+          captureMessage(
+            "Unexpected value selected in CanonicalUrlCombobox",
+            "error",
           );
-        }}
-        disableSearch
-      />
-    </div>
+          return;
+        }
+        await updateCanonicalUrl(
+          value.kind === "default" || value.kind === "unknownDefault"
+            ? null
+            : value.url,
+        );
+      }}
+      disableSearch
+    />
   );
 }
 

@@ -116,27 +116,25 @@ export function EditTeamRoleDialog({
           }
         }}
       >
-        <div className="flex flex-col gap-1">
-          <Combobox
-            label="Role"
-            labelHidden={false}
-            options={roleOptions}
-            selectedOption={choice}
-            setSelectedOption={(value) => {
-              if (value) setChoice(value);
-            }}
-            disableSearch
-            Option={({ label, disabled }) =>
-              disabled && customDisabledReason ? (
-                <Tooltip tip={customDisabledReason} side="left">
-                  <span>{label}</span>
-                </Tooltip>
-              ) : (
+        <Combobox
+          label="Role"
+          labelHidden={false}
+          options={roleOptions}
+          selectedOption={choice}
+          setSelectedOption={(value) => {
+            if (value) setChoice(value);
+          }}
+          disableSearch
+          Option={({ label, disabled }) =>
+            disabled && customDisabledReason ? (
+              <Tooltip tip={customDisabledReason} side="left">
                 <span>{label}</span>
-              )
-            }
-          />
-        </div>
+              </Tooltip>
+            ) : (
+              <span>{label}</span>
+            )
+          }
+        />
 
         {choice === "custom" && (
           <div className="flex flex-col gap-1">

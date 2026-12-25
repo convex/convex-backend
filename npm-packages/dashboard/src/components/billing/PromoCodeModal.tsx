@@ -118,24 +118,22 @@ function PromoRedemptionDetails({
       {teams === undefined ? (
         <Loading className="h-20" fullHeight={false} />
       ) : (
-        <div className="flex flex-col gap-1">
-          <Combobox
-            label="Apply credit to team"
-            labelHidden={false}
-            options={teams.map((team) => ({
-              label: team.name,
-              value: team.slug,
-            }))}
-            selectedOption={selectedTeam?.slug ?? null}
-            setSelectedOption={(slug) => {
-              const team = teams.find((candidate) => candidate.slug === slug);
-              if (team) {
-                onSelectTeam(team);
-              }
-            }}
-            disableSearch
-          />
-        </div>
+        <Combobox
+          label="Apply credit to team"
+          labelHidden={false}
+          options={teams.map((team) => ({
+            label: team.name,
+            value: team.slug,
+          }))}
+          selectedOption={selectedTeam?.slug ?? null}
+          setSelectedOption={(slug) => {
+            const team = teams.find((candidate) => candidate.slug === slug);
+            if (team) {
+              onSelectTeam(team);
+            }
+          }}
+          disableSearch
+        />
       )}
 
       {redemptionError && (

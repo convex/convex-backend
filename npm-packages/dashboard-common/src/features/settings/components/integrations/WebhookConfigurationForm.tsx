@@ -192,26 +192,24 @@ export function WebhookConfigurationForm({
           placeholder="Enter a URL to send logs to"
           error={formState.errors.url}
         />
-        <div className="flex flex-col gap-1">
-          <Combobox
-            label="Format"
-            labelHidden={false}
-            options={[
-              {
-                value: "jsonl",
-                label: "JSONL (one object per line of request)",
-              },
-              { value: "json", label: "JSON (one array per request)" },
-            ]}
-            selectedOption={formState.values.format}
-            setSelectedOption={async (v) => {
-              await formState.setFieldValue("format", v);
-            }}
-            allowCustomValue={false}
-            disableSearch
-            buttonClasses="w-full bg-inherit"
-          />
-        </div>
+        <Combobox
+          label="Format"
+          labelHidden={false}
+          options={[
+            {
+              value: "jsonl",
+              label: "JSONL (one object per line of request)",
+            },
+            { value: "json", label: "JSON (one array per request)" },
+          ]}
+          selectedOption={formState.values.format}
+          setSelectedOption={async (v) => {
+            await formState.setFieldValue("format", v);
+          }}
+          allowCustomValue={false}
+          disableSearch
+          buttonClasses="w-full bg-inherit"
+        />
         <LogTopicsSelector
           value={formState.values.topics}
           onChange={async (topics) => {

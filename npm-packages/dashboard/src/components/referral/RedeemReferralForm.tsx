@@ -108,26 +108,24 @@ export function RedeemReferralForm({
                 {isTeamSelectorShown ||
                 selectedTeam === null ||
                 teamEligibility?.eligible === false ? (
-                  <div className="flex flex-col gap-1">
-                    <Combobox
-                      labelHidden={false}
-                      options={teams.map((t) => ({
-                        label: t.name,
-                        value: t.slug,
-                      }))}
-                      label="Apply the code to team"
-                      selectedOption={selectedTeam?.slug ?? null}
-                      setSelectedOption={(slug) => {
-                        if (slug !== null) {
-                          const team = teams?.find((t) => t.slug === slug);
-                          if (team) {
-                            onTeamSelect(team);
-                          }
+                  <Combobox
+                    labelHidden={false}
+                    options={teams.map((t) => ({
+                      label: t.name,
+                      value: t.slug,
+                    }))}
+                    label="Apply the code to team"
+                    selectedOption={selectedTeam?.slug ?? null}
+                    setSelectedOption={(slug) => {
+                      if (slug !== null) {
+                        const team = teams?.find((t) => t.slug === slug);
+                        if (team) {
+                          onTeamSelect(team);
                         }
-                      }}
-                      disableSearch
-                    />
-                  </div>
+                      }
+                    }}
+                    disableSearch
+                  />
                 ) : (
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="grow text-content-secondary">

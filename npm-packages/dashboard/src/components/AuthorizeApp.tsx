@@ -273,37 +273,35 @@ export function AuthorizeApp({ authorizationScope }: AuthorizeAppProps) {
   }
 
   const renderTeamSelection = () => (
-    <div className="flex flex-col gap-1">
-      <Combobox
-        labelHidden={false}
-        options={
-          teams?.map((t) => ({
-            label: t.name,
-            value: t.slug,
-          })) ?? []
+    <Combobox
+      labelHidden={false}
+      options={
+        teams?.map((t) => ({
+          label: t.name,
+          value: t.slug,
+        })) ?? []
+      }
+      label={
+        authorizationScope === "team" ? (
+          <div className="flex items-center gap-1">
+            <span>Select a team</span>
+            <HelpTooltip>
+              {`${oauthAppData?.appName} will only be able to operate within the selected team.`}
+            </HelpTooltip>
+          </div>
+        ) : (
+          "Select a team"
+        )
+      }
+      selectedOption={selectedTeamSlug}
+      setSelectedOption={(slug: string | null) => {
+        if (slug !== null) {
+          const searchParams = new URLSearchParams(window.location.search);
+          searchParams.set("team", slug);
+          void router.push(`?${searchParams.toString()}`);
         }
-        label={
-          authorizationScope === "team" ? (
-            <div className="flex items-center gap-1">
-              <span>Select a team</span>
-              <HelpTooltip>
-                {`${oauthAppData?.appName} will only be able to operate within the selected team.`}
-              </HelpTooltip>
-            </div>
-          ) : (
-            "Select a team"
-          )
-        }
-        selectedOption={selectedTeamSlug}
-        setSelectedOption={(slug: string | null) => {
-          if (slug !== null) {
-            const searchParams = new URLSearchParams(window.location.search);
-            searchParams.set("team", slug);
-            void router.push(`?${searchParams.toString()}`);
-          }
-        }}
-      />
-    </div>
+      }}
+    />
   );
 
   const renderProjectSelection = () => {
@@ -337,28 +335,26 @@ export function AuthorizeApp({ authorizationScope }: AuthorizeAppProps) {
 
     return (
       <div className="flex flex-wrap items-end gap-2">
-        <div className="flex flex-col gap-1">
-          <Combobox
-            label={
-              <div className="flex items-center gap-1">
-                <span>Select a project</span>
-                <HelpTooltip>
-                  {`${oauthAppData?.appName} will only be able to operate within the selected project.`}
-                </HelpTooltip>
-              </div>
-            }
-            labelHidden={false}
-            options={projectOptions}
-            allowCustomValue={false}
-            selectedOption={selectedProjectId}
-            onFilterChange={setProjectQuery}
-            isLoadingOptions={projectsLoading && projectQuery !== ""}
-            setSelectedOption={(id) => {
-              setSelectedProjectId(id as number | null);
-            }}
-            unknownLabel={() => "projects"}
-          />
-        </div>
+        <Combobox
+          label={
+            <div className="flex items-center gap-1">
+              <span>Select a project</span>
+              <HelpTooltip>
+                {`${oauthAppData?.appName} will only be able to operate within the selected project.`}
+              </HelpTooltip>
+            </div>
+          }
+          labelHidden={false}
+          options={projectOptions}
+          allowCustomValue={false}
+          selectedOption={selectedProjectId}
+          onFilterChange={setProjectQuery}
+          isLoadingOptions={projectsLoading && projectQuery !== ""}
+          setSelectedOption={(id) => {
+            setSelectedProjectId(id as number | null);
+          }}
+          unknownLabel={() => "projects"}
+        />
         {!didCreateProject && (
           <div className="flex items-center gap-2">
             <span className="text-sm text-content-secondary">or</span>

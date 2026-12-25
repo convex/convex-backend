@@ -191,7 +191,7 @@ export function Combobox<T>({
         }
 
         return (
-          <>
+          <div className={labelHidden ? "contents" : "flex flex-col gap-1"}>
             <Label
               hidden={labelHidden}
               className="text-left text-sm text-content-primary"
@@ -403,7 +403,7 @@ export function Combobox<T>({
                   portalContainer ?? document.body,
                 )}
             </div>
-          </>
+          </div>
         );
       }}
     </HeadlessCombobox>

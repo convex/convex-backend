@@ -155,7 +155,7 @@ export function TransferDeployment() {
           .
         </p>
       </div>
-      <div className="mb-4 flex flex-col gap-1">
+      <div className="mb-4">
         <Combobox
           label="Destination Project"
           labelHidden={false}

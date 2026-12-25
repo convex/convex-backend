@@ -160,20 +160,18 @@ export function TaxIdSection({
           }}
         >
           <div className="flex max-w-64 flex-col gap-4">
-            <div className="flex flex-col gap-1">
-              <Combobox
-                label="Type"
-                labelHidden={false}
-                options={TAX_ID_TYPE_OPTIONS}
-                selectedOption={formState.values.type}
-                setSelectedOption={async (type) => {
-                  formState.setErrors({});
-                  await formState.setFieldValue("type", type);
-                }}
-                placeholder="Select a type"
-                disableSearch
-              />
-            </div>
+            <Combobox
+              label="Type"
+              labelHidden={false}
+              options={TAX_ID_TYPE_OPTIONS}
+              selectedOption={formState.values.type}
+              setSelectedOption={async (type) => {
+                formState.setErrors({});
+                await formState.setFieldValue("type", type);
+              }}
+              placeholder="Select a type"
+              disableSearch
+            />
             <TextInput
               id="value"
               label="Number"

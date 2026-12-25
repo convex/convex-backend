@@ -211,25 +211,21 @@ export function ClaimAgent() {
               : undefined
           }
         />
-        {/* Combobox renders its label and button as siblings, so this keeps
-            the page's gap from separating them. */}
-        <div className="flex flex-col gap-1">
-          {teams.length === 1 ? (
-            <>
-              <span className="text-sm">Team</span>
-              <span className="text-sm">{team?.name}</span>
-            </>
-          ) : (
-            <Combobox
-              label="Team"
-              labelHidden={false}
-              buttonClasses="w-full"
-              options={teams.map((t) => ({ label: t.name, value: t.slug }))}
-              selectedOption={team?.slug}
-              setSelectedOption={setTeamSlug}
-            />
-          )}
-        </div>
+        {teams.length === 1 ? (
+          <div className="flex flex-col gap-1">
+            <span className="text-sm">Team</span>
+            <span className="text-sm">{team?.name}</span>
+          </div>
+        ) : (
+          <Combobox
+            label="Team"
+            labelHidden={false}
+            buttonClasses="w-full"
+            options={teams.map((t) => ({ label: t.name, value: t.slug }))}
+            selectedOption={team?.slug}
+            setSelectedOption={setTeamSlug}
+          />
+        )}
         {submitError && (
           <Callout variant="error" className="mt-0 max-w-none">
             {submitError}

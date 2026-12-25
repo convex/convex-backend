@@ -208,30 +208,28 @@ export function EditGroupRoleForm({
           }
         }}
       >
-        <div className="flex flex-col gap-1">
-          <Combobox
-            label="Role"
-            labelHidden={false}
-            options={roleOptions}
-            selectedOption={choice}
-            setSelectedOption={(value) => {
-              if (value) setChoice(value);
-            }}
-            disableSearch
-            // `asChild` keeps the tooltip's trigger a span: the combobox
-            // renders this for the selected value too, inside its button,
-            // and a nested button is not a valid interactive control.
-            Option={({ label, disabled }) =>
-              disabled && customDisabledReason ? (
-                <Tooltip tip={customDisabledReason} side="left" asChild>
-                  <span>{label}</span>
-                </Tooltip>
-              ) : (
+        <Combobox
+          label="Role"
+          labelHidden={false}
+          options={roleOptions}
+          selectedOption={choice}
+          setSelectedOption={(value) => {
+            if (value) setChoice(value);
+          }}
+          disableSearch
+          // `asChild` keeps the tooltip's trigger a span: the combobox
+          // renders this for the selected value too, inside its button,
+          // and a nested button is not a valid interactive control.
+          Option={({ label, disabled }) =>
+            disabled && customDisabledReason ? (
+              <Tooltip tip={customDisabledReason} side="left" asChild>
                 <span>{label}</span>
-              )
-            }
-          />
-        </div>
+              </Tooltip>
+            ) : (
+              <span>{label}</span>
+            )
+          }
+        />
 
         {choice === "noAccess" && (
           <p className="text-xs text-content-secondary">
