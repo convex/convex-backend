@@ -11,6 +11,7 @@ const RequestBodySchema = z.object({
   subject: z.string(),
   message: z.string(),
   teamId: z.number(),
+  teamSlug: z.string().optional(),
   projectId: z.number().optional(),
   deploymentName: z.string().optional(),
 });

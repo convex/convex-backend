@@ -28,6 +28,9 @@ const RequestBodySchema = z.object({
   subject: z.string(),
   message: z.string(),
   teamId: z.number(),
+  // Scopes the member data lookup to the team that owns `projectId` and
+  // `deploymentName`.
+  teamSlug: z.string().optional(),
   projectId: z.number().optional(),
   deploymentName: z.string().optional(),
 });
@@ -67,8 +70,12 @@ export default async function handler(
       name: profileName,
     } = await profileDataResp.json();
 
+    const { teamId, teamSlug, projectId, deploymentName } = body;
+
+    const memberDataQuery =
+      teamSlug === undefined ? "" : `?${new URLSearchParams({ teamSlug })}`;
     const memberDataResp = await retryingFetch(
-      `${process.env.NEXT_PUBLIC_BIG_BRAIN_URL}/api/dashboard/member_data`,
+      `${process.env.NEXT_PUBLIC_BIG_BRAIN_URL}/api/dashboard/member_data${memberDataQuery}`,
       {
         headers: {
           authorization: `Bearer ${req.headers["x-convex-access-token"]}`,
@@ -88,7 +95,6 @@ export default async function handler(
       projects: ProjectDetails[];
       deployments: PlatformDeploymentResponse[];
     } = await memberDataResp.json();
-    const { teamId, projectId, deploymentName } = body;
 
     let customerId: string | null = null;
 
@@ -140,8 +146,16 @@ export default async function handler(
     await setPlainCustomerTenants(client, customerId, teams);
 
     const team = teams.find((t) => t.id === teamId);
-    const project = projects.find((p) => p.id === projectId);
-    const deployment = deployments.find((d) => d.name === deploymentName);
+    // `projects` and `deployments` are scoped to `teamSlug`, so only attach
+    // them when it names `team`. Without it, the ticket gets the team fields
+    // only.
+    const isScopedToTeam = teamSlug !== undefined && team?.slug === teamSlug;
+    const project = isScopedToTeam
+      ? projects.find((p) => p.id === projectId)
+      : undefined;
+    const deployment = isScopedToTeam
+      ? deployments.find((d) => d.name === deploymentName)
+      : undefined;
 
     const threadFields: Array<{
       key: string;

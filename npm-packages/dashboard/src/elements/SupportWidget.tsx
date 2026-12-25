@@ -128,6 +128,7 @@ function SupportForm() {
         body: JSON.stringify({
           ...values,
           teamId: team?.id,
+          teamSlug: team?.slug,
           projectId: project?.id,
           deploymentName: deployment?.name,
         }),
