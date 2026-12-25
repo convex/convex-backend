@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useRef, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -9,13 +9,12 @@ import {
   YAxis,
 } from "recharts";
 import { cn } from "@ui/cn";
-import { ChartTooltip } from "@common/elements/ChartTooltip";
+import { MetricsTooltip } from "@common/elements/MetricsTooltip";
 import { quarterHourTicks, yTicks } from "@common/lib/charts/metricsAxes";
 import type {
   MetricFormat,
   MetricsSeries,
 } from "@common/lib/charts/metricFormats";
-import { timeLabelForMinute } from "@common/lib/format";
 
 export function MetricsChartSkeleton() {
   const blockClassName = "rounded-sm bg-background-tertiary";
@@ -57,6 +56,9 @@ export function MetricsLineChart({
 }) {
   // useId's ids contain characters that aren't valid in an SVG url(#id).
   const gradientId = `metrics-fill-${useId().replace(/[^\w-]/g, "")}`;
+  const chartRef = useRef<HTMLDivElement>(null);
+  const [pointerInside, setPointerInside] = useState(false);
+  const [focused, setFocused] = useState(false);
 
   const ticks = yTicks(
     data,
@@ -65,11 +67,17 @@ export function MetricsLineChart({
   );
   const xTicks = quarterHourTicks(data);
   const singleSeries = series.length === 1;
-  const seriesByKey = new Map(series.map((s) => [s.key, s]));
 
   return (
     <div className="flex size-full min-h-52 flex-col">
-      <div className="min-h-0 grow **:outline-none!">
+      <div
+        ref={chartRef}
+        className="min-h-0 grow **:outline-none!"
+        onPointerEnter={() => setPointerInside(true)}
+        onPointerLeave={() => setPointerInside(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+      >
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart
             data={data}
@@ -124,28 +132,21 @@ export function MetricsLineChart({
             />
             <Tooltip
               isAnimationActive={false}
-              // Each series' active dot marks the hovered minute.
-              cursor={false}
-              content={({ active, payload, label }) => (
-                <ChartTooltip
-                  active={active}
-                  label={timeLabelForMinute(String(label))}
-                  showLegend
-                  payload={payload?.map((dataPoint) => ({
-                    ...dataPoint,
-                    formattedValue: (
-                      <span className="flex flex-1 justify-between gap-3">
-                        <span className="text-content-secondary">
-                          {seriesByKey.get(String(dataPoint.dataKey))?.label}
-                        </span>
-                        <span>
-                          {metricFormat.formatValue(Number(dataPoint.value))}
-                        </span>
-                      </span>
-                    ),
-                  }))}
+              cursor={{
+                className: "stroke-content-secondary",
+                strokeDasharray: "3 3",
+                strokeWidth: 1,
+              }}
+              content={
+                <MetricsTooltip
+                  count={data.length}
+                  chartRef={chartRef}
+                  series={series}
+                  metricFormat={metricFormat}
+                  pointerInside={pointerInside}
+                  focused={focused}
                 />
-              )}
+              }
             />
             {series.map(({ key, color }) => (
               <Area

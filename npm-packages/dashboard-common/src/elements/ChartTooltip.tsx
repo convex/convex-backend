@@ -1,6 +1,6 @@
 import React from "react";
 
-function ChartTooltipFrame({
+export function ChartTooltipFrame({
   header,
   children,
 }: {
@@ -15,7 +15,7 @@ function ChartTooltipFrame({
   );
 }
 
-function ChartTooltipSwatch({ color }: { color?: string }) {
+export function ChartTooltipSwatch({ color }: { color?: string }) {
   return (
     <svg className="size-2 shrink-0" viewBox="0 0 10 10" aria-hidden>
       <circle cx="5" cy="5" r="5" style={{ fill: color }} />
