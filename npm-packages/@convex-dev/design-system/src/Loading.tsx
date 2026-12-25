@@ -18,6 +18,9 @@ export function Loading({
       className={cn(
         "animate-fadeInFromLoading",
         "relative isolate overflow-hidden rounded-sm transition-opacity",
+        // Respect reduced motion: stop the shimmer and show a faint static
+        // fill instead, so the area still reads as a placeholder.
+        "motion-reduce:animate-none motion-reduce:bg-background-tertiary/40 motion-reduce:before:animate-none",
         "before:absolute before:inset-0",
         "before:-translate-x-full",
         shimmer && "before:animate-loading",
