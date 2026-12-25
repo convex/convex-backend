@@ -69,6 +69,11 @@ being sure to strip out the database name and query parameters. See
 `--db mysql-v5 <connection string>` to the command and similarly strip out the
 database name and query parameters.
 
+Command line arguments are visible to every user on the host. To keep the
+instance secret and the connection string out of the process list, store them in
+files and pass `--instance-secret-file <path>` and `--db-spec-file <path>`
+instead.
+
 You can run `./convex-local-backend --help` to see other options for things like
 changing ports, convex origin url, convex site url, local storage directories
 and other configuration.

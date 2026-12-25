@@ -24,11 +24,17 @@ use serde_json::Value as JsonValue;
 use url::Url;
 
 #[derive(Parser, Clone)]
-#[clap(version = &**SERVER_VERSION_STR, author = "Convex, Inc. <no-reply@convex.dev>", group(clap::ArgGroup::new("storage").multiple(false)))]
+#[clap(version = &**SERVER_VERSION_STR, author = "Convex, Inc. <no-reply@convex.dev>", group(clap::ArgGroup::new("storage").multiple(false)), group(clap::ArgGroup::new("secret").multiple(false)))]
 pub struct LocalConfig {
     /// File path for SQLite, the file path; for postgres, a server URL.
     #[clap(default_value = "convex_local_backend.sqlite3")]
-    pub db_spec: String,
+    db_spec: String,
+
+    /// Read the database spec from this file instead of the command line, where
+    /// a password in the URL would be visible to other users on the host.
+    /// Requires an explicit `--db`.
+    #[clap(long, value_name = "PATH", value_parser = read_value_from_file, conflicts_with = "db_spec", requires = "db")]
+    db_spec_file: Option<String>,
 
     /// Database driver type.
     #[clap(short, long, value_enum, default_value_t = DbDriverTag::Sqlite)]
@@ -79,12 +85,17 @@ pub struct LocalConfig {
     pub convex_http_proxy: Option<Url>,
 
     /// Instance name for this backend.
-    #[clap(long, requires = "instance_secret")]
+    #[clap(long, requires = "secret")]
     pub instance_name: Option<String>,
 
     /// Instance secret for this backend.
-    #[clap(long, requires = "instance_name")]
-    pub instance_secret: Option<String>,
+    #[clap(long, group = "secret", requires = "instance_name")]
+    instance_secret: Option<String>,
+
+    /// Read the instance secret from this file instead of the command line,
+    /// where it would be visible to other users on the host.
+    #[clap(long, value_name = "PATH", value_parser = read_value_from_file, group = "secret", requires = "instance_name")]
+    instance_secret_file: Option<String>,
 
     /// Credential injected by the authenticated CLI for calls from this local
     /// backend to the Convex control plane. The control plane validates it on
@@ -170,6 +181,17 @@ pub struct AdminKeyArgs {
     pub instance_secret: String,
 }
 
+/// Reads a flag's value from a file, dropping one trailing line break.
+fn read_value_from_file(path: &str) -> anyhow::Result<String> {
+    let contents = std::fs::read_to_string(path)?;
+    let value = contents
+        .strip_suffix("\r\n")
+        .or_else(|| contents.strip_suffix('\n'))
+        .unwrap_or(&contents);
+    anyhow::ensure!(!value.trim().is_empty(), "file is empty");
+    Ok(value.to_owned())
+}
+
 impl fmt::Debug for LocalConfig {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.debug_struct("Config")
@@ -225,6 +247,10 @@ impl LocalConfig {
         Ok(site)
     }
 
+    pub fn db_spec(&self) -> &str {
+        self.db_spec_file.as_deref().unwrap_or(&self.db_spec)
+    }
+
     pub fn name(&self) -> String {
         self.instance_name
             .clone()
@@ -237,11 +263,16 @@ impl LocalConfig {
     }
 
     pub fn secret(&self) -> anyhow::Result<DeploymentSecret> {
-        let secret = self.instance_secret.as_deref().ok_or_else(|| {
-            anyhow::anyhow!(
-                "--instance-secret is required. Generate one with `openssl rand -hex 32`",
-            )
-        })?;
+        let secret = self
+            .instance_secret
+            .as_deref()
+            .or(self.instance_secret_file.as_deref())
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "--instance-secret or --instance-secret-file is required. Generate a secret \
+                     with `openssl rand -hex 32`",
+                )
+            })?;
         DeploymentSecret::try_from(secret)
     }
 
@@ -254,5 +285,136 @@ impl LocalConfig {
             }
         }
     }
+}
 
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+
+    use clap::{
+        error::ErrorKind,
+        Parser,
+    };
+    use tempfile::NamedTempFile;
+
+    use super::LocalConfig;
+
+    const SECRET: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+    const DB_URL: &str = "postgres://user:hunter2@localhost:5432";
+
+    fn file_with(contents: &str) -> NamedTempFile {
+        let mut file = NamedTempFile::new().unwrap();
+        file.write_all(contents.as_bytes()).unwrap();
+        file
+    }
+
+    fn parse(args: &[&str]) -> Result<LocalConfig, clap::Error> {
+        LocalConfig::try_parse_from([&["convex-local-backend"], args].concat())
+    }
+
+    fn parse_err(args: &[&str]) -> clap::Error {
+        let err = parse(args).unwrap_err();
+        let message = err.to_string();
+        assert!(!message.contains(SECRET), "{message}");
+        assert!(!message.contains("hunter2"), "{message}");
+        err
+    }
+
+    #[test]
+    fn test_values_from_command_line() -> anyhow::Result<()> {
+        let config = parse(&[])?;
+        assert_eq!(config.db_spec(), "convex_local_backend.sqlite3");
+        assert!(config.secret().is_err());
+
+        let config = parse(&[
+            "--instance-name",
+            "test",
+            "--instance-secret",
+            SECRET,
+            "--db",
+            "postgres-v5",
+            DB_URL,
+        ])?;
+        assert_eq!(config.db_spec(), DB_URL);
+        assert_eq!(config.secret()?.to_string(), SECRET);
+        Ok(())
+    }
+
+    #[test]
+    fn test_values_from_files() -> anyhow::Result<()> {
+        for line_break in ["", "\n", "\r\n"] {
+            let secret = file_with(&format!("{SECRET}{line_break}"));
+            let db_spec = file_with(&format!("{DB_URL}{line_break}"));
+            let config = parse(&[
+                "--instance-name",
+                "test",
+                "--instance-secret-file",
+                secret.path().to_str().unwrap(),
+                "--db",
+                "postgres-v5",
+                "--db-spec-file",
+                db_spec.path().to_str().unwrap(),
+            ])?;
+            assert_eq!(config.db_spec(), DB_URL);
+            assert_eq!(config.secret()?.to_string(), SECRET);
+            let debug = format!("{config:?}");
+            assert!(!debug.contains(SECRET) && !debug.contains(DB_URL));
+        }
+        // Only one line break is dropped.
+        let db_spec = file_with("db.sqlite3\n\n");
+        let path = db_spec.path().to_str().unwrap();
+        let config = parse(&["--db", "sqlite", "--db-spec-file", path])?;
+        assert_eq!(config.db_spec(), "db.sqlite3\n");
+        Ok(())
+    }
+
+    #[test]
+    fn test_file_conflicts_with_direct_value() {
+        let secret = file_with(SECRET);
+        let err = parse_err(&[
+            "--instance-name",
+            "test",
+            "--instance-secret",
+            SECRET,
+            "--instance-secret-file",
+            secret.path().to_str().unwrap(),
+        ]);
+        assert_eq!(err.kind(), ErrorKind::ArgumentConflict);
+
+        let db_spec = file_with(DB_URL);
+        let path = db_spec.path().to_str().unwrap();
+        let err = parse_err(&["--db", "postgres-v5", "--db-spec-file", path, DB_URL]);
+        assert_eq!(err.kind(), ErrorKind::ArgumentConflict);
+    }
+
+    #[test]
+    fn test_missing_or_empty_file() {
+        for contents in ["", "\n"] {
+            let empty = file_with(contents);
+            let path = empty.path().to_str().unwrap();
+            for args in [
+                ["--instance-name", "test", "--instance-secret-file", path],
+                ["--db", "postgres-v5", "--db-spec-file", path],
+            ] {
+                let err = parse_err(&args);
+                assert_eq!(err.kind(), ErrorKind::ValueValidation);
+                assert!(err.to_string().contains("file is empty"), "{err}");
+            }
+        }
+        for args in [
+            ["--instance-name", "test", "--instance-secret-file", "/none"],
+            ["--db", "postgres-v5", "--db-spec-file", "/none"],
+        ] {
+            let err = parse_err(&args);
+            assert_eq!(err.kind(), ErrorKind::ValueValidation);
+        }
+    }
+
+    // Without `--db` the spec would be taken for a SQLite path, which is logged.
+    #[test]
+    fn test_db_spec_file_requires_db() {
+        let db_spec = file_with(DB_URL);
+        let err = parse_err(&["--db-spec-file", db_spec.path().to_str().unwrap()]);
+        assert_eq!(err.kind(), ErrorKind::MissingRequiredArgument);
+    }
 }
