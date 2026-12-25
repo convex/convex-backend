@@ -8,10 +8,7 @@ import {
   DataContent,
   DataContentSkeleton,
 } from "@common/features/data/components/DataContent";
-import {
-  DataSidebar,
-  DataSideBarSkeleton,
-} from "@common/features/data/components/DataSidebar";
+import { DataSidebar } from "@common/features/data/components/DataSidebar";
 import {
   DeploymentInfoContext,
   PermissionsContext,
@@ -104,66 +101,48 @@ export function DataView({
         subtitle={tableMetadata?.name ? "Data" : undefined}
         title={tableMetadata?.name || "Data"}
       />
-      <LoadingTransition
-        loadingProps={{ shimmer: false }}
-        loadingState={
-          <div className="size-full">
-            <div className="flex h-full">
-              <SidebarDetailLayout
-                resizeHandleTitle="Tables"
-                panelSizeKey={`${deploymentId}/data`}
-                sidebarComponent={<DataSideBarSkeleton />}
-                contentComponent={<DataContentSkeleton />}
-              />
-            </div>
-          </div>
-        }
-      >
-        {tableMetadata !== undefined && (
-          <SidebarDetailLayout
-            panelSizeKey={`${deploymentId}/data`}
-            mobileBarContent={<NentSwitcher className="w-40" />}
-            sidebarComponent={
-              <DataSidebar
-                tableData={tableMetadata}
-                onTableCreated={onTableCreated}
-              />
-            }
-            resizeHandleTitle="Tables"
-            contentComponent={
-              tableMetadata.name === null ? (
-                <EmptyData />
-              ) : (
-                <LoadingTransition
-                  loadingState={<DataContentSkeleton />}
-                  loadingProps={{ shimmer: false }}
-                >
-                  {activeSchema !== undefined && (
-                    <ErrorBoundary
-                      fallback={(props) => (
-                        <HandleTimeout
-                          {...props}
-                          setPageSize={setPageSize}
-                          currentPageSize={currentPageSize}
-                        />
-                      )}
-                    >
-                      <DataContent
-                        key={tableMetadata.name}
-                        tableName={tableMetadata.name}
-                        componentId={componentId ?? null}
-                        activeSchema={activeSchema}
-                        onDocumentsAdded={onDocumentsAdded}
-                        onFiltersApplied={onFiltersApplied}
-                      />
-                    </ErrorBoundary>
-                  )}
-                </LoadingTransition>
-              )
-            }
+      <SidebarDetailLayout
+        panelSizeKey={`${deploymentId}/data`}
+        mobileBarContent={<NentSwitcher className="w-40" />}
+        sidebarComponent={
+          <DataSidebar
+            tableData={tableMetadata}
+            onTableCreated={onTableCreated}
           />
-        )}
-      </LoadingTransition>
+        }
+        resizeHandleTitle="Tables"
+        contentComponent={
+          tableMetadata?.name === null ? (
+            <EmptyData />
+          ) : (
+            <LoadingTransition
+              loadingState={<DataContentSkeleton />}
+              loadingProps={{ shimmer: false }}
+            >
+              {tableMetadata !== undefined && activeSchema !== undefined && (
+                <ErrorBoundary
+                  fallback={(props) => (
+                    <HandleTimeout
+                      {...props}
+                      setPageSize={setPageSize}
+                      currentPageSize={currentPageSize}
+                    />
+                  )}
+                >
+                  <DataContent
+                    key={tableMetadata.name}
+                    tableName={tableMetadata.name}
+                    componentId={componentId ?? null}
+                    activeSchema={activeSchema}
+                    onDocumentsAdded={onDocumentsAdded}
+                    onFiltersApplied={onFiltersApplied}
+                  />
+                </ErrorBoundary>
+              )}
+            </LoadingTransition>
+          )
+        }
+      />
     </>
   );
 }

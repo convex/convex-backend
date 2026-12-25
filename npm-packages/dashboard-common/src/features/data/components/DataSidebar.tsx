@@ -24,11 +24,12 @@ export function DataSidebar({
   onSelectTable,
   onTableCreated,
 }: {
-  tableData: TableMetadata;
+  tableData: TableMetadata | undefined;
   onSelectTable?: () => void;
   onTableCreated?: () => void;
 }) {
-  const { name: selectedTable, tableNames } = tableData;
+  const selectedTable = tableData?.name ?? null;
+  const tableNames = tableData?.tableNames ?? [];
 
   const [searchQuery, setSearchQuery] = useState("");
   const searchQueryLowercase = searchQuery.toLowerCase();
@@ -87,7 +88,12 @@ export function DataSidebar({
               />
             ))}
         </div>
-        <CreateNewTable tableData={tableData} onTableCreated={onTableCreated} />
+        {tableData && (
+          <CreateNewTable
+            tableData={tableData}
+            onTableCreated={onTableCreated}
+          />
+        )}
       </div>
     </div>
   );
@@ -208,8 +214,4 @@ export function CreateNewTable({
       <span className="truncate">Create Table</span>
     </Button>
   );
-}
-
-export function DataSideBarSkeleton() {
-  return <div className="size-full bg-background-secondary" />;
 }
