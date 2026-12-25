@@ -40,9 +40,9 @@ export function HealthCard({
       )}
     >
       <div className="relative flex grow flex-col transition-all">
-        <div className="flex items-center justify-between gap-2 p-2">
+        <div className="flex items-center justify-between gap-2 p-3 lg:px-4">
           <h5 className="truncate">{title}</h5>
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             {warning && (
               <Tooltip
                 className="flex gap-1 rounded-sm border bg-background-warning p-0.5 text-xs text-content-warning"
@@ -68,7 +68,7 @@ export function HealthCard({
             {children && (
               <div
                 className={cn(
-                  "flex grow flex-col items-center justify-center",
+                  "flex grow flex-col items-center justify-center px-3 pb-3 lg:px-4",
                   className,
                 )}
               >

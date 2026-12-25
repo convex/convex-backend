@@ -105,11 +105,11 @@ export function PerformanceGraphs() {
     const data = buckets.map((value) =>
       value.metric
         ? {
-            time: format(value.time, "hh:mm a"),
+            time: format(value.time, "h:mm a"),
             metric: Math.round((value.metric + Number.EPSILON) * 100) / 100,
           }
         : {
-            time: format(value.time, "hh:mm a"),
+            time: format(value.time, "h:mm a"),
             metric: 0,
           },
     );
@@ -119,7 +119,7 @@ export function PerformanceGraphs() {
       lineKeys: [
         {
           key: "metric",
-          name: "%",
+          name: "Hit rate",
           color: "var(--chart-line-1)",
         },
       ],
@@ -159,7 +159,7 @@ export function PerformanceGraphs() {
       const pstring = `p${percentile}`;
       const lineKey = {
         key: pstring,
-        name: `ms ${pstring}`,
+        name: pstring,
         color: lineColors[i],
       };
       lineKeys.push(lineKey);
@@ -182,7 +182,7 @@ export function PerformanceGraphs() {
         title="Function Calls"
         dataSource={genErrorOrInvocationFunc(
           "invocations",
-          " function calls",
+          "Calls",
           "var(--chart-line-1)",
         )}
         syncId="fnMetrics"
@@ -191,7 +191,7 @@ export function PerformanceGraphs() {
         title="Errors"
         dataSource={genErrorOrInvocationFunc(
           "errors",
-          " errors",
+          "Errors",
           "var(--chart-line-4)",
         )}
         syncId="fnMetrics"

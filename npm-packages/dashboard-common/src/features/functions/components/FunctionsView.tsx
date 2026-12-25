@@ -195,7 +195,7 @@ export function EmptyFunctions() {
                   lineKeys: [
                     {
                       key: "metric",
-                      name: "calls",
+                      name: "Calls",
                       color: "var(--chart-line-1)",
                     },
                   ],
@@ -228,7 +228,7 @@ export function EmptyFunctions() {
                   lineKeys: [
                     {
                       key: "metric",
-                      name: "errors",
+                      name: "Errors",
                       color: "var(--chart-line-4)",
                     },
                   ],
@@ -261,17 +261,17 @@ export function EmptyFunctions() {
                   lineKeys: [
                     {
                       key: "p50",
-                      name: "ms p50",
+                      name: "p50",
                       color: "var(--chart-line-1)",
                     },
                     {
                       key: "p90",
-                      name: "ms p90",
+                      name: "p90",
                       color: "var(--chart-line-2)",
                     },
                     {
                       key: "p95",
-                      name: "ms p95",
+                      name: "p95",
                       color: "var(--chart-line-3)",
                     },
                   ],
@@ -304,7 +304,7 @@ export function EmptyFunctions() {
                   lineKeys: [
                     {
                       key: "metric",
-                      name: "%",
+                      name: "Hit rate",
                       color: "var(--chart-line-1)",
                     },
                   ],

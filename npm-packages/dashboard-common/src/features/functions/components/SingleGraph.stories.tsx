@@ -20,8 +20,24 @@ export const Unit: Story = {
         { time: "12:02 PM", value: 90 },
         { time: "12:03 PM", value: 180 },
       ],
+      lineKeys: [{ key: "value", name: "Calls", color: "var(--chart-line-1)" }],
+    },
+  },
+};
+
+export const NoErrors: Story = {
+  args: {
+    title: "Errors",
+    data: {
+      xAxisKey: "time",
+      data: [
+        { time: "12:00 PM", value: 0 },
+        { time: "12:01 PM", value: 0 },
+        { time: "12:02 PM", value: 0 },
+        { time: "12:03 PM", value: 0 },
+      ],
       lineKeys: [
-        { key: "value", name: " function calls", color: "var(--chart-line-1)" },
+        { key: "value", name: "Errors", color: "var(--chart-line-4)" },
       ],
     },
   },
@@ -38,7 +54,9 @@ export const Percentage: Story = {
         { time: "12:02 PM", value: 70 },
         { time: "12:03 PM", value: 95 },
       ],
-      lineKeys: [{ key: "value", name: "%", color: "var(--chart-line-1)" }],
+      lineKeys: [
+        { key: "value", name: "Hit rate", color: "var(--chart-line-1)" },
+      ],
     },
   },
 };
@@ -71,17 +89,17 @@ export const Percentile: Story = {
       lineKeys: [
         {
           key: "p50",
-          name: "ms p50",
+          name: "p50",
           color: "var(--chart-line-1)",
         },
         {
           key: "p90",
-          name: "ms p90",
+          name: "p90",
           color: "var(--chart-line-2)",
         },
         {
           key: "p95",
-          name: "ms p95",
+          name: "p95",
           color: "var(--chart-line-3)",
         },
       ],

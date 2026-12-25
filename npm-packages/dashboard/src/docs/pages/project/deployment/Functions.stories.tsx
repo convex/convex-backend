@@ -377,7 +377,9 @@ export const Default: Story = {
     await waitFor(() => {
       const loadedCharts = [
         ...canvasElement.querySelectorAll(".recharts-wrapper"),
-      ].filter((chart) => chart.querySelector(".recharts-line"));
+      ].filter((chart) =>
+        chart.querySelector(".recharts-line, .recharts-area"),
+      );
       if (loadedCharts.length < 4) {
         throw new Error("Charts not loaded yet");
       }
