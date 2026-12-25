@@ -4,6 +4,7 @@ import { useMemo, useEffect, useRef, useState, useCallback } from "react";
 import { useDebounce } from "react-use";
 import { useProjectsPageSize } from "hooks/useProjectsPageSize";
 import { useAuthHeader } from "hooks/fetching";
+import { useInitialData } from "hooks/useServerSideData";
 import flatMap from "lodash/flatMap";
 import { useCurrentTeam } from "./teams";
 import type { PlatformPaginatedProjectsResponse } from "@convex-dev/platform/managementApi";
@@ -92,6 +93,7 @@ export function usePaginatedProjects(
     })
   | undefined {
   const { pageSize } = useProjectsPageSize();
+  const [initialData] = useInitialData();
 
   const queryParams = useMemo(
     () => ({
@@ -124,6 +126,12 @@ export function usePaginatedProjects(
     return undefined;
   }
 
+  const isSeed =
+    data === initialData?.[`/teams/${teamId}/projects`] &&
+    !options.cursor &&
+    !options.q &&
+    !options.tags?.length;
+
   // Report loading while the mount revalidation is in flight, even though the
   // SSR seed already populated `data`, so callers don't trust its stale
   // pagination metadata.
@@ -131,8 +139,9 @@ export function usePaginatedProjects(
   // yet, when `data` is still the previous page's.
   return {
     ...data,
+    items: isSeed ? data.items.slice(0, queryParams.limit) : data.items,
     isLoading: isLoading || isValidating,
-    isLoadingPage: isLoading,
+    isLoadingPage: isLoading && !isSeed,
   };
 }
 
