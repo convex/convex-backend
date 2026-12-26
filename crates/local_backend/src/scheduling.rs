@@ -230,7 +230,10 @@ mod tests {
             RequestContext,
         },
         identity::InertIdentity,
-        knobs::INDEX_CACHE_SIZE,
+        knobs::{
+            INDEX_CACHE_SIZE,
+            TRANSACTION_MAX_READ_SET_INTERVALS,
+        },
         pause::PauseClient,
         query_journal::QueryJournal,
         runtime::UnixTimestamp,
@@ -344,14 +347,15 @@ mod tests {
                 .await?;
             database.commit(tx0, "schedule_test_job").await?;
 
-            // Replicate pre-execution reads + user mutation using all 4096 reads.
+            // Replicate pre-execution reads + user mutation using all configured reads.
+            let max_reads = *TRANSACTION_MAX_READ_SET_INTERVALS;
             let mut tx_err = database.begin(Identity::system()).await?;
             let begin_ts = *tx_err.begin_timestamp();
             tx_err.get(job_id).await?;
             tx_err.apply_function_runner_tx(
                 begin_ts,
                 ReadSet::empty(),
-                4096,
+                max_reads,
                 TransactionReadSize::default(),
                 TransactionReadSize::default(),
                 vec![],
@@ -400,7 +404,7 @@ mod tests {
             tx.apply_function_runner_tx(
                 begin_ts,
                 ReadSet::empty(),
-                4096,
+                max_reads,
                 TransactionReadSize::default(),
                 TransactionReadSize::default(),
                 vec![],
