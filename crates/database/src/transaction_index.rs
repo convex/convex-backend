@@ -569,7 +569,8 @@ impl TransactionIndex {
             .index_registry
             .index_updates(old_document.as_ref().zip(old_ts), new_document.as_ref());
 
-        // Add the index updates to self.database_index_updates.
+        // All live index entries for this write can share the same packed document.
+        let mut packed_document = None;
         for update in &updates {
             let new_value = match &update.value {
                 DatabaseIndexValue::Deleted => None,
@@ -579,7 +580,11 @@ impl TransactionIndex {
                     match new_document {
                         Some(ref doc) => {
                             assert_eq!(doc.id(), *doc_id);
-                            Some(doc)
+                            Some(
+                                packed_document
+                                    .get_or_insert_with(|| PackedDocument::pack(doc))
+                                    .clone(),
+                            )
                         },
                         None => panic!("Unexpected index update: {:?}", update.value),
                     }
@@ -742,8 +747,8 @@ impl TransactionIndexMap {
             .map(|(k, v)| (IndexKeyBytes(k.clone()), v.clone()))
     }
 
-    pub fn insert(&mut self, k: IndexKeyBytes, v: Option<&ResolvedDocument>) {
-        self.inner.insert(k.0, v.map(PackedDocument::pack));
+    pub fn insert(&mut self, k: IndexKeyBytes, v: Option<PackedDocument>) {
+        self.inner.insert(k.0, v);
     }
 
     pub fn is_empty(&self) -> bool {
