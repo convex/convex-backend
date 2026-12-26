@@ -159,10 +159,11 @@ export function ChipInput<T extends string | number>({
               the listbox it points to. */}
             <ComboboxOptions
               anchor={{ to: "bottom start", gap: 4 }}
+              transition
               modal={false}
               className={cn(
                 menuPanelClassName,
-                "z-50 max-h-60 max-w-sm min-w-48 overflow-auto empty:invisible focus:outline-hidden",
+                "z-50 max-h-60 max-w-sm min-w-48 animate-menuIn overflow-auto empty:invisible focus:outline-hidden",
               )}
             >
               {options.map((option) => (

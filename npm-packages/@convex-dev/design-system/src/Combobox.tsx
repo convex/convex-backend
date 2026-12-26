@@ -7,12 +7,12 @@ import {
   ComboboxOption as HeadlessComboboxOption,
   ComboboxOptions as HeadlessComboboxOptions,
   Label,
+  Transition,
 } from "@headlessui/react";
 import { CheckIcon, MagnifyingGlassIcon } from "@radix-ui/react-icons";
 import { cn } from "@ui/cn";
 import fuzzy from "fuzzy";
 import { ButtonProps } from "@ui/Button";
-import { createPortal } from "react-dom";
 import {
   useFloating,
   autoUpdate,
@@ -20,7 +20,7 @@ import {
   flip,
   shift,
 } from "@floating-ui/react";
-import { usePortalContainer } from "./PortalContainer";
+import { clientPortal, usePortalContainer } from "./PortalContainer";
 import { Tooltip } from "./Tooltip";
 import { DropdownButton } from "./DropdownButton";
 import { Spinner } from "./Spinner";
@@ -28,6 +28,7 @@ import { useIsNarrowScreen } from "./useIsNarrowScreen";
 import {
   menuItemClassName,
   menuPanelClassName,
+  menuPlacementAttributes,
   menuSearchClassName,
   menuSheetClassName,
   menuSearchInputClassName,
@@ -134,7 +135,7 @@ export function Combobox<T>({
     wasOpen.current = isOpen;
   }, [isOpen, referenceElement]);
 
-  const { floatingStyles } = useFloating({
+  const { floatingStyles, placement } = useFloating({
     placement: "bottom-start",
     middleware: [offsetMiddleware(4), flip(), shift()],
     whileElementsMounted: autoUpdate,
@@ -262,8 +263,8 @@ export function Combobox<T>({
                   </HeadlessComboboxButton>
                 </Tooltip>
               </div>
-              {open &&
-                createPortal(
+              {clientPortal(
+                <Transition show={open}>
                   <div
                     ref={isNarrow ? undefined : setPopperElement}
                     style={
@@ -274,8 +275,11 @@ export function Combobox<T>({
                             width: getOptionsWidth(),
                           }
                     }
+                    {...(isNarrow ? {} : menuPlacementAttributes(placement))}
                     className={
-                      isNarrow ? "fixed inset-0 z-50 flex items-end" : "z-50"
+                      isNarrow
+                        ? "fixed inset-0 z-50 flex items-end"
+                        : "z-50 animate-menuIn"
                     }
                   >
                     {isNarrow && (
@@ -410,9 +414,10 @@ export function Combobox<T>({
                         </div>
                       </div>
                     </HeadlessComboboxOptions>
-                  </div>,
-                  portalContainer ?? document.body,
-                )}
+                  </div>
+                </Transition>,
+                portalContainer,
+              )}
             </div>
           </div>
         );

@@ -58,7 +58,7 @@ export function Tooltip({
             side={side}
             align={align}
             className={classNames(
-              "z-50 break-words rounded-md border bg-background-secondary shadow-xs px-1.5 py-1 text-center text-xs",
+              "z-50 animate-menuIn break-words rounded-md border bg-background-secondary shadow-xs px-1.5 py-1 text-center text-xs",
               maxWidthClassName,
               contentClassName,
             )}

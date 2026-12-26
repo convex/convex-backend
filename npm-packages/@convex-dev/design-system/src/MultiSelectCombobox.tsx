@@ -10,6 +10,7 @@ import {
   ComboboxOption as HeadlessComboboxOption,
   ComboboxInput as HeadlessComboboxInput,
   Label,
+  Transition,
 } from "@headlessui/react";
 import React, { useRef, useState, useEffect } from "react";
 import classNames from "classnames";
@@ -17,7 +18,6 @@ import { cn } from "@ui/cn";
 import { useHoverDirty } from "react-use";
 import { test } from "fuzzy";
 import { Button } from "@ui/Button";
-import { createPortal } from "react-dom";
 import {
   useFloating,
   autoUpdate,
@@ -25,11 +25,12 @@ import {
   flip,
   shift,
 } from "@floating-ui/react";
-import { usePortalContainer } from "./PortalContainer";
+import { clientPortal, usePortalContainer } from "./PortalContainer";
 import { useIsNarrowScreen } from "./useIsNarrowScreen";
 import {
   menuItemClassName,
   menuPanelClassName,
+  menuPlacementAttributes,
   menuSearchClassName,
   menuSheetClassName,
   menuSearchInputClassName,
@@ -92,7 +93,7 @@ export function MultiSelectCombobox({
     wasOpen.current = isOpen;
   }, [isOpen, referenceElement]);
 
-  const { floatingStyles } = useFloating({
+  const { floatingStyles, placement } = useFloating({
     placement: "bottom-start",
     middleware: [offsetMiddleware(4), flip(), shift()],
     whileElementsMounted: autoUpdate,
@@ -191,8 +192,8 @@ export function MultiSelectCombobox({
                 </HeadlessComboboxButton>
               </div>
 
-              {open &&
-                createPortal(
+              {clientPortal(
+                <Transition show={open}>
                   <div
                     ref={isNarrow ? undefined : setPopperElement}
                     style={
@@ -203,8 +204,11 @@ export function MultiSelectCombobox({
                             width: getOptionsWidth(),
                           }
                     }
+                    {...(isNarrow ? {} : menuPlacementAttributes(placement))}
                     className={
-                      isNarrow ? "fixed inset-0 z-50 flex items-end" : "z-50"
+                      isNarrow
+                        ? "fixed inset-0 z-50 flex items-end"
+                        : "z-50 animate-menuIn"
                     }
                   >
                     {isNarrow && (
@@ -288,9 +292,10 @@ export function MultiSelectCombobox({
                         </div>
                       </div>
                     </HeadlessComboboxOptions>
-                  </div>,
-                  portalContainer ?? document.body,
-                )}
+                  </div>
+                </Transition>,
+                portalContainer,
+              )}
             </div>
           </>
         );

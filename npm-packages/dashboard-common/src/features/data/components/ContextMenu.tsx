@@ -43,7 +43,11 @@ import { TooltipSide } from "@ui/Tooltip";
 import { Key, KeyboardShortcut } from "@ui/KeyboardShortcut";
 import { useWindowSize } from "react-use";
 import { cn } from "@ui/cn";
-import { menuItemClassName, menuPanelClassName } from "@ui/menuStyles";
+import {
+  menuItemClassName,
+  menuPanelClassName,
+  menuPlacementAttributes,
+} from "@ui/menuStyles";
 
 function useIsMobile() {
   const { width } = useWindowSize();
@@ -101,7 +105,12 @@ function ContextMenuInner({
 
   const isVertical =
     placement.startsWith("bottom") || placement.startsWith("top");
-  const { refs, floatingStyles, context } = useFloating({
+  const {
+    refs,
+    floatingStyles,
+    context,
+    placement: finalPlacement,
+  } = useFloating({
     open: isOpen,
     onOpenChange,
     middleware: [
@@ -227,7 +236,7 @@ function ContextMenuInner({
                         />
                       </div>
                       {/* Scrollable menu content */}
-                      <div className="max-h-[80dvh] overflow-y-auto px-1 pb-[env(safe-area-inset-bottom)] text-sm">
+                      <div className="max-h-[80dvh] overflow-y-auto px-1 pb-[env(safe-area-inset-bottom)] text-xs">
                         <div className="py-2">{children}</div>
                       </div>
                     </div>
@@ -256,10 +265,13 @@ function ContextMenuInner({
                   <div
                     className={cn(
                       menuPanelClassName,
-                      "flex max-h-[calc(100vh-20px)] animate-fadeInFromLoading flex-col overflow-x-hidden overflow-y-auto whitespace-nowrap outline-hidden",
+                      "flex max-h-[calc(100vh-20px)] animate-menuIn flex-col overflow-x-hidden overflow-y-auto whitespace-nowrap outline-hidden",
                     )}
                     ref={refs.setFloating}
-                    style={floatingStyles}
+                    style={{
+                      ...floatingStyles,
+                    }}
+                    {...menuPlacementAttributes(finalPlacement)}
                     {...getFloatingProps()}
                   >
                     {children}
@@ -400,7 +412,12 @@ function ContextMenuSubmenu({
   const elementsRef = useRef<Array<HTMLButtonElement | null>>([]);
   const labelsRef = useRef<Array<string | null>>([]);
 
-  const { floatingStyles, refs, context } = useFloating<HTMLButtonElement>({
+  const {
+    floatingStyles,
+    refs,
+    context,
+    placement: submenuPlacement,
+  } = useFloating<HTMLButtonElement>({
     nodeId,
     open: isOpen,
     onOpenChange: setIsOpen,
@@ -538,10 +555,13 @@ function ContextMenuSubmenu({
                   <div
                     className={cn(
                       menuPanelClassName,
-                      "z-50 overflow-hidden outline-hidden",
+                      "z-50 animate-menuIn overflow-hidden outline-hidden",
                     )}
                     ref={refs.setFloating}
-                    style={floatingStyles}
+                    style={{
+                      ...floatingStyles,
+                    }}
+                    {...menuPlacementAttributes(submenuPlacement)}
                     {...getFloatingProps()}
                   >
                     <div className="flex max-h-[calc(100vh-30px)] flex-col overflow-x-hidden overflow-y-auto whitespace-nowrap">

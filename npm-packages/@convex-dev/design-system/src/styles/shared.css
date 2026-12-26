@@ -585,6 +585,65 @@ html [data-sonner-toast][data-type="warning"] [data-icon] {
   }
 }
 
+@keyframes menuIn {
+  from {
+    opacity: 0;
+    translate: var(--menu-from-x, 0) var(--menu-from-y, 0);
+  }
+}
+
+@keyframes menuOut {
+  to {
+    opacity: 0;
+    translate: var(--menu-from-x, 0) var(--menu-from-y, 0);
+  }
+}
+
+@utility animate-menuIn {
+  animation: menuIn 150ms cubic-bezier(0.16, 1, 0.3, 1);
+
+  &[data-side="bottom"],
+  &[data-anchor^="bottom"] {
+    --menu-from-y: -4px;
+  }
+  &[data-side="top"],
+  &[data-anchor^="top"] {
+    --menu-from-y: 4px;
+  }
+  &[data-side="right"],
+  &[data-anchor^="right"] {
+    --menu-from-x: -4px;
+  }
+  &[data-side="left"],
+  &[data-anchor^="left"] {
+    --menu-from-x: 4px;
+  }
+
+  &[data-leave] {
+    transition-property: opacity, translate;
+    transition-duration: 100ms;
+    transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+  }
+  &[data-leave][data-closed] {
+    opacity: 0;
+    translate: var(--menu-from-x, 0) var(--menu-from-y, 0);
+  }
+  &[data-state="closed"] {
+    animation: menuOut 100ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &[data-side],
+    &[data-state="closed"] {
+      animation: none;
+    }
+    &[data-leave] {
+      transition: none;
+    }
+  }
+}
+
 @layer utilities {
   .animate-fadeInToVar {
     animation: fadeInToVar 0.3s ease-out forwards;

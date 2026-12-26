@@ -1,3 +1,5 @@
+import type { Placement } from "@floating-ui/react";
+
 export const menuSurfaceClassName =
   "rounded-xl border bg-background-raised shadow-raised dark:border-white/8";
 
@@ -14,3 +16,7 @@ export const menuSearchClassName =
 
 export const menuSearchInputClassName =
   "w-full truncate bg-transparent py-1.5 text-left text-xs text-content-primary placeholder:text-content-tertiary focus:outline-hidden narrow:text-base";
+
+export function menuPlacementAttributes(placement: Placement) {
+  return { "data-side": placement.split("-")[0] };
+}

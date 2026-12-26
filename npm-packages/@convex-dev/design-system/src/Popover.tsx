@@ -17,6 +17,7 @@ import classNames from "classnames";
 import { cn } from "@ui/cn";
 import { menuSurfaceClassName } from "./menuStyles";
 import { useIsNarrowScreen } from "./useIsNarrowScreen";
+import { menuPlacementAttributes } from "./menuStyles";
 
 // Copied from HeadlessUI Types
 type FunctionalChild = (bag: {
@@ -86,7 +87,7 @@ export function Popover({
   const [referenceElement, setReferenceElement] =
     useState<HTMLButtonElement | null>(null);
   const [popperElement, setPopperElement] = useState<HTMLElement | null>();
-  const { floatingStyles } = useFloating({
+  const { floatingStyles, placement: finalPlacement } = useFloating({
     placement,
     middleware: [
       offsetMiddleware({ mainAxis: offset[1] ?? 0, crossAxis: offset[0] ?? 0 }),
@@ -96,12 +97,6 @@ export function Popover({
     whileElementsMounted: autoUpdate,
     elements: { reference: referenceElement, floating: popperElement },
   });
-
-  useEffect(() => {
-    const isOpen = !!popperElement;
-    const fn = isOpen ? onOpen : onClose;
-    fn?.();
-  }, [popperElement, onOpen, onClose]);
 
   return (
     <HeadlessPopover>
@@ -136,10 +131,12 @@ export function Popover({
         ) : (
           <HeadlessPopoverPanel
             ref={setPopperElement}
+            transition
             style={floatingStyles}
+            {...menuPlacementAttributes(finalPlacement)}
             focus={focus}
             className={classNames(
-              "z-50",
+              "z-50 animate-menuIn",
               menuSurfaceClassName,
               padding && "py-4 px-5",
               className,
@@ -150,6 +147,7 @@ export function Popover({
         );
         return (
           <>
+            <OpenChangeEffect open={open} onOpen={onOpen} onClose={onClose} />
             {asChild ? (
               <HeadlessPopoverButton as={Fragment} ref={setReferenceElement}>
                 {button as any /* TODO(react-18-upgrade) */}
@@ -169,4 +167,19 @@ export function Popover({
       }}
     </HeadlessPopover>
   );
+}
+
+function OpenChangeEffect({
+  open,
+  onOpen,
+  onClose,
+}: {
+  open: boolean;
+  onOpen?: () => void;
+  onClose?: () => void;
+}) {
+  useEffect(() => {
+    (open ? onOpen : onClose)?.();
+  }, [open, onOpen, onClose]);
+  return null;
 }

@@ -1,4 +1,5 @@
 import { ReactNode, createContext, useContext } from "react";
+import { createPortal } from "react-dom";
 
 const PortalContainerContext = createContext<HTMLElement | null>(null);
 
@@ -29,4 +30,13 @@ export function PortalContainer({
  */
 export function usePortalContainer() {
   return useContext(PortalContainerContext);
+}
+
+export function clientPortal(
+  children: ReactNode,
+  container: HTMLElement | null,
+) {
+  return typeof document === "undefined"
+    ? null
+    : createPortal(children, container ?? document.body);
 }

@@ -15,6 +15,7 @@ import { useRouter } from "next/router";
 import { useHotkeys } from "react-hotkeys-hook";
 import { createGlobalState, useClickAway } from "react-use";
 import { cn } from "@ui/cn";
+import { menuPlacementAttributes } from "@ui/menuStyles";
 import { isApplePlatform } from "@ui/KeyboardShortcut";
 import { useCurrentTeam } from "api/teams";
 import { useCurrentProject } from "api/projects";
@@ -268,8 +269,13 @@ function CommandPaletteDialog({
   const hasPinnedActions =
     drillPage?.type === "teams" || drillPage?.type === "projects";
 
-  const { refs, floatingStyles, isPositioned, centered } =
-    useAnchoredPosition(anchor);
+  const {
+    refs,
+    floatingStyles,
+    isPositioned,
+    centered,
+    placement: anchoredPlacement,
+  } = useAnchoredPosition(anchor);
   const ref = useRef<HTMLDivElement>(null);
   const rootRef = useMergeRefs([ref, refs.setFloating]);
   useClickAway(ref, onClose);
@@ -367,7 +373,13 @@ function CommandPaletteDialog({
                   // When launched from a trigger, drop the centered layout and
                   // attach a compact menu to it, unless there's too little room
                   // around the trigger (see commandPalette.css).
+                  // An anchored menu slides in from its trigger once it has a
+                  // position; the centered palette fades in place.
+                  {...(anchor &&
+                    !centered &&
+                    menuPlacementAttributes(anchoredPlacement))}
                   className={cn(
+                    (!anchor || centered || isPositioned) && "animate-menuIn",
                     // eslint-disable-next-line better-tailwindcss/no-unknown-classes -- custom class defined in commandPalette.css
                     anchor && "command-palette--anchored",
                     // eslint-disable-next-line better-tailwindcss/no-unknown-classes -- custom class defined in commandPalette.css

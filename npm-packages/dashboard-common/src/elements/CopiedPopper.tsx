@@ -7,6 +7,7 @@ import {
 } from "@floating-ui/react";
 import { Transition } from "@headlessui/react";
 import { CheckCircledIcon } from "@radix-ui/react-icons";
+import { menuPlacementAttributes } from "@ui/menuStyles";
 
 type CopiedPopperProps = {
   referenceElement: HTMLElement | null;
@@ -33,7 +34,7 @@ export function CopiedPopper({
   placement = "bottom-start",
   offset = [0, 4],
 }: CopiedPopperProps) {
-  const { floatingStyles } = useFloating({
+  const { floatingStyles, placement: finalPlacement } = useFloating({
     placement,
     middleware: [
       offsetMiddleware({ mainAxis: offset[1], crossAxis: offset[0] }),
@@ -45,19 +46,12 @@ export function CopiedPopper({
   });
 
   return (
-    <Transition
-      show={show}
-      enter="transition-opacity ease-in-out duration-100"
-      enterFrom="opacity-0"
-      enterTo="opacity-100"
-      leave="transition-opacity ease-in-out duration-100"
-      leaveFrom="opacity-100"
-      leaveTo="opacity-0"
-    >
+    <Transition show={show}>
       <div
         ref={setCopiedPopperElement}
         style={floatingStyles}
-        className="z-50 flex items-center gap-1 rounded-md border bg-background-secondary px-1.5 py-1 text-xs shadow-xs"
+        {...menuPlacementAttributes(finalPlacement)}
+        className="z-50 flex animate-menuIn items-center gap-1 rounded-md border bg-background-secondary px-1.5 py-1 text-xs shadow-xs"
         data-testid="copied-popper"
       >
         <CheckCircledIcon />

@@ -416,8 +416,9 @@ export function SchemaSearch({
         <div
           className={cn(
             menuPanelClassName,
-            "mt-1 w-96 max-w-[calc(100vw-1.5rem)] overflow-hidden",
+            "mt-1 w-96 max-w-[calc(100vw-1.5rem)] animate-menuIn overflow-hidden",
           )}
+          data-side="bottom"
         >
           <FixedSizeList
             ref={listRef}

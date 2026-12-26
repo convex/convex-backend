@@ -19,7 +19,11 @@ import { Button, ButtonProps } from "@ui/Button";
 import { Key, KeyboardShortcut } from "@ui/KeyboardShortcut";
 import { Tooltip, TooltipSide } from "@ui/Tooltip";
 import { cn } from "@ui/cn";
-import { menuItemClassName, menuPanelClassName } from "@ui/menuStyles";
+import {
+  menuItemClassName,
+  menuPanelClassName,
+  menuPlacementAttributes,
+} from "@ui/menuStyles";
 
 export type MenuProps = {
   children: React.ReactElement | (React.ReactElement | null)[];
@@ -37,7 +41,7 @@ export function Menu({
   const [referenceElement, setReferenceElement] =
     useState<HTMLButtonElement | null>(null);
   const [popperElement, setPopperElement] = useState<HTMLElement | null>();
-  const { floatingStyles } = useFloating({
+  const { floatingStyles, placement: finalPlacement } = useFloating({
     placement,
     middleware: [offsetMiddleware(offset), flip(), shift()],
     whileElementsMounted: autoUpdate,
@@ -74,10 +78,12 @@ export function Menu({
           <Portal>
             <HeadlessMenuItems
               ref={setPopperElement}
+              transition
               style={floatingStyles}
+              {...menuPlacementAttributes(finalPlacement)}
               className={cn(
                 menuPanelClassName,
-                "z-50 flex max-h-128 flex-col overflow-auto whitespace-nowrap focus:outline-hidden",
+                "z-50 flex max-h-128 animate-menuIn flex-col overflow-auto whitespace-nowrap focus:outline-hidden",
               )}
             >
               {children}
