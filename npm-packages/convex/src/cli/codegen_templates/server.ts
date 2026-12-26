@@ -28,6 +28,38 @@ const ENV_DOCSTRING = `/**
  * \`convex.config.ts\`.
  */`;
 
+export function generateEnvExport(hasEnv: boolean, useTypeScript: boolean) {
+  const envType = hasEnv ? "Env" : "Record<string, string | undefined>";
+  // Reference the current object on every access. Node actions can reuse this
+  // module after the executor replaces process.env.
+  const process = useTypeScript
+    ? `(globalThis as unknown as { process: { env: ${envType} } }).process`
+    : "process";
+  const typeAnnotation = useTypeScript ? `: ${envType}` : "";
+  const target = useTypeScript ? `{} as ${envType}` : "{}";
+
+  return `
+const getEnv = () => ${process}.env;
+
+${hasEnv ? ENV_DOCSTRING : ""}
+export const env${typeAnnotation} = new Proxy(${target}, {
+  get: (_target, key) => Reflect.get(getEnv(), key),
+  has: (_target, key) => Reflect.has(getEnv(), key),
+  ownKeys: () => Reflect.ownKeys(getEnv()),
+  getOwnPropertyDescriptor: (_target, key) => {
+    const descriptor = Reflect.getOwnPropertyDescriptor(getEnv(), key);
+    return descriptor && { ...descriptor, configurable: true };
+  },
+  set: (_target, key, value) => Reflect.set(getEnv(), key, value),
+  deleteProperty: (_target, key) => Reflect.deleteProperty(getEnv(), key),
+  defineProperty: (_target, key, descriptor) =>
+    descriptor.configurable === true &&
+    Reflect.defineProperty(getEnv(), key, descriptor),
+  preventExtensions: () => false,
+});
+`;
+}
+
 export function serverCodegen({
   useTypeScript,
   envVars,
@@ -52,24 +84,8 @@ export declare const env: Env;
     : `
 export declare const env: Record<string, string | undefined>;
 `;
-  // Route through `globalThis` rather than the bare `process` global so the
-  // generated file typechecks even in projects without `@types/node`.
-  const envDeclTS = hasEnv
-    ? `
-${ENV_DOCSTRING}
-export const env: Env = (globalThis as unknown as { process: { env: Env } }).process.env;
-`
-    : `
-export const env: Record<string, string | undefined> = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
-`;
-  const envDeclJS = hasEnv
-    ? `
-${ENV_DOCSTRING}
-export const env = process.env;
-`
-    : `
-export const env = process.env;
-`;
+  const envDeclTS = generateEnvExport(hasEnv, true);
+  const envDeclJS = generateEnvExport(hasEnv, false);
 
   if (!useTypeScript) {
     // Generate separate .js and .d.ts files

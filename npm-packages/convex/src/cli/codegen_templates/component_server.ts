@@ -1,6 +1,7 @@
 import { header } from "./common.js";
 import {
   EnvVarMeta,
+  generateEnvExport,
   generateEnvInterface,
   withPlatformEnvVars,
 } from "./server.js";
@@ -119,7 +120,7 @@ export function componentServerTS(
    * @returns The wrapped function. Import this function from \`convex/http.js\` and route it to hook it up.
    */
   export const httpAction: HttpActionBuilder = httpActionGeneric;
-  ${hasEnv ? "export const env: Env = (globalThis as unknown as { process: { env: Env } }).process.env;" : "export const env: Record<string, string | undefined> = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;"}
+  ${generateEnvExport(hasEnv, true)}
 
   /**
    * A set of services for use within Convex query functions.
