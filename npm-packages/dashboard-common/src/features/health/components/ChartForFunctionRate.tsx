@@ -14,7 +14,7 @@ import {
   CartesianGrid,
 } from "recharts";
 import { ChartTooltip } from "@common/elements/ChartTooltip";
-import { useDeploymentAuditLogs } from "@common/lib/useDeploymentAuditLog";
+import { useDeployMarkers } from "@common/lib/charts/useDeployMarkers";
 import { timeLabelForMinute, formatNumberCompact } from "@common/lib/format";
 import { ChartData } from "@common/lib/charts/types";
 import { DeploymentTimes } from "@common/features/health/components/DeploymentTimes";
@@ -143,22 +143,8 @@ export function ChartForFunctionRate({
     | "subscriptionInvalidations";
 }) {
   const [shown, setShown] = useState<string | null>(null);
-  const [startDate] = useState(new Date(Date.now() - 3600 * 1000));
   const chartRef = useRef<HTMLDivElement>(null);
-  const auditLogs = useDeploymentAuditLogs(startDate.getTime(), {
-    actions: ["push_config", "push_config_with_components"],
-  });
-  const deploysByMinute = auditLogs?.map(
-    (log) => {
-      const creationDate = new Date(log._creationTime);
-
-      return {
-        hour: format(creationDate, "h:mm a"),
-        timestamp: log._creationTime,
-      };
-    },
-    {} as Record<string, { hour: string; timestamp: number }[]>,
-  );
+  const deploys = useDeployMarkers();
   return (
     <div className="size-full min-h-52 **:outline-none!">
       <LoadingTransition
@@ -187,10 +173,10 @@ export function ChartForFunctionRate({
                 }}
               >
                 {/* Show a reference line for each time bucket that had a deployment */}
-                {deploysByMinute?.map(({ hour, timestamp }) => (
+                {deploys?.map(({ time, timestamp }) => (
                   <ReferenceLine
                     key={timestamp}
-                    x={hour}
+                    x={time}
                     stroke="var(--brand-yellow)"
                     strokeDasharray="3 3"
                   />
@@ -313,8 +299,8 @@ export function ChartForFunctionRate({
                       {...props}
                       chartRef={chartRef}
                       content={({ active, payload, label }: any) => {
-                        const deploymentTimes = deploysByMinute
-                          ?.filter((deploy) => deploy.hour === label)
+                        const deploymentTimes = deploys
+                          ?.filter((deploy) => deploy.time === label)
                           .map((deploy) =>
                             format(new Date(deploy.timestamp), "pp"),
                           );

@@ -16,6 +16,7 @@ import {
 import { HealthCard } from "@common/elements/HealthCard";
 import { ChartForFunctionRate } from "@common/features/health/components/ChartForFunctionRate";
 import { calcBuckets } from "@common/lib/charts/buckets";
+import { useDeployMarkers } from "@common/lib/charts/useDeployMarkers";
 import { PermissionsContext } from "@common/lib/deploymentContext";
 import { NoPermissionMessage } from "@common/elements/NoPermissionMessage";
 
@@ -23,6 +24,7 @@ export function PerformanceGraphs() {
   const { useIsOperationAllowed } = useContext(PermissionsContext);
   const canViewMetrics = useIsOperationAllowed("ViewMetrics");
   const currentOpenFunction = useCurrentOpenFunction();
+  const deploys = useDeployMarkers();
   const deploymentUrl = useDeploymentUrl();
   const authHeader = useDeploymentAuthHeader();
 
@@ -186,6 +188,7 @@ export function PerformanceGraphs() {
           "var(--chart-line-1)",
         )}
         syncId="fnMetrics"
+        deploys={deploys}
       />
       <SingleGraph
         title="Errors"
@@ -195,17 +198,20 @@ export function PerformanceGraphs() {
           "var(--chart-line-4)",
         )}
         syncId="fnMetrics"
+        deploys={deploys}
       />
       <SingleGraph
         title="Execution Time"
         dataSource={calcLatencyPercentiles}
         syncId="fnMetrics"
+        deploys={deploys}
       />
       {currentOpenFunction.udfType === "Query" && (
         <SingleGraph
           title="Cache Hit Rate"
           dataSource={calcCacheHitPercentage}
           syncId="fnMetrics"
+          deploys={deploys}
         />
       )}
       {currentOpenFunction.udfType === "Mutation" && (

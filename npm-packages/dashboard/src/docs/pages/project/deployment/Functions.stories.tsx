@@ -7,6 +7,7 @@ import { mocked, screen, userEvent, waitFor, within } from "storybook/test";
 import udfs from "@common/udfs";
 import { mockConvexReactClient } from "@common/lib/mockConvexReactClient";
 import { Module } from "system-udfs/convex/_system/frontend/common";
+import type { Doc } from "system-udfs/convex/_generated/dataModel";
 import { FunctionsView } from "@common/features/functions/components/FunctionsView";
 import {
   cacheHitPercentage,
@@ -321,7 +322,20 @@ const meta = {
           )
           .registerQueryFake(udfs.modules.argsValidator, ({ function: f }) =>
             f === "messages:list" ? messagesListArgsValidator : null,
-          );
+          )
+          .registerQueryFake(udfs.paginatedDeploymentEvents.default, () => ({
+            page: [
+              {
+                _id: "deploy1",
+                _creationTime: bucketTime(37).getTime() + 12_000,
+                action: "push_config",
+                member_id: BigInt(1),
+                metadata: {},
+              } as unknown as Doc<"_deployment_audit_log">,
+            ],
+            isDone: true,
+            continueCursor: "",
+          }));
       },
     },
     a11y: { test: "todo" },

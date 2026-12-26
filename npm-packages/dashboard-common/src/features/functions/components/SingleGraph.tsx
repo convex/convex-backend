@@ -1,6 +1,7 @@
 import { JSX, useEffect, useState } from "react";
 
 import { ChartDataSource, ChartData } from "@common/lib/charts/types";
+import type { DeployMarker } from "@common/lib/charts/useDeployMarkers";
 import { HealthCard } from "@common/elements/HealthCard";
 import {
   MetricsChartSkeleton,
@@ -25,9 +26,11 @@ export function SingleGraph({
   dataSource,
   data,
   syncId,
+  deploys,
 }: {
   title: Title;
   syncId?: string;
+  deploys?: DeployMarker[];
 } & (
   | { dataSource: ChartDataSource; data?: undefined }
   | { dataSource?: undefined; data: ChartData }
@@ -56,6 +59,7 @@ export function SingleGraph({
             label: name,
           }))}
           metricFormat={FORMAT_BY_TITLE[title]}
+          deploys={deploys}
           syncId={syncId}
         />
       ) : (

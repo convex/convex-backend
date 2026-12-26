@@ -2,6 +2,8 @@ import React from "react";
 import { createPortal } from "react-dom";
 import { usePlotArea } from "recharts";
 import { useMeasure } from "react-use";
+import { format } from "date-fns";
+import { Loading } from "@ui/Loading";
 import {
   ChartTooltipFrame,
   ChartTooltipSwatch,
@@ -10,10 +12,15 @@ import type {
   MetricFormat,
   MetricsSeries,
 } from "@common/lib/charts/metricFormats";
+import type {
+  Deployer,
+  DeployMarker,
+} from "@common/lib/charts/useDeployMarkers";
 import { timeLabelForMinute } from "@common/lib/format";
 
 const TOOLTIP_GAP = 8;
 const VIEWPORT_PADDING = 8;
+const MAX_DEPLOYS_IN_TOOLTIP = 3;
 
 export function MetricsTooltip({
   active,
@@ -27,6 +34,7 @@ export function MetricsTooltip({
   metricFormat,
   pointerInside,
   focused,
+  deploys,
 }: {
   active?: boolean;
   payload?: readonly { dataKey?: unknown; value?: unknown }[];
@@ -39,6 +47,7 @@ export function MetricsTooltip({
   metricFormat: MetricFormat;
   pointerInside: boolean;
   focused: boolean;
+  deploys?: DeployMarker[];
 }) {
   const [tooltipRef, { width, height }] = useMeasure<HTMLDivElement>();
   const plotArea = usePlotArea();
@@ -55,6 +64,7 @@ export function MetricsTooltip({
     return null;
   }
 
+  const minuteDeploys = deploys?.filter(({ time }) => time === label);
   const seriesByKey = new Map(series.map((s) => [s.key, s]));
   const rows = payload
     .flatMap(({ dataKey, value }) => {
@@ -113,9 +123,61 @@ export function MetricsTooltip({
               </div>
             ))}
           </div>
+          {minuteDeploys && minuteDeploys.length > 0 && (
+            <div className="mt-1 flex flex-col gap-0.5 border-t pt-1">
+              {minuteDeploys.slice(0, MAX_DEPLOYS_IN_TOOLTIP).map((deploy) => (
+                <div
+                  key={deploy.timestamp}
+                  className="flex min-w-0 items-center gap-2"
+                >
+                  <svg
+                    className="size-2 shrink-0"
+                    viewBox="0 0 8 6"
+                    aria-hidden
+                  >
+                    <path d="M0 0h8l-4 6z" fill="var(--brand-yellow)" />
+                  </svg>
+                  <span className="truncate">
+                    Deployed at{" "}
+                    {format(new Date(deploy.timestamp), "h:mm:ss a")}
+                    <span className="text-content-secondary"> by </span>
+                    {deploy.deployer.kind !== "loading" && (
+                      <span className="text-content-secondary">
+                        {deployerLabel(deploy.deployer)}
+                      </span>
+                    )}
+                  </span>
+                  {deploy.deployer.kind === "loading" && (
+                    <Loading
+                      fullHeight={false}
+                      className="h-3 w-24 shrink-0 bg-background-tertiary"
+                    />
+                  )}
+                </div>
+              ))}
+              {minuteDeploys.length > MAX_DEPLOYS_IN_TOOLTIP && (
+                <span className="text-content-secondary">
+                  and {minuteDeploys.length - MAX_DEPLOYS_IN_TOOLTIP} more
+                </span>
+              )}
+            </div>
+          )}
         </ChartTooltipFrame>
       </div>
     </div>,
     document.body,
   );
+}
+
+function deployerLabel(deployer: Exclude<Deployer, { kind: "loading" }>) {
+  switch (deployer.kind) {
+    case "member":
+      return deployer.name;
+    case "removedMember":
+      return "a removed member";
+    case "deployKey":
+      return "a deploy key";
+    case "convex":
+      return "Convex";
+  }
 }

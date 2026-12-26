@@ -3,6 +3,7 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -12,6 +13,7 @@ import { cn } from "@ui/cn";
 import { MetricsLegend } from "@common/elements/MetricsLegend";
 import { MetricsTooltip } from "@common/elements/MetricsTooltip";
 import { quarterHourTicks, yTicks } from "@common/lib/charts/metricsAxes";
+import type { DeployMarker } from "@common/lib/charts/useDeployMarkers";
 import type {
   MetricFormat,
   MetricsSeries,
@@ -44,16 +46,19 @@ export function MetricsChartSkeleton() {
 /**
  * A per-minute line chart for deployment metrics. Clicking a legend item
  * toggles its series and hovering highlights it.
+ * Deploys are marked on the x-axis.
  */
 export function MetricsLineChart({
   data,
   series,
   metricFormat,
+  deploys,
   syncId,
 }: {
   data: object[];
   series: MetricsSeries[];
   metricFormat: MetricFormat;
+  deploys?: DeployMarker[];
   syncId?: string;
 }) {
   // useId's ids contain characters that aren't valid in an SVG url(#id).
@@ -68,6 +73,7 @@ export function MetricsLineChart({
     .map(({ key }) => key)
     .filter((key) => !hidden.has(key));
   const ticks = yTicks(data, visibleKeys, metricFormat);
+  const deployTimes = [...new Set(deploys?.map(({ time }) => time))];
   const xTicks = quarterHourTicks(data);
   const singleSeries = series.length === 1;
 
@@ -140,6 +146,16 @@ export function MetricsLineChart({
               tickFormatter={(value: number) => metricFormat.formatTick(value)}
               tick={{ fill: "currentColor" }}
             />
+            {deployTimes.map((time) => (
+              <ReferenceLine
+                key={time}
+                x={time}
+                stroke="var(--brand-yellow)"
+                strokeOpacity={0.7}
+                strokeDasharray="2 3"
+                label={<DeployFlag />}
+              />
+            ))}
             <Tooltip
               isAnimationActive={false}
               cursor={{
@@ -156,6 +172,7 @@ export function MetricsLineChart({
                   metricFormat={metricFormat}
                   pointerInside={pointerInside}
                   focused={focused}
+                  deploys={deploys}
                 />
               }
             />
@@ -202,5 +219,17 @@ export function MetricsLineChart({
         />
       )}
     </div>
+  );
+}
+
+function DeployFlag({ viewBox }: { viewBox?: { x: number; y: number } }) {
+  if (!viewBox) return null;
+  const { x, y } = viewBox;
+  return (
+    <path
+      d={`M${x - 4} ${y - 8}h8l-4 6z`}
+      fill="var(--brand-yellow)"
+      strokeLinejoin="round"
+    />
   );
 }
