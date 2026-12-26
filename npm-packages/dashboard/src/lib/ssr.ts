@@ -72,6 +72,39 @@ const getProps: GetServerSideProps<{
     };
   }
 
+  // Redirects look up their target with their own requests, so they skip
+  // fetching member data.
+  const { project, deploymentName } = query;
+  if (shouldRedirectToProjectPage && project !== undefined) {
+    return await redirectToProjectPage(
+      resolvedUrl,
+      res,
+      project as string,
+      token.accessToken,
+    );
+  }
+
+  if (shouldRedirectToDeploymentPage && deploymentName !== undefined) {
+    return await redirectToDeploymentPage(
+      resolvedUrl,
+      res,
+      deploymentName as string,
+      token.accessToken,
+    );
+  }
+
+  if (
+    shouldRedirectToProjectPageFromDeployment &&
+    deploymentName !== undefined
+  ) {
+    return await redirectToProjectPageFromDeploymentName(
+      resolvedUrl,
+      res,
+      deploymentName as string,
+      token.accessToken,
+    );
+  }
+
   // Create abort controller with 30 second timeout
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 30 * 1000);
@@ -140,40 +173,10 @@ const getProps: GetServerSideProps<{
       optInsToAccept?: OptInToAccept[];
       preferences?: MemberPreferences;
     } = await resp.json();
-    const { team, project, deploymentName } = query;
+    const { team } = query;
     if (team && !teams.find((t: TeamResponse) => t.slug === team.toString())) {
       // You're looking for a page that doesn't exist!
       return pageNotFound(res);
-    }
-
-    if (shouldRedirectToProjectPage && project !== undefined) {
-      return await redirectToProjectPage(
-        resolvedUrl,
-        res,
-        project as string,
-        token.accessToken,
-      );
-    }
-
-    if (shouldRedirectToDeploymentPage && deploymentName !== undefined) {
-      return await redirectToDeploymentPage(
-        resolvedUrl,
-        res,
-        deploymentName as string,
-        token.accessToken,
-      );
-    }
-
-    if (
-      shouldRedirectToProjectPageFromDeployment &&
-      deploymentName !== undefined
-    ) {
-      return await redirectToProjectPageFromDeploymentName(
-        resolvedUrl,
-        res,
-        deploymentName as string,
-        token.accessToken,
-      );
     }
 
     const projectsByTeam = groupBy(projects, (p: ProjectDetails) => p.teamId);
