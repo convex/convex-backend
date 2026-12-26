@@ -582,6 +582,22 @@ impl<RT: Runtime> Transaction<RT> {
         self.limits = TransactionLimits::from_budget(budget, &usage, &self.limits);
     }
 
+    /// Run `f` without enforcing the `database_queries` limit on `self`,
+    /// restoring the previous limit afterwards.
+    ///
+    /// Used for internal system bookkeeping (such as completing a scheduled job
+    /// or logging a cron run) after a user mutation has finished within its own
+    /// read budget.
+    pub async fn with_unbounded_database_queries<T>(
+        &mut self,
+        f: impl AsyncFnOnce(&mut Self) -> anyhow::Result<T>,
+    ) -> anyhow::Result<T> {
+        let prev_limit = std::mem::replace(&mut self.limits.database_queries, usize::MAX);
+        let result = f(self).await;
+        self.limits.database_queries = prev_limit;
+        result
+    }
+
     pub fn user_tx_read_size(&self) -> &TransactionReadSize {
         self.reads.user_tx_size()
     }
