@@ -59,40 +59,31 @@ def provide_temp_dir(func: Callable[[Path], None]) -> Callable[[], None]:
     return provided
 
 
-@log_duration
-@provide_temp_dir
-def build_esm_types(temp_dir: Path) -> None:
-    (temp_dir / Path("esm-types")).mkdir(parents=True, exist_ok=True)
-    (temp_dir / Path("esm-types/package.json")).write_text('{"type": "module"}')
-    run(f"tsc --outDir {temp_dir / 'esm-types'}")
+def build_types(temp_dir: Path, *, internal: bool) -> None:
+    prefix = "internal-" if internal else ""
+    esm_dir = temp_dir / f"{prefix}esm-types"
+    cjs_dir = temp_dir / f"{prefix}cjs-types"
+    esm_dir.mkdir(parents=True)
+    (esm_dir / "package.json").write_text('{"type": "module"}')
+    flags = "--stripInternal false " if internal else ""
+    run(f"tsc {flags}--outDir {esm_dir}")
+
+    # At the same depth, declarations and their relative source maps are
+    # identical in both module formats. Only the package marker differs.
+    shutil.copytree(esm_dir, cjs_dir)
+    (cjs_dir / "package.json").write_text('{"type": "commonjs"}')
 
 
 @log_duration
 @provide_temp_dir
-def build_internal_esm_types(temp_dir: Path) -> None:
-    (temp_dir / Path("internal-esm-types")).mkdir(parents=True, exist_ok=True)
-    (temp_dir / Path("internal-esm-types/package.json")).write_text(
-        '{"type": "module"}'
-    )
-    run(f"tsc --stripInternal false --outDir {temp_dir / 'internal-esm-types'}")
+def build_public_types(temp_dir: Path) -> None:
+    build_types(temp_dir, internal=False)
 
 
 @log_duration
 @provide_temp_dir
-def build_cjs_types(temp_dir: Path) -> None:
-    (temp_dir / Path("cjs-types")).mkdir(parents=True, exist_ok=True)
-    (temp_dir / Path("cjs-types/package.json")).write_text('{"type": "commonjs"}')
-    run(f"tsc --outDir {temp_dir / 'cjs-types'}")
-
-
-@log_duration
-@provide_temp_dir
-def build_internal_cjs_types(temp_dir: Path) -> None:
-    (temp_dir / Path("internal-cjs-types")).mkdir(parents=True, exist_ok=True)
-    (temp_dir / Path("internal-cjs-types/package.json")).write_text(
-        '{"type": "commonjs"}'
-    )
-    run(f"tsc --stripInternal false --outDir {temp_dir / 'internal-cjs-types'}")
+def build_internal_types(temp_dir: Path) -> None:
+    build_types(temp_dir, internal=True)
 
 
 @log_duration
@@ -136,10 +127,8 @@ def main() -> None:
 
     children = []
     # Types are slower, run them first
-    children.append(pool.submit(build_esm_types))
-    children.append(pool.submit(build_internal_esm_types))
-    children.append(pool.submit(build_cjs_types))
-    children.append(pool.submit(build_internal_cjs_types))
+    children.append(pool.submit(build_public_types))
+    children.append(pool.submit(build_internal_types))
     children.append(pool.submit(build_cjs_and_esm))
     children.append(pool.submit(build_browser_script_tag))
     children.append(pool.submit(build_react_script_tag))
