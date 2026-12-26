@@ -111,3 +111,14 @@ export const NoProjects: Story = {
     } as ReturnType<typeof usePaginatedProjects>);
   },
 };
+
+export const LoadingPage: Story = {
+  beforeEach: () => {
+    mocked(usePaginatedProjects).mockReturnValue({
+      items: projects.slice(0, STORY_PAGE_SIZE),
+      pagination: { hasMore: true, nextCursor: String(STORY_PAGE_SIZE) },
+      isLoading: true,
+      isLoadingPage: true,
+    } as ReturnType<typeof usePaginatedProjects>);
+  },
+};

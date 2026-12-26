@@ -3,7 +3,7 @@ import { Tooltip } from "@ui/Tooltip";
 import { Checkbox } from "@ui/Checkbox";
 import { Modal } from "@ui/Modal";
 import { TextInput } from "@ui/TextInput";
-import { LoadingLogo } from "@ui/Loading";
+import { Loading } from "@ui/Loading";
 import difference from "lodash/difference";
 import React, { useState, useEffect } from "react";
 import type {
@@ -34,6 +34,10 @@ import {
 
 // The pagination bar at the foot of the list: py-2 around an sm button.
 const PAGINATION_FOOTER_REM = 3;
+
+// Enough skeleton rows to fill the list's 50vh cap on most screens; the list's
+// min-height reserves the rest of a longer page.
+const MAX_SKELETON_ROWS = 10;
 
 export function MemberProjectRolesModal({
   team,
@@ -106,7 +110,9 @@ export function MemberProjectRolesModal({
   const projects = paginatedData?.items ?? [];
   const hasMore = paginatedData?.pagination.hasMore ?? false;
   const nextCursor = paginatedData?.pagination.nextCursor;
-  const isLoading = paginatedData === undefined;
+  // While the next page or a new search loads, `items` still holds the
+  // previous page's projects.
+  const isLoading = paginatedData === undefined || paginatedData.isLoadingPage;
   // Search runs on the server and pages can be short, so size the list to
   // the largest page shown so far rather than the current one.
   const [largestPageSize, setLargestPageSize] = useState(0);
@@ -201,7 +207,7 @@ export function MemberProjectRolesModal({
           }}
           type="search"
           id="Search projects in modal"
-          isSearchLoading={isLoading && debouncedQuery === projectQuery}
+          isSearchLoading={debouncedQuery !== projectQuery}
         />
 
         <ListTable
@@ -224,16 +230,23 @@ export function MemberProjectRolesModal({
             </>
           }
         >
+          <p role="status" className="sr-only">
+            {isLoading ? "Loading projects" : ""}
+          </p>
           <div
             className="scrollbar flex min-h-0 grow flex-col divide-y overflow-y-auto"
+            aria-busy={isLoading}
             // Allow scrollable zone to be focused
             // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- https://dequeuniversity.com/rules/axe/4.11/scrollable-region-focusable?application=axeAPI
             tabIndex={0}
           >
-            {projects.length === 0 && isLoading ? (
-              <div className="m-auto py-8">
-                <LoadingLogo />
-              </div>
+            {isLoading ? (
+              <ProjectRoleItemsSkeleton
+                rowCount={Math.min(
+                  largestPageSize || pageSize,
+                  MAX_SKELETON_ROWS,
+                )}
+              />
             ) : projects.length === 0 ? (
               <div className="m-auto py-8 text-sm text-content-secondary">
                 {debouncedQuery.trim()
@@ -259,7 +272,7 @@ export function MemberProjectRolesModal({
               className="border-t px-4 py-2"
               isCursorBasedPagination
               currentPage={currentPageNumber}
-              hasMore={hasMore}
+              hasMore={hasMore && !isLoading}
               pageSize={pageSize}
               onPageSizeChange={() => {}}
               // Uses the page size chosen on the team's projects list.
@@ -293,6 +306,41 @@ export function MemberProjectRolesModal({
     </Modal>
   );
 }
+
+// Placeholder rows laid out like ProjectRoleItem, with the slug line so each
+// row matches the height listMinHeight assumes.
+function ProjectRoleItemsSkeleton({ rowCount }: { rowCount: number }) {
+  return (
+    <div inert aria-hidden="true" className="flex flex-col divide-y">
+      {Array.from({ length: rowCount }, (_, i) => (
+        <Loading
+          key={i}
+          fullHeight={false}
+          className="flex items-center gap-3 rounded-none px-4 py-3 motion-reduce:before:animate-none"
+        >
+          <div className="size-3.5 shrink-0 rounded-sm bg-neutral-8/30 dark:bg-neutral-3/20" />
+          <div className="flex grow flex-col">
+            <div className="flex h-5 items-center">
+              <div
+                className="h-2 rounded-sm bg-neutral-8/30 dark:bg-neutral-3/20"
+                style={{ width: NAME_WIDTHS[i % NAME_WIDTHS.length] }}
+              />
+            </div>
+            <div className="flex h-4 items-center">
+              <div
+                className="h-2 rounded-sm bg-neutral-8/30 dark:bg-neutral-3/20"
+                style={{ width: SLUG_WIDTHS[i % SLUG_WIDTHS.length] }}
+              />
+            </div>
+          </div>
+        </Loading>
+      ))}
+    </div>
+  );
+}
+
+const NAME_WIDTHS = ["40%", "28%", "34%", "22%"];
+const SLUG_WIDTHS = ["30%", "20%", "26%", "16%"];
 
 function ProjectRoleItem({
   project,
