@@ -1,6 +1,7 @@
 import { Logger } from "../logging.js";
 import { LocalSyncState } from "./local_state.js";
 import { AuthError, IdentityVersion, Transition } from "./protocol.js";
+import { monotonicMillis } from "./web_socket_manager.js";
 import { jwtDecode } from "../../vendor/jwt-decode/index.js";
 
 // setTimout uses 32 bit integer, so it can only
@@ -216,7 +217,7 @@ export class AuthenticationManager {
       if (this.initialAuthTokenReuse && cachedToken) {
         this.scheduleTokenRefetch(cachedToken, serverMessage.clientClockSkew);
       } else {
-        void this.refetchToken();
+        void this.refetchToken(serverMessage.clientClockSkew);
       }
       this.authState.config.onAuthChange(true);
       return;
@@ -327,7 +328,7 @@ export class AuthenticationManager {
   // Force refetch the token and schedule another refetch
   // before the token expires - an active client should never
   // need to reauthenticate.
-  private async refetchToken() {
+  private async refetchToken(clientClockSkewMs?: number) {
     if (this.authState.state === "noAuth") {
       return;
     }
@@ -351,7 +352,10 @@ export class AuthenticationManager {
           config: this.authState.config,
         });
         this.authenticate(token.value);
-      } else {
+      } else if (
+        this.authState.state !== "waitingForServerConfirmationOfCachedToken" ||
+        !this.scheduleTokenRefetch(token.value, clientClockSkewMs)
+      ) {
         this.setAuthState({
           state: "notRefetching",
           config: this.authState.config,
@@ -372,9 +376,12 @@ export class AuthenticationManager {
     this.tryRestartSocket();
   }
 
-  private scheduleTokenRefetch(token: string, clientClockSkewMs?: number) {
+  private scheduleTokenRefetch(
+    token: string,
+    clientClockSkewMs?: number,
+  ): boolean {
     if (this.authState.state === "noAuth") {
-      return;
+      return false;
     }
     const decodedToken = this.decodeToken(token);
     if (!decodedToken) {
@@ -384,7 +391,7 @@ export class AuthenticationManager {
       this.logger.error(
         "Auth token is not a valid JWT, cannot refetch the token",
       );
-      return;
+      return false;
     }
     // iat: issued at time, UTC seconds timestamp at which the JWT was issued
     // exp: expiration time, UTC seconds timestamp at which the JWT will expire
@@ -393,27 +400,27 @@ export class AuthenticationManager {
       this.logger.error(
         "Auth token does not have required fields, cannot refetch the token",
       );
-      return;
+      return false;
     }
     const fullLifetimeSeconds = exp - iat;
     if (fullLifetimeSeconds <= 2) {
       this.logger.error(
         "Auth token does not live long enough, cannot refetch the token",
       );
-      return;
+      return false;
     }
     let tokenValiditySeconds: number;
     if (clientClockSkewMs !== undefined) {
       // For cached tokens we use the server's clock skew estimate to
       // compute remaining lifetime. The server computes
-      // clientClockSkew = clientTs - serverReceiveTs, so it's positive
-      // when the client is ahead and negative when behind. To recover
-      // server time: serverNow = Date.now() - clientClockSkew.
-      // Both Date.now() and setTimeout use the same client clock, so
-      // the scheduled delay is accurate regardless of absolute offset.
+      // clientClockSkew = clientTs - serverReceiveTs, where clientTs is
+      // measured with monotonicMillis(). Using the same monotonic clock
+      // basis here recovers server time:
+      // serverNow = monotonicMillis() - clientClockSkew.
       // Connect latency inflates the skew toward "client behind," which
       // is conservative — we schedule the refetch slightly early.
-      const estimatedServerNowSeconds = (Date.now() - clientClockSkewMs) / 1000;
+      const estimatedServerNowSeconds =
+        (monotonicMillis() - clientClockSkewMs) / 1000;
       tokenValiditySeconds = exp - estimatedServerNowSeconds;
       if (tokenValiditySeconds <= 0) {
         tokenValiditySeconds = 0;
@@ -449,6 +456,7 @@ export class AuthenticationManager {
     this._logVerbose(
       `scheduled preemptive auth token refetching in ${delay}ms`,
     );
+    return true;
   }
 
   // Protects against simultaneous calls to `setConfig`
