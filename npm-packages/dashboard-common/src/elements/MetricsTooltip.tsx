@@ -23,6 +23,7 @@ export function MetricsTooltip({
   count,
   chartRef,
   series,
+  hidden,
   metricFormat,
   pointerInside,
   focused,
@@ -34,6 +35,7 @@ export function MetricsTooltip({
   count: number;
   chartRef: React.RefObject<HTMLDivElement | null>;
   series: MetricsSeries[];
+  hidden: ReadonlySet<string>;
   metricFormat: MetricFormat;
   pointerInside: boolean;
   focused: boolean;
@@ -57,7 +59,9 @@ export function MetricsTooltip({
   const rows = payload
     .flatMap(({ dataKey, value }) => {
       const s = seriesByKey.get(String(dataKey));
-      return s && typeof value === "number" ? [{ ...s, value }] : [];
+      return s && !hidden.has(s.key) && typeof value === "number"
+        ? [{ ...s, value }]
+        : [];
     })
     .sort((a, b) => b.value - a.value);
   if (rows.length === 0) return null;

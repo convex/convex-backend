@@ -9,6 +9,7 @@ import {
   YAxis,
 } from "recharts";
 import { cn } from "@ui/cn";
+import { MetricsLegend } from "@common/elements/MetricsLegend";
 import { MetricsTooltip } from "@common/elements/MetricsTooltip";
 import { quarterHourTicks, yTicks } from "@common/lib/charts/metricsAxes";
 import type {
@@ -41,7 +42,8 @@ export function MetricsChartSkeleton() {
 }
 
 /**
- * A per-minute line chart for deployment metrics.
+ * A per-minute line chart for deployment metrics. Clicking a legend item
+ * toggles its series and hovering highlights it.
  */
 export function MetricsLineChart({
   data,
@@ -56,17 +58,25 @@ export function MetricsLineChart({
 }) {
   // useId's ids contain characters that aren't valid in an SVG url(#id).
   const gradientId = `metrics-fill-${useId().replace(/[^\w-]/g, "")}`;
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const [legendHover, setLegendHover] = useState<string | null>(null);
   const chartRef = useRef<HTMLDivElement>(null);
   const [pointerInside, setPointerInside] = useState(false);
   const [focused, setFocused] = useState(false);
 
-  const ticks = yTicks(
-    data,
-    series.map(({ key }) => key),
-    metricFormat,
-  );
+  const visibleKeys = series
+    .map(({ key }) => key)
+    .filter((key) => !hidden.has(key));
+  const ticks = yTicks(data, visibleKeys, metricFormat);
   const xTicks = quarterHourTicks(data);
   const singleSeries = series.length === 1;
+
+  const onLegendToggle = (key: string) =>
+    setHidden((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
 
   return (
     <div className="flex size-full min-h-52 flex-col">
@@ -142,34 +152,55 @@ export function MetricsLineChart({
                   count={data.length}
                   chartRef={chartRef}
                   series={series}
+                  hidden={hidden}
                   metricFormat={metricFormat}
                   pointerInside={pointerInside}
                   focused={focused}
                 />
               }
             />
-            {series.map(({ key, color }) => (
-              <Area
-                key={key}
-                type="linear"
-                fill={singleSeries ? `url(#${gradientId})` : "none"}
-                fillOpacity={1}
-                dataKey={key}
-                isAnimationActive={false}
-                stroke={color}
-                strokeWidth={1.5}
-                dot={false}
-                activeDot={{
-                  r: 3,
-                  fill: color,
-                  strokeWidth: 1.5,
-                  className: "stroke-background-secondary",
-                }}
-              />
-            ))}
+            {series.map(({ key, color }) => {
+              const dimmed = legendHover !== null && legendHover !== key;
+              return (
+                <Area
+                  key={key}
+                  type="linear"
+                  fill={singleSeries ? `url(#${gradientId})` : "none"}
+                  fillOpacity={1}
+                  dataKey={key}
+                  hide={hidden.has(key)}
+                  isAnimationActive={false}
+                  stroke={color}
+                  strokeWidth={legendHover === key ? 2 : 1.5}
+                  strokeOpacity={dimmed ? 0.15 : 1}
+                  dot={false}
+                  activeDot={
+                    dimmed
+                      ? false
+                      : {
+                          r: 3,
+                          fill: color,
+                          strokeWidth: 1.5,
+                          className: "stroke-background-secondary",
+                        }
+                  }
+                />
+              );
+            })}
           </AreaChart>
         </ResponsiveContainer>
       </div>
+      {singleSeries ? (
+        <div aria-hidden className="box-content h-5 shrink-0 pt-2" />
+      ) : (
+        <MetricsLegend
+          series={series}
+          hidden={hidden}
+          legendHover={legendHover}
+          onHover={setLegendHover}
+          onToggle={onLegendToggle}
+        />
+      )}
     </div>
   );
 }
