@@ -16,6 +16,7 @@ import {
 import fetchRetryFactory from "fetch-retry";
 import { createOptInsCookie } from "lib/optInsCookie";
 import { getGoogleAnalyticsClientId } from "hooks/fetching";
+import { LAST_VIEWED_TEAM_COOKIE } from "hooks/useLastViewed";
 
 const getProps: GetServerSideProps<{
   [key: string]: any;
@@ -115,9 +116,13 @@ const getProps: GetServerSideProps<{
       "Google-Analytics-Client-Id": googleAnalyticsId,
     };
 
-    // On a team page, member_data returns only that team's projects and
-    // deployments.
-    const teamSlug = typeof query.team === "string" ? query.team : undefined;
+    // member_data returns projects and deployments only for `teamSlug`. Pages
+    // outside a team load the last viewed team's, since the client redirects
+    // there from `/`.
+    const teamSlug =
+      typeof query.team === "string"
+        ? query.team
+        : req.cookies[LAST_VIEWED_TEAM_COOKIE];
     const memberDataQuery =
       teamSlug === undefined ? "" : `?${new URLSearchParams({ teamSlug })}`;
     const resp = await retryingFetch(
@@ -181,10 +186,9 @@ const getProps: GetServerSideProps<{
 
     const projectsByTeam = groupBy(projects, (p: ProjectDetails) => p.teamId);
 
-    // A seeded list counts as loaded, so only seed the teams the response
-    // has projects for.
-    const seededTeams =
-      teamSlug === undefined ? teams : teams.filter((t) => t.slug === teamSlug);
+    // A seeded list counts as loaded, so only seed the team the response has
+    // projects for.
+    const seededTeams = teams.filter((t) => t.slug === teamSlug);
     const initialProjectsByTeam = Object.fromEntries(
       seededTeams.map(({ id: teamId }) => [
         `/teams/${teamId}/projects`,
