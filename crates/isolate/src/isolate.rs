@@ -16,10 +16,7 @@ use std::{
 
 use anyhow::Context as _;
 use common::{
-    knobs::{
-        ISOLATE_MAX_ARRAY_BUFFER_TOTAL_SIZE,
-        ISOLATE_MAX_USER_HEAP_SIZE,
-    },
+    knobs::ISOLATE_MAX_ARRAY_BUFFER_TOTAL_SIZE,
     runtime::Runtime,
     types::UdfRuntime,
 };
@@ -303,9 +300,21 @@ impl<RT: Runtime> Isolate<RT> {
         }
 
         // The heap should have enough memory available.
-        let stats = self.v8_isolate.get_heap_statistics();
+        let mut stats = self.v8_isolate.get_heap_statistics();
         log_heap_statistics(&stats);
-        if stats.total_available_size() < *ISOLATE_MAX_USER_HEAP_SIZE
+        let too_much_memory = stats.total_available_size() < self.max_user_heap_size
+            && !context_cache.has_saved_context();
+        if too_much_memory || stats.number_of_detached_contexts() > 0 {
+            // Reclaim dead heap objects and detached contexts before refusing
+            // the isolate, since V8 may simply have uncollected garbage.
+            self.v8_isolate.low_memory_notification();
+            if let Some(not_clean) = self.handle.is_not_clean() {
+                return Err(not_clean);
+            }
+            stats = self.v8_isolate.get_heap_statistics();
+            log_heap_statistics(&stats);
+        }
+        if stats.total_available_size() < self.max_user_heap_size
             && !context_cache.has_saved_context()
         {
             self.handle
@@ -501,4 +510,92 @@ extern "C" fn gc_epilogue_callback(
     _data: *mut c_void,
 ) {
     GC_SPAN.take(); // drop the span to finish recording it
+}
+
+#[cfg(test)]
+mod tests {
+    use deno_core::v8;
+    use runtime::prod::ProdRuntime;
+
+    use super::{
+        Isolate,
+        IsolateNotClean,
+    };
+    use crate::{
+        client::initialize_v8,
+        context_cache::ContextCache,
+    };
+
+    fn run_js_in_fresh_context(isolate: &mut v8::Isolate, source: &str) -> v8::Global<v8::Value> {
+        v8::scope!(let handle_scope, isolate);
+        let context = v8::Context::new(handle_scope, v8::ContextOptions::default());
+        let scope = &mut v8::ContextScope::new(handle_scope, context);
+        let code = v8::String::new(scope, source).unwrap();
+        let script = v8::Script::compile(scope, code, None).unwrap();
+        let val = script.run(scope).unwrap();
+        v8::Global::new(scope, val)
+    }
+
+    #[test]
+    fn test_check_isolate_clean_reclaims_unreachable_garbage() -> anyhow::Result<()> {
+        let tokio_rt = ProdRuntime::init_tokio()?;
+        let rt = ProdRuntime::new(&tokio_rt);
+        initialize_v8();
+        let max_user_heap_size = 64 << 20;
+        let mut isolate = Isolate::new(rt, None, max_user_heap_size);
+        let mut context_cache = ContextCache::new();
+
+        // Allocate > ISOLATE_MAX_HEAP_EXTRA_SIZE (32 MiB) into a local array so V8
+        // keeps it alive during the call, pushing `total_available_size()`
+        // below `max_user_heap_size` before the call returns and makes the
+        // array unreachable garbage.
+        drop(run_js_in_fresh_context(
+            isolate.isolate(),
+            "(() => { const chunks = []; for (let i = 0; i < 36000; i++) { chunks.push(new \
+             Array(128).fill(i)); } return chunks.length; })()",
+        ));
+        assert!(
+            isolate
+                .isolate()
+                .get_heap_statistics()
+                .total_available_size()
+                < max_user_heap_size,
+            "expected allocations to temporarily drop available heap below limit"
+        );
+
+        isolate
+            .check_isolate_clean(&mut context_cache)
+            .expect("GC via low_memory_notification should reclaim unreachable garbage");
+        assert!(
+            isolate
+                .isolate()
+                .get_heap_statistics()
+                .total_available_size()
+                >= max_user_heap_size
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn test_check_isolate_clean_rejects_retained_memory_after_gc() -> anyhow::Result<()> {
+        let tokio_rt = ProdRuntime::init_tokio()?;
+        let rt = ProdRuntime::new(&tokio_rt);
+        initialize_v8();
+        let max_user_heap_size = 64 << 20;
+        let mut isolate = Isolate::new(rt, None, max_user_heap_size);
+        let mut context_cache = ContextCache::new();
+
+        // Retain > 32 MiB via a `v8::Global` so GC cannot reclaim it.
+        let _retained = run_js_in_fresh_context(
+            isolate.isolate(),
+            "(() => { const chunks = []; for (let i = 0; i < 36000; i++) { chunks.push(new \
+             Array(128).fill(i)); } return chunks; })()",
+        );
+
+        let err = isolate
+            .check_isolate_clean(&mut context_cache)
+            .expect_err("retained heap exceeding carry-over budget must still be rejected");
+        assert!(matches!(err, IsolateNotClean::TooMuchMemoryCarryOver(..)));
+        Ok(())
+    }
 }
