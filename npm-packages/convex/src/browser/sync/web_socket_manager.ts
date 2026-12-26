@@ -97,7 +97,7 @@ export type OnMessageResponse = {
 };
 
 let firstTime: number | undefined;
-function monotonicMillis() {
+export function monotonicMillis() {
   if (firstTime === undefined) {
     firstTime = Date.now();
   }
