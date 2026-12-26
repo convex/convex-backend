@@ -50,6 +50,17 @@ else
     STORAGE_FLAGS=(--local-storage "$STORAGE_DIR")
 fi
 
+# Keep the instance secret and the database URL out of the backend's command
+# line, and out of its environment, which Node.js action processes inherit.
+# read_credentials.sh has saved the secret to disk. The database URL is handed
+# over on a pipe (file descriptor 3), so it isn't written to the data volume.
+DB_SPEC_ARGS=("$DB_SPEC")
+if [ "$DB_SPEC" != "$SQLITE_DB" ]; then
+    exec 3<<<"$DB_SPEC"
+    DB_SPEC_ARGS=(--db-spec-file /dev/fd/3)
+fi
+unset INSTANCE_SECRET POSTGRES_URL MYSQL_URL DATABASE_URL DB_SPEC
+
 # --port and --site-proxy-port are internal to the container, so we pick them to
 # avoid conflicts in the container.
 # --convex-origin and --convex-site are how the backend can be contacted from
@@ -57,7 +68,7 @@ fi
 
 exec ./convex-local-backend "$@" \
     --instance-name "$INSTANCE_NAME" \
-    --instance-secret "$INSTANCE_SECRET" \
+    --instance-secret-file "$CREDENTIALS_DIR/instance_secret" \
     --port 3210 \
     --site-proxy-port 3211 \
     --convex-origin "$CONVEX_CLOUD_ORIGIN" \
@@ -68,4 +79,4 @@ exec ./convex-local-backend "$@" \
     ${DO_NOT_REQUIRE_SSL:+--do-not-require-ssl} \
     "${DB_FLAGS[@]}" \
     "${STORAGE_FLAGS[@]}" \
-    "$DB_SPEC"
+    "${DB_SPEC_ARGS[@]}"
