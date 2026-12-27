@@ -59,6 +59,7 @@ pub use database_index_workers::{
         IndexWriter,
         TabletBackfillProgress,
         PERFORM_BACKFILL_LABEL,
+        SERIAL_RECONCILE_CONCURRENCY,
     },
     IndexWorker,
 };

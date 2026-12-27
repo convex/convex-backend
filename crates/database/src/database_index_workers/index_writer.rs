@@ -63,6 +63,7 @@ use common::{
         DatabaseIndexUpdate,
         IndexId,
         IndexRef,
+        PersistenceIndexId,
         RepeatableTimestamp,
         TabletIndexName,
         Timestamp,
@@ -189,6 +190,9 @@ enum IndexWriteKind {
     /// an existing snapshot.
     Replay,
 }
+
+/// Reconciles one index's backfill markers at a time.
+pub const SERIAL_RECONCILE_CONCURRENCY: usize = 1;
 
 #[derive(Clone)]
 pub struct IndexWriter<RT: Runtime> {
@@ -453,6 +457,8 @@ impl<RT: Runtime> IndexWriter<RT> {
     ///   view based on the `_index` table, we may be backfilling indexes that
     ///   did not exist at the historical timestamp.
     /// - `index_selector`: Subset of `index_registry` to backfill.
+    /// - `reconcile_concurrency`: How many indexes' backfill markers to
+    ///   reconcile at once.
     ///
     /// Preconditions:
     /// - The selected indexes are fully backfilled at `start_ts`, or the latest
@@ -470,6 +476,7 @@ impl<RT: Runtime> IndexWriter<RT> {
         end_ts: RepeatableTimestamp,
         index_registry: &IndexRegistry,
         index_selector: &IndexSelector,
+        reconcile_concurrency: usize,
         retry_config: Option<RetryConfig>,
     ) -> anyhow::Result<()> {
         let repeatable_persistence = RepeatablePersistence::new(
@@ -535,31 +542,44 @@ impl<RT: Runtime> IndexWriter<RT> {
             .flatten()
             .filter(|id| marker_indexes.contains(id))
             .collect();
-        for index in &selected_indexes {
-            retry_persistence_operation("reconcile_index_backfill", retry_config, || async {
-                self.persistence.reconcile_index_backfill(*index).await
-            })
+        // Indexes' markers and entries are disjoint. A limit of 0 would mean
+        // unlimited.
+        stream::iter(selected_indexes.into_iter().map(Ok))
+            .try_for_each_concurrent(
+                reconcile_concurrency.max(SERIAL_RECONCILE_CONCURRENCY),
+                |index| self.reconcile_index_backfill(index, retry_config),
+            )
+            .await
+    }
+
+    async fn reconcile_index_backfill(
+        &self,
+        index: PersistenceIndexId,
+        retry_config: Option<RetryConfig>,
+    ) -> anyhow::Result<()> {
+        retry_persistence_operation("reconcile_index_backfill", retry_config, || async {
+            self.persistence.reconcile_index_backfill(index).await
+        })
+        .await?;
+        // By the preconditions every marker is at most `end_ts`, and a
+        // marker only removes older entries, so none can apply to later
+        // writes. Left in place, each later call would reconcile every
+        // marker since the first call.
+        loop {
+            let deleted = retry_persistence_operation(
+                "delete_index_backfill_markers",
+                retry_config,
+                || async {
+                    self.persistence
+                        .delete_index_backfill_markers_chunk(index)
+                        .await
+                },
+            )
             .await?;
-            // By the preconditions every marker is at most `end_ts`, and a
-            // marker only removes older entries, so none can apply to later
-            // writes. Left in place, each later call would reconcile every
-            // marker since the first call.
-            loop {
-                let deleted = retry_persistence_operation(
-                    "delete_index_backfill_markers",
-                    retry_config,
-                    || async {
-                        self.persistence
-                            .delete_index_backfill_markers_chunk(*index)
-                            .await
-                    },
-                )
-                .await?;
-                if deleted == 0 {
-                    break;
-                }
-                log_index_backfill_markers_deleted(deleted);
+            if deleted == 0 {
+                break;
             }
+            log_index_backfill_markers_deleted(deleted);
         }
         Ok(())
     }
