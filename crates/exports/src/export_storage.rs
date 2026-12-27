@@ -66,10 +66,10 @@ use crate::{
     ExportComponents,
 };
 
-pub(crate) async fn write_storage_table<'a, 'b: 'a, F, Fut, RT: Runtime>(
+pub(crate) async fn write_storage_table<F, Fut, RT: Runtime>(
     components: &ExportComponents<RT>,
     path_prefix: &str,
-    zip_snapshot_upload: &'a mut ZipSnapshotUpload<'b>,
+    zip_snapshot_upload: &mut ZipSnapshotUpload,
     namespace: TableNamespace,
     component_path: &ComponentPath,
     table_iterator: &mut MultiTableIterator<RT>,

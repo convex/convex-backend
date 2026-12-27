@@ -10,7 +10,6 @@ use std::{
 use anyhow::Context as _;
 use bytes::Bytes;
 use common::{
-    async_compat::TokioAsyncWriteCompatExt,
     bootstrap_model::tables::TABLES_TABLE,
     components::{
         ComponentId,
@@ -48,7 +47,6 @@ use fastrace::{
 use futures::{
     pin_mut,
     try_join,
-    AsyncWriteExt,
     Future,
     StreamExt,
     TryStreamExt,
@@ -265,11 +263,11 @@ where
     Ok(export)
 }
 
-async fn write_tables_table<'a, 'b: 'a>(
+async fn write_tables_table(
     path_prefix: &str,
-    zip_snapshot_upload: &'a mut ZipSnapshotUpload<'b>,
+    zip_snapshot_upload: &mut ZipSnapshotUpload,
     namespace: TableNamespace,
-    tables: &'a BTreeMap<TabletId, (TableNamespace, TableNumber, TableName, Option<TableCount>)>,
+    tables: &BTreeMap<TabletId, (TableNamespace, TableNumber, TableName, Option<TableCount>)>,
 ) -> anyhow::Result<()> {
     // _tables
     let mut table_upload = zip_snapshot_upload
@@ -296,10 +294,10 @@ async fn write_tables_table<'a, 'b: 'a>(
     Ok(())
 }
 
-pub async fn write_table<'a, 'b: 'a, F, Fut, RT: Runtime>(
+pub async fn write_table<F, Fut, RT: Runtime>(
     components: &ExportComponents<RT>,
     path_prefix: &str,
-    zip_snapshot_upload: &'a mut ZipSnapshotUpload<'b>,
+    mut zip_snapshot_upload: ZipSnapshotUpload,
     table_iterator: &mut MultiTableIterator<RT>,
     component_path: &ComponentPath,
     tablet_id: &TabletId,
@@ -309,7 +307,7 @@ pub async fn write_table<'a, 'b: 'a, F, Fut, RT: Runtime>(
     update_progress: &F,
     table_total_docs: Option<u64>,
     in_component_str: &str,
-) -> anyhow::Result<()>
+) -> anyhow::Result<ZipSnapshotUpload>
 where
     F: Fn(String) -> Fut + Send,
     Fut: Future<Output = anyhow::Result<()>> + Send,
@@ -396,13 +394,13 @@ where
     zip_snapshot_upload
         .write_legacy_generated_schema(path_prefix, &table_name)
         .await?;
-    Ok(())
+    Ok(zip_snapshot_upload)
 }
 
 async fn construct_zip_snapshot<F, Fut, RT: Runtime>(
     components: &ExportComponents<RT>,
     overview: &Span,
-    mut writer: ChannelWriter,
+    writer: ChannelWriter,
     tables: BTreeMap<TabletId, (TableNamespace, TableNumber, TableName, Option<TableCount>)>,
     mut table_iterator: MultiTableIterator<RT>,
     component_ids_to_paths: BTreeMap<ComponentId, ComponentPath>,
@@ -418,7 +416,7 @@ where
     F: Fn(String) -> Fut + Send + Copy,
     Fut: Future<Output = anyhow::Result<()>> + Send,
 {
-    let mut zip_snapshot_upload = ZipSnapshotUpload::new(&mut writer).await?;
+    let mut zip_snapshot_upload = ZipSnapshotUpload::new(writer).await?;
     let table_span = |component_path: &ComponentPath, table_name: &str| {
         Span::enter_with_parent("export_worker/table", overview).with_properties(|| {
             [
@@ -481,10 +479,10 @@ where
         let _table = table_span(component_path, table_name);
         update_progress(format!("Backing up {table_name}{in_component_str}")).await?;
 
-        write_table(
+        zip_snapshot_upload = write_table(
             components,
             &path_prefix,
-            &mut zip_snapshot_upload,
+            zip_snapshot_upload,
             &mut table_iterator,
             component_path,
             tablet_id,
@@ -545,7 +543,6 @@ where
 
     let _finalize = Span::enter_with_parent("export_worker/finalize_zip", overview);
     zip_snapshot_upload.complete().await?;
-    writer.compat_write().close().await?;
     Ok(())
 }
 

@@ -42,15 +42,13 @@ check out [the docs](https://docs.convex.dev/database/import-export/export) or
 ask us in [Discord](http://convex.dev/community).
 "#;
 
-// 'a is lifetime of entire zip file writer.
-// 'b is lifetime of entry writer for a single table.
-pub struct ZipSnapshotTableUpload<'a, 'b> {
-    entry_writer: EntryStreamWriter<'b, &'a mut ChannelWriter>,
+pub struct ZipSnapshotTableUpload<'a> {
+    entry_writer: EntryStreamWriter<'a, ChannelWriter>,
 }
 
-impl<'a, 'b> ZipSnapshotTableUpload<'a, 'b> {
+impl<'a> ZipSnapshotTableUpload<'a> {
     async fn new(
-        zip_writer: &'b mut ZipFileWriter<&'a mut ChannelWriter>,
+        zip_writer: &'a mut ZipFileWriter<ChannelWriter>,
         path_prefix: &str,
         table_name: TableName,
     ) -> anyhow::Result<Self> {
@@ -79,12 +77,12 @@ impl<'a, 'b> ZipSnapshotTableUpload<'a, 'b> {
     }
 }
 
-pub struct ZipSnapshotUpload<'a> {
-    writer: ZipFileWriter<&'a mut ChannelWriter>,
+pub struct ZipSnapshotUpload {
+    writer: ZipFileWriter<ChannelWriter>,
 }
 
-impl<'a> ZipSnapshotUpload<'a> {
-    pub async fn new(out: &'a mut ChannelWriter) -> anyhow::Result<Self> {
+impl ZipSnapshotUpload {
+    pub async fn new(out: ChannelWriter) -> anyhow::Result<Self> {
         let writer = ZipFileWriter::with_tokio(out);
         let mut zip_snapshot_upload = Self { writer };
         zip_snapshot_upload
@@ -121,7 +119,7 @@ impl<'a> ZipSnapshotUpload<'a> {
         &mut self,
         path_prefix: &str,
         table_name: TableName,
-    ) -> anyhow::Result<ZipSnapshotTableUpload<'a, '_>> {
+    ) -> anyhow::Result<ZipSnapshotTableUpload<'_>> {
         ZipSnapshotTableUpload::new(&mut self.writer, path_prefix, table_name).await
     }
 
@@ -130,7 +128,7 @@ impl<'a> ZipSnapshotUpload<'a> {
         &mut self,
         path_prefix: &str,
         table_name: TableName,
-    ) -> anyhow::Result<ZipSnapshotTableUpload<'a, '_>> {
+    ) -> anyhow::Result<ZipSnapshotTableUpload<'_>> {
         anyhow::ensure!(table_name.is_system());
         ZipSnapshotTableUpload::new(&mut self.writer, path_prefix, table_name).await
     }
@@ -160,7 +158,7 @@ impl<'a> ZipSnapshotUpload<'a> {
     }
 
     pub async fn complete(self) -> anyhow::Result<()> {
-        self.writer.close().await?;
+        self.writer.close().await?.into_inner().shutdown().await?;
         Ok(())
     }
 }
