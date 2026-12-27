@@ -33,10 +33,7 @@ export function ActiveSubscriptionsCount({
     history.every((value) => value !== null);
   return (
     <Sheet
-      className={cn(
-        "flex w-64 shrink-0 flex-col bg-transparent",
-        count === undefined && "border-dashed",
-      )}
+      className="flex w-64 shrink-0 flex-col bg-transparent"
       padding={false}
     >
       <div className="relative flex grow flex-col gap-2 overflow-hidden rounded-lg bg-background-secondary p-2 py-3 lg:px-4">
@@ -90,25 +87,26 @@ export function ActiveSubscriptionsCount({
         </div>
         <div className="relative flex grow items-center justify-center">
           {count === undefined ? (
-            <span className="text-center text-sm text-content-tertiary">
-              Active subscription data is initializing and will appear here
-              shortly.
-            </span>
+            <div
+              aria-busy="true"
+              className="h-12 w-20 animate-pulse rounded-sm bg-background-tertiary motion-reduce:animate-none"
+            />
           ) : (
             <span className="text-5xl font-extrabold text-content-primary tabular-nums">
               {formatNumberCompact(count, 1)}
             </span>
           )}
         </div>
-        {fullHour && (
-          <div
-            aria-hidden
-            className="relative -mb-2 flex justify-between text-[10px] text-content-tertiary"
-          >
-            <span>1h ago</span>
-            <span>now</span>
-          </div>
-        )}
+        <div
+          aria-hidden
+          className={cn(
+            "relative -mb-2 flex justify-between text-[10px] text-content-tertiary",
+            !fullHour && "invisible",
+          )}
+        >
+          <span>1h ago</span>
+          <span>now</span>
+        </div>
       </div>
     </Sheet>
   );

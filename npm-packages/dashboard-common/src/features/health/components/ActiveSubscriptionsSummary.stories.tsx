@@ -31,6 +31,6 @@ export const PartialHour: Story = {
   },
 };
 
-export const Initializing: Story = {
+export const Loading: Story = {
   args: { count: undefined, history: undefined },
 };
