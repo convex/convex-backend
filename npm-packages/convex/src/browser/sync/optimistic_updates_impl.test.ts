@@ -1,5 +1,8 @@
 import { expect, test } from "vitest";
-import { makeFunctionReference } from "../../server/api.js";
+import {
+  makeFunctionReference,
+  type FunctionReference,
+} from "../../server/api.js";
 import {
   OptimisticQueryResults,
   type QueryResultsMap,
@@ -73,4 +76,15 @@ test("getAllQueries matches canonical names and preserves loading results", () =
       { args: args3, value: undefined },
     ]);
   }, 2);
+});
+
+test("getAllQueries validates references even when no results are stored", () => {
+  const results = new OptimisticQueryResults();
+  const query = makeFunctionReference<"query">("tasks/list");
+  const invalid = {} as FunctionReference<"query">;
+
+  results.applyOptimisticUpdate((store) => {
+    expect(store.getAllQueries(query)).toEqual([]);
+    expect(() => store.getAllQueries(invalid)).toThrow(/not a functionReference/);
+  }, 1);
 });
