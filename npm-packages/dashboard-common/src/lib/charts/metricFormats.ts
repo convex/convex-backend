@@ -16,6 +16,8 @@ export type MetricFormat = {
   wholeSteps?: boolean;
   /** The y-axis extends to at least this value, so a flat line at 0 sits at the bottom. */
   minTop?: number;
+  /** Ticks never extend past this value. */
+  maxTop?: number;
 };
 
 const COUNT_FORMAT = new Intl.NumberFormat("en-US", {
@@ -41,6 +43,12 @@ export const metricFormats = {
     formatTick: (value) => formatNumberCompact(value),
     wholeSteps: true,
   },
+  percent: {
+    formatValue: (value) => `${DECIMAL_FORMAT.format(value)}%`,
+    formatTick: (value) => `${value}%`,
+    minTop: 1,
+    maxTop: 100,
+  },
   fullPercent: {
     formatValue: (value) => `${DECIMAL_FORMAT.format(value)}%`,
     formatTick: (value) => `${value}%`,
@@ -49,6 +57,12 @@ export const metricFormats = {
   milliseconds: {
     formatValue: (value) => `${DECIMAL_FORMAT.format(value)} ms`,
     formatTick: (value) => (value >= 1000 ? `${value / 1000}s` : `${value}ms`),
+    minTop: 1,
+  },
+  minutes: {
+    formatValue: (value) => `${SMALL_COUNT_FORMAT.format(value)} min`,
+    formatTick: (value) => `${value}m`,
+    wholeSteps: true,
     minTop: 1,
   },
 } satisfies Record<string, MetricFormat>;

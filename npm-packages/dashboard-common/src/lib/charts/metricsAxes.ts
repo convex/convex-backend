@@ -11,10 +11,12 @@ export function yTicks(
     fixedTicks,
     wholeSteps,
     minTop = 0,
+    maxTop,
   }: {
     fixedTicks?: number[];
     wholeSteps?: boolean;
     minTop?: number;
+    maxTop?: number;
   },
 ) {
   if (fixedTicks) return fixedTicks;
@@ -25,12 +27,13 @@ export function yTicks(
       if (typeof value === "number" && value > max) max = value;
     }
   }
+  const top = Math.min(max, maxTop ?? Infinity);
   // Of the round scales with 3 or 4 intervals, picks the one that wastes the least
   // space above the data, preferring fewer gridlines on a tie. Small whole-number
   // maxima would otherwise collapse to a single interval, such as 0–1.
   return [3, 4]
     .map((targetIntervals) =>
-      niceTicks(max, { targetIntervals, wholeSteps, minIntervals: 3 }),
+      niceTicks(top, { targetIntervals, wholeSteps, minIntervals: 3 }),
     )
     .reduce((best, ticks) =>
       ticks[ticks.length - 1] < best[best.length - 1] ||

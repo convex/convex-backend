@@ -34,6 +34,7 @@ export function MetricsTooltip({
   metricFormat,
   pointerInside,
   focused,
+  showTotal,
   deploys,
 }: {
   active?: boolean;
@@ -47,6 +48,7 @@ export function MetricsTooltip({
   metricFormat: MetricFormat;
   pointerInside: boolean;
   focused: boolean;
+  showTotal: boolean;
   deploys?: DeployMarker[];
 }) {
   const [tooltipRef, { width, height }] = useMeasure<HTMLDivElement>();
@@ -123,6 +125,16 @@ export function MetricsTooltip({
               </div>
             ))}
           </div>
+          {showTotal && rows.length > 1 && (
+            <div className="mt-1 flex justify-between gap-2 border-t pt-1 font-semibold">
+              <span>Total</span>
+              <span className="tabular-nums">
+                {metricFormat.formatValue(
+                  rows.reduce((sum, { value }) => sum + value, 0),
+                )}
+              </span>
+            </div>
+          )}
           {minuteDeploys && minuteDeploys.length > 0 && (
             <div className="mt-1 flex flex-col gap-0.5 border-t pt-1">
               {minuteDeploys.slice(0, MAX_DEPLOYS_IN_TOOLTIP).map((deploy) => (

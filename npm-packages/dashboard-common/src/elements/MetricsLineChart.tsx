@@ -52,12 +52,15 @@ export function MetricsLineChart({
   data,
   series,
   metricFormat,
+  showTotal = false,
   deploys,
   syncId,
 }: {
   data: object[];
   series: MetricsSeries[];
   metricFormat: MetricFormat;
+  /** Adds a total row to the tooltip, for metrics where values add up. */
+  showTotal?: boolean;
   deploys?: DeployMarker[];
   syncId?: string;
 }) {
@@ -172,6 +175,7 @@ export function MetricsLineChart({
                   metricFormat={metricFormat}
                   pointerInside={pointerInside}
                   focused={focused}
+                  showTotal={showTotal}
                   deploys={deploys}
                 />
               }
