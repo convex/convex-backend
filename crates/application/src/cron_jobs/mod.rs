@@ -168,6 +168,7 @@ impl<RT: Runtime> CronJobExecutor<RT> {
                     let delay = backoff.fail(&mut executor.context.rt.rng());
                     tracing::error!("Cron job executor failed, sleeping {delay:?}");
                     executor.context.rt.wait(delay).await;
+                    executor.context.database.wait_for_occ_write_ts(&e).await;
                 },
             }
         }
@@ -319,6 +320,7 @@ impl<RT: Runtime> CronJobContext<RT> {
                     report_error(&mut e).await;
                     metrics::log_cron_job_failure(&e);
                     self.rt.wait(delay).await;
+                    self.database.wait_for_occ_write_ts(&e).await;
                 },
             }
         }

@@ -1297,11 +1297,7 @@ impl<RT: Runtime> ApplicationFunctionRunner<RT> {
                                  {write_source:?} after {sleep:?}",
                             );
                             self.runtime.wait(sleep).await;
-                            if let Some(write_ts_raw) = e.occ_write_ts()
-                                && let Ok(write_ts) = Timestamp::try_from(write_ts_raw)
-                            {
-                                self.database.wait_for_write_ts(write_ts).await;
-                            }
+                            self.database.wait_for_occ_write_ts(&e).await;
                             self.function_log
                                 .log_mutation_occ_error(
                                     outcome,
