@@ -65,15 +65,15 @@ export function MetricsTooltip({
   }
 
   const minuteDeploys = deploys?.filter(({ time }) => time === label);
-  const seriesByKey = new Map(series.map((s) => [s.key, s]));
-  const rows = payload
-    .flatMap(({ dataKey, value }) => {
-      const s = seriesByKey.get(String(dataKey));
-      return s && !hidden.has(s.key) && typeof value === "number"
-        ? [{ ...s, value }]
-        : [];
-    })
-    .sort((a, b) => b.value - a.value);
+  const valueByKey = new Map(
+    payload.map(({ dataKey, value }) => [String(dataKey), value]),
+  );
+  const rows = series.flatMap((s) => {
+    const value = valueByKey.get(s.key);
+    return !hidden.has(s.key) && typeof value === "number"
+      ? [{ ...s, value }]
+      : [];
+  });
   if (rows.length === 0) return null;
 
   const halfColumn = plotArea.width / Math.max(1, count - 1) / 2;
