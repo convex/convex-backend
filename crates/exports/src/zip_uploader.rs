@@ -10,8 +10,12 @@ use bytes::Bytes;
 use common::{
     self,
     async_compat::FuturesAsyncWriteCompatExt,
-    document::ResolvedDocument,
+    runtime::tokio_spawn,
     types::TableName,
+};
+use fastrace::{
+    future::FutureExt,
+    Span,
 };
 use futures::{
     pin_mut,
@@ -19,11 +23,14 @@ use futures::{
 };
 use serde_json::Value as JsonValue;
 use storage::ChannelWriter;
-use tokio::io::{
-    AsyncBufRead,
-    AsyncWriteExt as _,
+use tokio::{
+    io::{
+        AsyncBufRead,
+        AsyncWriteExt as _,
+    },
+    sync::mpsc,
 };
-use value::export::ValueFormat;
+use tokio_util::task::AbortOnDropHandle;
 
 static AFTER_DOCUMENTS_CLEAN: Bytes = Bytes::from_static("\n".as_bytes());
 
@@ -59,14 +66,14 @@ impl<'a> ZipSnapshotTableUpload<'a> {
         Ok(Self { entry_writer })
     }
 
-    pub async fn write(&mut self, doc: ResolvedDocument) -> anyhow::Result<()> {
-        let json = doc.export(ValueFormat::ConvexExportJSON);
-        self.write_json_line(json).await
+    pub async fn write_json_line(&mut self, json: JsonValue) -> anyhow::Result<()> {
+        self.write_serialized_json_line(&serde_json::to_vec(&json)?)
+            .await
     }
 
-    pub async fn write_json_line(&mut self, json: JsonValue) -> anyhow::Result<()> {
-        let buf = serde_json::to_vec(&json)?;
-        self.entry_writer.write_all(&buf).await?;
+    async fn write_serialized_json_line(&mut self, line: &[u8]) -> anyhow::Result<()> {
+        // Preserve the Deflate write boundaries for byte-identical ZIPs.
+        self.entry_writer.write_all(line).await?;
         self.entry_writer.write_all(&AFTER_DOCUMENTS_CLEAN).await?;
         Ok(())
     }
@@ -113,6 +120,32 @@ impl ZipSnapshotUpload {
         tokio::io::copy_buf(&mut contents, &mut entry_writer).await?;
         entry_writer.into_inner().close().await?;
         Ok(())
+    }
+
+    pub async fn compress_table(
+        mut self,
+        path_prefix: &str,
+        table_name: TableName,
+        mut batches: mpsc::Receiver<Vec<Vec<u8>>>,
+    ) -> anyhow::Result<Self> {
+        let path_prefix = path_prefix.to_owned();
+        let name = "export_worker/compress_table";
+        let worker = AbortOnDropHandle::new(tokio_spawn(
+            name,
+            async move {
+                let mut table = self.start_table(&path_prefix, table_name).await?;
+                while let Some(batch) = batches.recv().await {
+                    for line in batch {
+                        table.write_serialized_json_line(&line).await?;
+                        tokio::task::consume_budget().await;
+                    }
+                }
+                table.complete().await?;
+                Ok(self)
+            }
+            .in_span(Span::enter_with_local_parent(name)),
+        ));
+        worker.await?
     }
 
     pub async fn start_table(

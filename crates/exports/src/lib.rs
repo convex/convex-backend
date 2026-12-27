@@ -77,6 +77,7 @@ use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use usage_tracking::FunctionUsageTracker;
 use value::{
+    export::ValueFormat,
     TableNamespace,
     TableNumber,
     TabletId,
@@ -297,7 +298,7 @@ async fn write_tables_table(
 pub async fn write_table<F, Fut, RT: Runtime>(
     components: &ExportComponents<RT>,
     path_prefix: &str,
-    mut zip_snapshot_upload: ZipSnapshotUpload,
+    zip_snapshot_upload: ZipSnapshotUpload,
     table_iterator: &mut MultiTableIterator<RT>,
     component_path: &ComponentPath,
     tablet_id: &TabletId,
@@ -314,15 +315,15 @@ where
 {
     let deployment = &components.deployment_name;
     let rt = &components.runtime;
+    let (sender, receiver) = mpsc::channel(1);
+    let compress = zip_snapshot_upload.compress_table(path_prefix, table_name.clone(), receiver);
+
+    let table_name = &table_name;
     let new_root = || {
         get_sampled_span(deployment, "export_worker/write_table", &mut rt.rng())
             .with_property(|| ("dev.convex.component_path", component_path.to_string()))
             .with_property(|| ("dev.convex.table_name", table_name.to_string()))
     };
-    let mut table_upload = zip_snapshot_upload
-        .start_table(path_prefix, table_name.clone())
-        .await?;
-
     let stream = table_iterator.stream_documents_in_table_by_index_ordered_with_source(
         *tablet_id,
         *by_id,
@@ -347,52 +348,74 @@ where
         Ok::<_, anyhow::Error>((root, documents, has_next_page))
     };
 
-    let mut num_documents: u64 = 0;
-    let mut total_bytes: u64 = 0;
-    let mut last_log_time = Instant::now();
-    let (mut root, mut documents, mut has_next_page) = read_page().await?;
-    loop {
-        let write = async {
-            for doc in documents {
-                let doc_size = doc.size() as u64;
-                let component_path = component_path.clone();
-                usage.track_database_egress(component_path.clone(), &table_name, doc_size, false);
-                usage.track_database_egress_v2(component_path, &table_name, doc_size, false);
-                table_upload.write(doc).await?;
-                num_documents += 1;
-                total_bytes += doc_size;
-                if last_log_time.elapsed() >= *EXPORT_PROGRESS_UPDATE_INTERVAL {
-                    tracing::info!(
-                        "Export table {table_name} in progress: {num_documents} documents, \
-                         {total_bytes} bytes written so far",
+    let serialize = async move {
+        let mut num_documents: u64 = 0;
+        let mut total_bytes: u64 = 0;
+        let mut last_log_time = Instant::now();
+        let (mut root, mut documents, mut has_next_page) = read_page().await?;
+        loop {
+            let write = async {
+                let mut batch = Vec::new();
+                let mut batch_bytes = 0;
+                for doc in documents {
+                    let doc_size = doc.size() as u64;
+                    let component_path = component_path.clone();
+                    usage.track_database_egress(
+                        component_path.clone(),
+                        table_name,
+                        doc_size,
+                        false,
                     );
-                    update_progress(format!(
-                        "Backing up {table_name}{in_component_str}: {} documents",
-                        progress_count(num_documents, table_total_docs),
-                    ))
-                    .await?;
-                    last_log_time = Instant::now();
+                    usage.track_database_egress_v2(component_path, table_name, doc_size, false);
+                    let line = serde_json::to_vec(&doc.export(ValueFormat::ConvexExportJSON))?;
+                    if !batch.is_empty() && batch_bytes + line.len() > 64 * 1024 {
+                        if sender.send(std::mem::take(&mut batch)).await.is_err() {
+                            // The ZIP task returns the error that closed the channel.
+                            return Ok(false);
+                        }
+                        batch_bytes = 0;
+                    }
+                    batch_bytes += line.len();
+                    batch.push(line);
+                    num_documents += 1;
+                    total_bytes += doc_size;
+                    if last_log_time.elapsed() >= *EXPORT_PROGRESS_UPDATE_INTERVAL {
+                        tracing::info!(
+                            "Export table {table_name} in progress: {num_documents} documents, \
+                             {total_bytes} bytes written so far",
+                        );
+                        update_progress(format!(
+                            "Backing up {table_name}{in_component_str}: {} documents",
+                            progress_count(num_documents, table_total_docs),
+                        ))
+                        .await?;
+                        last_log_time = Instant::now();
+                    }
                 }
-                // Compression can write into the current ZIP part without yielding.
-                tokio::task::consume_budget().await;
+                Ok::<_, anyhow::Error>(batch.is_empty() || sender.send(batch).await.is_ok())
             }
-            Ok::<_, anyhow::Error>(())
+            .in_span(Span::enter_with_parent("export_worker/write_page", &root))
+            .in_span(root);
+            if !has_next_page {
+                write.await?;
+                break;
+            }
+            let (next, channel_open) = tokio::try_join!(read_page(), write)?;
+            if !channel_open {
+                break;
+            }
+            (root, documents, has_next_page) = next;
         }
-        .in_span(Span::enter_with_parent("export_worker/write_page", &root))
-        .in_span(root);
-        if !has_next_page {
-            write.await?;
-            break;
-        }
-        ((root, documents, has_next_page), ()) = tokio::try_join!(read_page(), write)?;
-    }
+        drop(sender);
+        Ok((num_documents, total_bytes))
+    };
+    let (mut zip_snapshot_upload, (num_documents, total_bytes)) =
+        tokio::try_join!(compress, serialize)?;
     tracing::info!(
         "Export table {table_name} complete: {num_documents} documents, {total_bytes} bytes",
     );
-
-    table_upload.complete().await?;
     zip_snapshot_upload
-        .write_legacy_generated_schema(path_prefix, &table_name)
+        .write_legacy_generated_schema(path_prefix, table_name)
         .await?;
     Ok(zip_snapshot_upload)
 }
