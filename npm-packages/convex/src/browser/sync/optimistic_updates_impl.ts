@@ -75,8 +75,12 @@ class OptimisticLocalStoreImpl implements OptimisticLocalStore {
       value: undefined | FunctionReturnType<Query>;
     }[] = [];
     const name = getFunctionName(query);
+    if (this.queryResults.size === 0) {
+      return queriesWithName;
+    }
+    const canonicalizedName = canonicalizeUdfPath(name);
     for (const queryResult of this.queryResults.values()) {
-      if (queryResult.udfPath === canonicalizeUdfPath(name)) {
+      if (queryResult.udfPath === canonicalizedName) {
         queriesWithName.push({
           args: queryResult.args as FunctionArgs<Query>,
           value: OptimisticLocalStoreImpl.queryValue(queryResult.result),
