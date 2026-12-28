@@ -48,6 +48,10 @@ use serde::{
 };
 use serde_json::json;
 use storage::StorageExt;
+use tokio::sync::{
+    Mutex,
+    Semaphore,
+};
 use tokio_util::io::StreamReader;
 use usage_tracking::{
     FunctionUsageTracker,
@@ -142,8 +146,10 @@ where
     table_upload.complete().await?;
 
     let max_prefetch_bytes = *EXPORT_MAX_INFLIGHT_PREFETCH_BYTES;
-    let inflight_bytes_semaphore = tokio::sync::Semaphore::new(max_prefetch_bytes);
-    let files_stream = table_iterator
+    let inflight_bytes_semaphore = Semaphore::new(max_prefetch_bytes);
+    // A ZIP write can depend on I/O already started by read-ahead.
+    let writer = Mutex::new((zip_snapshot_upload, 0u64, Instant::now()));
+    table_iterator
         .stream_documents_in_table(*tablet_id, *by_id, None)
         .map_ok(|LatestDocument { value: doc, .. }| async {
             let file_storage_entry = ParseDocument::<FileStorageEntry>::parse(doc)?;
@@ -226,7 +232,7 @@ where
                     .in_span(Span::enter_with_local_parent("prefetch_storage_file"))
                     .await?;
                 let stream = StreamReader::new(stream::iter(bytes.into_iter().map(Ok)).boxed());
-                Ok((path, compression, stream, permit))
+                anyhow::Ok((path, compression, stream, permit))
             } else {
                 // Wait until all other ongoing prefetches are finished, then stream this file
                 // serially.
@@ -238,28 +244,29 @@ where
                 Ok((path, compression, file_stream.into_tokio_reader(), permit))
             }
         })
-        .try_buffer_unordered(*EXPORT_STORAGE_GET_CONCURRENCY); // Note that this will return entries in an arbitrary order
-    pin_mut!(files_stream);
-    let mut num_files: u64 = 0;
-    let mut last_log_time = Instant::now();
-    while let Some((path, compression, file_stream, permit)) = files_stream.try_next().await? {
-        zip_snapshot_upload
-            .stream_full_file(path, compression, file_stream)
-            .await?;
-        drop(permit);
-        num_files += 1;
-        if last_log_time.elapsed() >= *EXPORT_PROGRESS_UPDATE_INTERVAL {
-            tracing::info!(
-                "Export _storage files in progress: {num_files} files downloaded so far",
-            );
-            update_progress(format!(
-                "Backing up _storage{in_component_str}: {} files (downloading)",
-                progress_count(num_files, storage_total_entries),
-            ))
-            .await?;
-            last_log_time = Instant::now();
-        }
-    }
+        .try_for_each_concurrent(*EXPORT_STORAGE_GET_CONCURRENCY, |fetch| async {
+            let (path, compression, file_stream, permit) = fetch.await?;
+            let (zip_snapshot_upload, num_files, last_log_time) = &mut *writer.lock().await;
+            zip_snapshot_upload
+                .stream_full_file(path, compression, file_stream)
+                .await?;
+            drop(permit);
+            *num_files += 1;
+            if last_log_time.elapsed() >= *EXPORT_PROGRESS_UPDATE_INTERVAL {
+                tracing::info!(
+                    "Export _storage files in progress: {num_files} files downloaded so far",
+                );
+                update_progress(format!(
+                    "Backing up _storage{in_component_str}: {} files (downloading)",
+                    progress_count(*num_files, storage_total_entries),
+                ))
+                .await?;
+                *last_log_time = Instant::now();
+            }
+            Ok(())
+        })
+        .await?;
+    let (_, num_files, _) = writer.into_inner();
     tracing::info!("Export _storage files complete: {num_files} files");
     Ok(())
 }
