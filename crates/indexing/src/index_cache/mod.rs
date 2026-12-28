@@ -265,6 +265,11 @@ impl IndexCache {
                     return;
                 };
                 intervals.remove(key.interval.clone(), key.order, key.max_size);
+                // `remove_if` takes the shard's write lock even when the predicate is
+                // false; skip it unless this removal emptied the index.
+                if !intervals.is_empty() {
+                    return;
+                }
                 if let Some(deployment_intervals) = index_to_intervals_clone.get(&key.deployment_id)
                 {
                     deployment_intervals.remove_if(&key.index_id, |_, v| v.is_empty());
@@ -505,7 +510,26 @@ impl IndexCacheHandle {
         };
         // Moka can evict the entry as soon as it is inserted. Register first so
         // the eviction listener can decrement the interval's refcount.
-        let intervals = {
+
+        // The index usually has an `IndexIntervals` already, so register under the
+        // map's read locks and only take write locks (`entry()`) to create one.
+        // Evicting the index's last other entry makes the listener drop an empty
+        // `IndexIntervals` from the map, and an interval registered into a dropped
+        // one would never be invalidated. The listener's `remove_if` needs a write
+        // lock, so it waits for this insert, and then the index isn't empty.
+        let existing = self
+            .shared_cache
+            .index_to_intervals
+            .get(&deployment_id)
+            .and_then(|d| {
+                d.get(&index_id).map(|intervals| {
+                    intervals.insert(interval.clone(), order, max_size);
+                    intervals.clone()
+                })
+            });
+        let intervals = if let Some(intervals) = existing {
+            intervals
+        } else {
             let deployment_intervals = self
                 .shared_cache
                 .index_to_intervals
