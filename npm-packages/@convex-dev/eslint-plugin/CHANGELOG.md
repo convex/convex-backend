@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Add a `convex.functionBuilders` shared setting to name your own function
+  builders, such as
+  [custom functions](https://github.com/convex/convex-helpers/blob/main/packages/convex-helpers/README.md#custom-functions).
+  `@convex-dev/no-old-registered-function-syntax`,
+  `@convex-dev/require-args-validator`, `@convex-dev/require-access-control` and
+  `@convex-dev/no-time-or-random-in-queries` then check the functions they
+  register.
+- These rules now also recognize registrars imported from `_generated/server`
+  under another name, such as `import { query as rawQuery }`. This can surface
+  new errors in existing codebases.
+
 ## 6.0.1
 
 - Declare `eslint` as a peer dependency. The plugin already needed it to load,

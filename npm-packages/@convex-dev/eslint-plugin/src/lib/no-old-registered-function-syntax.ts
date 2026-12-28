@@ -1,5 +1,9 @@
 import type { TSESTree } from "@typescript-eslint/types";
-import { CONVEX_REGISTRARS, createRule, isEntryPoint } from "../util.js";
+import {
+  createFunctionBuilderResolver,
+  createRule,
+  isEntryPoint,
+} from "../util.js";
 
 /**
  * Rule to enforce using object syntax for Convex functions instead of the older function syntax
@@ -28,6 +32,8 @@ export const noOldRegisteredFunctionSyntax = createRule({
     if (isGenerated || !entry) {
       return {};
     }
+
+    const resolveBuilder = createFunctionBuilderResolver(context);
 
     /**
      * Check if the function has a second parameter (args parameter)
@@ -58,10 +64,10 @@ export const noOldRegisteredFunctionSyntax = createRule({
         if (
           node.init?.type === "CallExpression" &&
           node.init.callee.type === "Identifier" &&
-          CONVEX_REGISTRARS.includes(node.init.callee.name) &&
           node.init.arguments.length === 1 &&
           (node.init.arguments[0].type === "ArrowFunctionExpression" ||
-            node.init.arguments[0].type === "FunctionExpression")
+            node.init.arguments[0].type === "FunctionExpression") &&
+          resolveBuilder(node.init.callee) !== null
         ) {
           const functionArg = node.init.arguments[0] as
             | TSESTree.ArrowFunctionExpression

@@ -1,5 +1,9 @@
 import type { TSESTree } from "@typescript-eslint/types";
-import { createRule, getRegisteredFunction } from "../util.js";
+import {
+  createFunctionBuilderResolver,
+  createRule,
+  getRegisteredFunction,
+} from "../util.js";
 import {
   analyzeNondeterminism,
   isRandomChain,
@@ -30,12 +34,17 @@ export const noTimeOrRandomInQueries = createRule<[], MessageIds>({
     if (context.filename.includes("_generated")) {
       return {};
     }
+    const resolveBuilder = createFunctionBuilderResolver(context);
     const codePaths = new CodePathTracker();
     // Inline handlers, or names of handlers defined elsewhere.
     const handlers = new Set<TSESTree.Node>();
     return {
       CallExpression(node) {
-        const registered = getRegisteredFunction(node, QUERY_REGISTRARS);
+        const registered = getRegisteredFunction(
+          node,
+          QUERY_REGISTRARS,
+          resolveBuilder,
+        );
         if (registered?.handler) {
           handlers.add(registered.handler);
           return;
