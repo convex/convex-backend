@@ -5,6 +5,8 @@ export type MetricsSeries = {
   key: string;
   color: string;
   label: ReactNode;
+  /** The full name, shown beside the legend's overflow menu, when `label` shortens it. */
+  fullName?: string;
 };
 
 export type MetricFormat = {

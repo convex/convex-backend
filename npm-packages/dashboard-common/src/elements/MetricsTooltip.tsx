@@ -20,6 +20,9 @@ import { timeLabelForMinute } from "@common/lib/format";
 
 const TOOLTIP_GAP = 8;
 const VIEWPORT_PADDING = 8;
+// Height above the x-axis that the tooltip leaves clear, in px, so the pointer
+// can move under it to the next minutes.
+const TOOLTIP_CLEAR_LANE = 40;
 const MAX_DEPLOYS_IN_TOOLTIP = 3;
 
 export function MetricsTooltip({
@@ -40,7 +43,7 @@ export function MetricsTooltip({
   active?: boolean;
   payload?: readonly { dataKey?: unknown; value?: unknown }[];
   label?: unknown;
-  coordinate?: { x: number; y: number };
+  coordinate?: { x: number };
   count: number;
   chartRef: React.RefObject<HTMLDivElement | null>;
   series: MetricsSeries[];
@@ -87,13 +90,16 @@ export function MetricsTooltip({
       columnCenter - halfColumn - TOOLTIP_GAP - width,
     );
   }
-  // Keyboard focus has no pointer, so the tooltip aligns with the plot's top.
-  const anchorY = pointerInside
-    ? rect.top + (coordinate?.y ?? plotArea.y) - height / 2
-    : rect.top + plotArea.y;
+  // Aligned with the plot's top, or higher for a tall tooltip, so it doesn't
+  // move with the pointer.
+  const plotTop = rect.top + plotArea.y;
   const tooltipTop = Math.max(
     VIEWPORT_PADDING,
-    Math.min(anchorY, window.innerHeight - VIEWPORT_PADDING - height),
+    Math.min(
+      plotTop,
+      plotTop + plotArea.height - TOOLTIP_CLEAR_LANE - height,
+      window.innerHeight - VIEWPORT_PADDING - height,
+    ),
   );
 
   return createPortal(

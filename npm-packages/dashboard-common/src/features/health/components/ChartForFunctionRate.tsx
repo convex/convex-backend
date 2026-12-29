@@ -9,7 +9,11 @@ import {
   type MetricFormat,
   metricFormats,
 } from "@common/lib/charts/metricFormats";
-import { functionIdentifierValue } from "@common/lib/functions/generateFileTree";
+import {
+  displayName,
+  functionIdentifierFromValue,
+  functionIdentifierValue,
+} from "@common/lib/functions/generateFileTree";
 
 type Kind =
   | "cacheHitRate"
@@ -30,6 +34,8 @@ const FORMAT_BY_KIND: Record<Kind, MetricFormat> = {
   subscriptionInvalidations: metricFormats.count,
 };
 
+const LABEL_MAX_CHARS = 24;
+
 function SubscriptionInvalidationLabel({ dataKey }: { dataKey: string }) {
   // Keys are either "mutation:table" (health page) or just "table" (function page).
   const lastColon = dataKey.lastIndexOf(":");
@@ -42,7 +48,7 @@ function SubscriptionInvalidationLabel({ dataKey }: { dataKey: string }) {
     <span className="flex min-w-0 items-center gap-1">
       <span className="min-w-0 truncate">
         <FunctionNameOption
-          maxChars={24}
+          maxChars={LABEL_MAX_CHARS}
           oneLine
           label={functionIdentifierValue(mutation)}
         />
@@ -66,8 +72,32 @@ function seriesLabel(kind: Kind, key: string, seriesCount: number) {
     case "subscriptionInvalidations":
       return <SubscriptionInvalidationLabel dataKey={key} />;
     default:
-      return <FunctionNameOption maxChars={24} oneLine label={key} />;
+      return (
+        <FunctionNameOption maxChars={LABEL_MAX_CHARS} oneLine label={key} />
+      );
   }
+}
+
+// The function's full name when `seriesLabel` truncates it or hides its
+// component path behind an icon.
+function seriesFullName(kind: Kind, key: string) {
+  if (key === "_rest") return undefined;
+  let value = key;
+  if (kind === "subscriptionInvalidations") {
+    const lastColon = key.lastIndexOf(":");
+    if (lastColon === -1) return undefined;
+    value = functionIdentifierValue(key.substring(0, lastColon));
+  } else if (
+    kind !== "functionCalls" &&
+    kind !== "failureRate" &&
+    kind !== "cacheHitRate"
+  ) {
+    return undefined;
+  }
+  const { identifier, componentPath } = functionIdentifierFromValue(value);
+  const name = displayName(identifier);
+  if (componentPath) return `${componentPath}/${name}`;
+  return name.length > LABEL_MAX_CHARS ? name : undefined;
 }
 
 export function ChartForFunctionRate({
@@ -99,6 +129,7 @@ export function ChartForFunctionRate({
           kind === "activeSubscriptions"
             ? name
             : seriesLabel(kind, key, chartData.lineKeys.length),
+        fullName: seriesFullName(kind, key),
       }))}
       metricFormat={FORMAT_BY_KIND[kind]}
       showTotal={

@@ -1,44 +1,142 @@
-import React from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
+import { ChevronDownIcon } from "@radix-ui/react-icons";
+import { Popover } from "@ui/Popover";
+import { Tooltip } from "@ui/Tooltip";
 import { cn } from "@ui/cn";
 import type { MetricsSeries } from "@common/lib/charts/metricFormats";
+import { countThatFit, LEGEND_GAP } from "@common/lib/charts/legendFit";
 
+/**
+ * A one-line legend: items that don't fit move into a "+N" menu, so every
+ * chart's legend has the same height and plots in a row line up.
+ */
 export function MetricsLegend({
   series,
   hidden,
   legendHover,
   onHover,
-  onToggle,
+  onClick,
 }: {
   series: MetricsSeries[];
   hidden: ReadonlySet<string>;
   legendHover: string | null;
   onHover: (key: string | null) => void;
-  onToggle: (key: string) => void;
+  /** `additive` is true for a shift-click. */
+  onClick: (key: string, additive: boolean) => void;
 }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const [fitCount, setFitCount] = useState(series.length);
+  const seriesKeys = series.map(({ key }) => key).join("\n");
+
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    const measure = measureRef.current;
+    if (!container || !measure) return;
+    const update = () => {
+      const widths = [...measure.querySelectorAll("[data-legend-item]")].map(
+        (el) => (el as HTMLElement).offsetWidth,
+      );
+      const moreWidth =
+        (measure.querySelector("[data-legend-more]") as HTMLElement | null)
+          ?.offsetWidth ?? 0;
+      setFitCount(
+        countThatFit(widths, container.clientWidth, moreWidth + LEGEND_GAP),
+      );
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(container);
+    observer.observe(measure);
+    return () => observer.disconnect();
+  }, [seriesKeys]);
+
+  const shown = series.slice(0, fitCount);
+  const overflow = series.slice(fitCount);
+
+  const itemProps = (key: string) => {
+    const isHidden = hidden.has(key);
+    return {
+      isHidden,
+      isHovered: legendHover === key,
+      onMouseEnter: () => onHover(isHidden ? null : key),
+      onFocus: () => onHover(isHidden ? null : key),
+      onBlur: () => onHover(null),
+      onClick: (event: React.MouseEvent) => {
+        onClick(key, event.shiftKey);
+        onHover(event.shiftKey && !isHidden ? null : key);
+      },
+    };
+  };
+
   return (
-    <div
-      className="-mx-1 flex min-w-0 flex-wrap items-center gap-1 pt-2 text-xs"
-      onMouseLeave={() => onHover(null)}
-    >
-      {series.map(({ key, color, label }) => {
-        const isHidden = hidden.has(key);
-        return (
+    <div className="relative w-full min-w-0 pt-2 text-xs contain-inline-size">
+      <div
+        ref={measureRef}
+        aria-hidden
+        inert
+        className="invisible absolute top-0 left-0 flex h-0 w-max overflow-hidden"
+      >
+        {series.map(({ key, color, label }) => (
+          <LegendItem
+            key={key}
+            data-legend-item
+            color={color}
+            label={label}
+            isHidden={hidden.has(key)}
+          />
+        ))}
+        <MoreButton data-legend-more count={series.length} />
+      </div>
+      <div
+        ref={containerRef}
+        className="-mx-1 flex h-5 min-w-0 items-center gap-1 overflow-hidden"
+        onMouseLeave={() => onHover(null)}
+      >
+        {shown.map(({ key, color, label }, i) => (
           <LegendItem
             key={key}
             color={color}
             label={label}
-            isHidden={isHidden}
-            isHovered={legendHover === key}
-            onMouseEnter={() => onHover(isHidden ? null : key)}
-            onFocus={() => onHover(isHidden ? null : key)}
-            onBlur={() => onHover(null)}
-            onClick={() => {
-              onToggle(key);
-              onHover(isHidden ? key : null);
-            }}
+            className={i === shown.length - 1 ? "min-w-0 shrink" : "shrink-0"}
+            {...itemProps(key)}
           />
-        );
-      })}
+        ))}
+        {overflow.length > 0 && (
+          <Popover
+            portal
+            padding={false}
+            placement="bottom-start"
+            offset={[0, 4]}
+            className="flex max-h-72 max-w-80 min-w-44 flex-col overflow-y-auto py-1 text-xs"
+            asChild
+            button={({ open }) => (
+              <MoreButton count={overflow.length} open={open} />
+            )}
+          >
+            <div onMouseLeave={() => onHover(null)}>
+              {overflow.map(({ key, color, label, fullName }) => (
+                // The whole item triggers the full name's tooltip, so labels'
+                // own tooltips don't take pointer events here.
+                <Tooltip
+                  key={key}
+                  tip={fullName}
+                  side="right"
+                  asChild
+                  disableHoverableContent
+                >
+                  <LegendItem
+                    color={color}
+                    label={label}
+                    className="h-7 w-full max-w-none px-3 **:pointer-events-none hover:bg-background-tertiary"
+                    {...itemProps(key)}
+                  />
+                </Tooltip>
+              ))}
+            </div>
+          </Popover>
+        )}
+      </div>
     </div>
   );
 }
@@ -65,7 +163,7 @@ function LegendItem({
       className={cn(
         "flex h-5 max-w-48 items-center gap-1.5 rounded-sm px-1 whitespace-nowrap transition-colors select-none focus-visible:ring-1 focus-visible:ring-border-selected focus-visible:ring-inset",
         isHidden
-          ? "text-content-tertiary"
+          ? "text-content-tertiary **:text-content-tertiary"
           : "text-content-secondary hover:text-content-primary",
         isHovered && "text-content-primary",
         className,
@@ -80,6 +178,33 @@ function LegendItem({
         style={isHidden ? undefined : { backgroundColor: color }}
       />
       <span className="min-w-0 truncate">{label}</span>
+    </button>
+  );
+}
+
+function MoreButton({
+  count,
+  open = false,
+  ...props
+}: {
+  count: number;
+  open?: boolean;
+} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    // eslint-disable-next-line react/forbid-elements -- The popover trigger takes HeadlessUI's props, which @ui/Button doesn't pass through.
+    <button
+      type="button"
+      aria-label={`${count} more series`}
+      className={cn(
+        "-ml-0.5 flex h-5 shrink-0 items-center gap-0.5 rounded-sm px-1.5 font-medium whitespace-nowrap tabular-nums transition-colors outline-none hover:bg-background-tertiary hover:text-content-primary data-focus:ring-1 data-focus:ring-border-selected data-focus:ring-inset",
+        open
+          ? "bg-background-tertiary text-content-primary"
+          : "text-content-secondary",
+      )}
+      {...props}
+    >
+      +{count}
+      <ChevronDownIcon className="size-3" />
     </button>
   );
 }

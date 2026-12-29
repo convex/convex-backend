@@ -12,6 +12,7 @@ import {
 import { cn } from "@ui/cn";
 import { MetricsLegend } from "@common/elements/MetricsLegend";
 import { MetricsTooltip } from "@common/elements/MetricsTooltip";
+import { legendClick } from "@common/lib/charts/legendSelection";
 import { quarterHourTicks, yTicks } from "@common/lib/charts/metricsAxes";
 import type { DeployMarker } from "@common/lib/charts/useDeployMarkers";
 import type {
@@ -45,7 +46,7 @@ export function MetricsChartSkeleton() {
 
 /**
  * A per-minute line chart for deployment metrics. Clicking a legend item
- * toggles its series and hovering highlights it.
+ * isolates its series (shift-click to combine) and hovering highlights it.
  * Deploys are marked on the x-axis.
  */
 export function MetricsLineChart({
@@ -80,12 +81,15 @@ export function MetricsLineChart({
   const xTicks = quarterHourTicks(data);
   const singleSeries = series.length === 1;
 
-  const onLegendToggle = (key: string) =>
-    setHidden((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
+  const onLegendClick = (key: string, additive: boolean) =>
+    setHidden((prev) =>
+      legendClick(
+        series.map((s) => s.key),
+        prev,
+        key,
+        additive,
+      ),
+    );
 
   return (
     <div className="flex size-full min-h-52 flex-col">
@@ -219,7 +223,7 @@ export function MetricsLineChart({
           hidden={hidden}
           legendHover={legendHover}
           onHover={setLegendHover}
-          onToggle={onLegendToggle}
+          onClick={onLegendClick}
         />
       )}
     </div>
