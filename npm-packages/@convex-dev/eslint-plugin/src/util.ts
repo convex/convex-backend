@@ -71,13 +71,14 @@ function importedRegistrar(
   )?.defs[0];
   if (
     definition?.node.type !== "ImportSpecifier" ||
-    definition.node.imported.type !== "Identifier" ||
     definition.parent?.type !== "ImportDeclaration" ||
     !GENERATED_SERVER_SOURCE.test(definition.parent.source.value)
   ) {
     return null;
   }
-  const { name } = definition.node.imported;
+  const { imported } = definition.node;
+  // `import { "query" as rawQuery }` is valid too
+  const name = imported.type === "Identifier" ? imported.name : imported.value;
   return CONVEX_REGISTRARS.includes(name) ? name : null;
 }
 

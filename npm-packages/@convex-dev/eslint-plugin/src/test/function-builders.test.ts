@@ -96,6 +96,15 @@ ruleTester.run("require-access-control", requireAccessControl, {
       errors: [{ messageId: "missing-access-control", line: 3 }],
     },
     {
+      name: "Aliased import with a quoted name",
+      code: `
+        import { "query" as rawQuery } from "./_generated/server";
+        export const f = rawQuery({ handler: async () => 1 });
+      `,
+      filename,
+      errors: [{ messageId: "missing-access-control", line: 3 }],
+    },
+    {
       name: "The generated `query` doesn’t inherit checksAccess from a builder with the same name",
       code: `
         import { query } from "./_generated/server";
