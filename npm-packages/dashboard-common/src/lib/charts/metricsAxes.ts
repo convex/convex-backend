@@ -18,14 +18,20 @@ export function yTicks(
     minTop?: number;
     maxTop?: number;
   },
+  /** Scales to each row's total, for series stacked on top of each other. */
+  stacked = false,
 ) {
   if (fixedTicks) return fixedTicks;
   let max = minTop;
   for (const row of data) {
+    let total = 0;
     for (const key of keys) {
       const value = (row as Record<string, unknown>)[key];
-      if (typeof value === "number" && value > max) max = value;
+      if (typeof value !== "number") continue;
+      total += value;
+      if (value > max) max = value;
     }
+    if (stacked && total > max) max = total;
   }
   const top = Math.min(max, maxTop ?? Infinity);
   // Of the round scales with 3 or 4 intervals, picks the one that wastes the least

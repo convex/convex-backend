@@ -562,6 +562,8 @@ export function useFunctionCallCountTopK(k: number = 5) {
     };
     lineKeys.push(lineKey);
   }
+  // Last in the legend and tooltip, and on top when stacked.
+  lineKeys.sort((a, b) => (a.key === "_rest" ? 1 : b.key === "_rest" ? -1 : 0));
 
   return {
     data: hadDataAt > -1 ? data.slice(hadDataAt === 59 ? 58 : hadDataAt) : data,

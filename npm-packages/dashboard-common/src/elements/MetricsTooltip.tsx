@@ -40,6 +40,7 @@ export function MetricsTooltip({
   onHoverSeries,
   metricFormat,
   showTotal,
+  stacked,
   pointerInside,
   focused,
   deploys,
@@ -56,6 +57,7 @@ export function MetricsTooltip({
   onHoverSeries: (key: string | null) => void;
   metricFormat: MetricFormat;
   showTotal: boolean;
+  stacked: boolean;
   pointerInside: boolean;
   focused: boolean;
   deploys?: DeployMarker[];
@@ -84,6 +86,8 @@ export function MetricsTooltip({
       ? [{ ...s, value }]
       : [];
   });
+  // Top of the stack first, matching the areas.
+  if (stacked) rows.reverse();
   if (rows.length === 0) return null;
 
   // The tooltip starts at the hovered minute's edge, and its padding bridges

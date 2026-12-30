@@ -54,6 +54,7 @@ export function MetricsLineChart({
   series,
   metricFormat,
   showTotal = false,
+  stacked = false,
   deploys,
   syncId,
 }: {
@@ -62,6 +63,8 @@ export function MetricsLineChart({
   metricFormat: MetricFormat;
   /** Adds a total row to the tooltip, for metrics where values add up. */
   showTotal?: boolean;
+  /** Stacks the series as filled areas, for metrics where values add up. */
+  stacked?: boolean;
   deploys?: DeployMarker[];
   syncId?: string;
 }) {
@@ -79,7 +82,7 @@ export function MetricsLineChart({
   const visibleKeys = series
     .map(({ key }) => key)
     .filter((key) => !hidden.has(key));
-  const ticks = yTicks(data, visibleKeys, metricFormat);
+  const ticks = yTicks(data, visibleKeys, metricFormat, stacked);
   const deployTimes = [...new Set(deploys?.map(({ time }) => time))];
   const xTicks = quarterHourTicks(data);
   const singleSeries = series.length === 1;
@@ -203,6 +206,7 @@ export function MetricsLineChart({
                   onHoverSeries={setLegendHover}
                   metricFormat={metricFormat}
                   showTotal={showTotal}
+                  stacked={stacked}
                   pointerInside={pointerInside}
                   focused={focused}
                   deploys={deploys}
@@ -215,8 +219,15 @@ export function MetricsLineChart({
                 <Area
                   key={key}
                   type="linear"
-                  fill={singleSeries ? `url(#${gradientId})` : "none"}
-                  fillOpacity={1}
+                  stackId={stacked ? "stack" : undefined}
+                  fill={
+                    singleSeries
+                      ? `url(#${gradientId})`
+                      : stacked
+                        ? color
+                        : "none"
+                  }
+                  fillOpacity={singleSeries ? 1 : dimmed ? 0.05 : 0.25}
                   dataKey={key}
                   hide={hidden.has(key)}
                   isAnimationActive={false}

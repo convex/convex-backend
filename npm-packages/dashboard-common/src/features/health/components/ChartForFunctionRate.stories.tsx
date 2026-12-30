@@ -92,7 +92,11 @@ export const SchedulerStatus: Story = {
 };
 
 const subscriptionInvalidationsRender = (
-  args: { chartData: ChartData | null | undefined; kind: string },
+  args: {
+    chartData: ChartData | null | undefined;
+    kind: string;
+    stacked?: boolean;
+  },
   title: string,
   tip: string,
 ) => (
@@ -103,6 +107,7 @@ const subscriptionInvalidationsRender = (
           <ChartForFunctionRate
             chartData={args.chartData}
             kind={args.kind as any}
+            stacked={args.stacked}
           />
         </HealthCard>
       </div>
@@ -220,6 +225,18 @@ export const SubscriptionInvalidationsWithRest: Story = {
         ],
       };
     })(),
+  },
+};
+
+export const SubscriptionInvalidationsStacked: Story = {
+  ...SubscriptionInvalidationsWithRest,
+  args: { ...SubscriptionInvalidationsWithRest.args, stacked: true },
+};
+
+export const FunctionCallsStacked: Story = {
+  args: {
+    kind: "functionCalls",
+    stacked: true,
   },
 };
 

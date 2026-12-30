@@ -22,6 +22,13 @@ import {
   PermissionsContext,
 } from "@common/lib/deploymentContext";
 import { NoPermissionMessage } from "@common/elements/NoPermissionMessage";
+import type { ChartData } from "@common/lib/charts/types";
+import {
+  ChartViewMenu,
+  STACKABLE_VIEW_OPTIONS,
+  type StackableView,
+  useChartView,
+} from "@common/features/health/components/ChartViewMenu";
 
 export function HealthView({
   header,
@@ -117,24 +124,18 @@ export function HealthView({
                 {canViewMetrics ? (
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                     <SchedulerStatus lag={lag} />
-                    <HealthCard
+                    <ConcurrencyCard
                       title="Running Functions"
                       tip="The maximum number of concurrently running functions in a given minute. This includes system functions used to power the Convex Dashboard."
-                    >
-                      <ChartForFunctionRate
-                        chartData={running}
-                        kind="functionConcurrency"
-                      />
-                    </HealthCard>
-                    <HealthCard
+                      chartData={running}
+                      chart="running-functions"
+                    />
+                    <ConcurrencyCard
                       title="Queued Functions"
                       tip="The maximum number of functions waiting to be ran in a given minute. Functions are queued when the concurrency limit has been reached. If a function is queued for too long, it will discarded."
-                    >
-                      <ChartForFunctionRate
-                        chartData={queued}
-                        kind="functionConcurrency"
-                      />
-                    </HealthCard>
+                      chartData={queued}
+                      chart="queued-functions"
+                    />
                     {activeSubscriptionsEnabled && <ActiveSubscriptions />}
                     <SubscriptionInvalidations />
                   </div>
@@ -202,5 +203,40 @@ export function DisclosureSection({
       </h4>
       {isOpen && <div>{children}</div>}
     </div>
+  );
+}
+
+function ConcurrencyCard({
+  title,
+  tip,
+  chartData,
+  chart,
+}: {
+  title: string;
+  tip: string;
+  chartData: ChartData | null | undefined;
+  /** Names the chart in local storage and analytics. */
+  chart: string;
+}) {
+  const [view, setView] = useChartView<StackableView>(chart, "lineChart");
+  return (
+    <HealthCard
+      title={title}
+      tip={tip}
+      action={
+        <ChartViewMenu
+          label={`${title} display options`}
+          options={STACKABLE_VIEW_OPTIONS}
+          value={view}
+          onChange={setView}
+        />
+      }
+    >
+      <ChartForFunctionRate
+        chartData={chartData}
+        kind="functionConcurrency"
+        stacked={view === "stackedArea"}
+      />
+    </HealthCard>
   );
 }

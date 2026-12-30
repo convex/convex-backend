@@ -76,9 +76,11 @@ function legendLabels(kind: Kind, keys: string[]) {
 export function ChartForFunctionRate({
   chartData,
   kind,
+  stacked = false,
 }: {
   chartData: ChartData | undefined | null;
   kind: Kind;
+  stacked?: boolean;
 }) {
   const deploys = useDeployMarkers();
 
@@ -115,6 +117,7 @@ export function ChartForFunctionRate({
         kind === "functionConcurrency" ||
         kind === "subscriptionInvalidations"
       }
+      stacked={stacked}
       deploys={deploys}
     />
   );
