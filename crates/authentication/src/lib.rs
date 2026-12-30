@@ -137,6 +137,26 @@ pub fn token_to_authorization_header(token: AuthenticationToken) -> anyhow::Resu
     }
 }
 
+/// The temporal claims of a JWT payload, in seconds since the Unix epoch.
+#[derive(Serialize, Deserialize)]
+struct TemporalClaims {
+    exp: Option<f64>,
+    nbf: Option<f64>,
+    iat: Option<f64>,
+}
+
+impl biscuit::CompactJson for TemporalClaims {}
+
+impl TemporalClaims {
+    fn in_range(&self) -> bool {
+        let max = chrono::DateTime::<chrono::Utc>::MAX_UTC.timestamp() as f64;
+        [self.exp, self.nbf, self.iat]
+            .into_iter()
+            .flatten()
+            .all(|timestamp| (0.0..max).contains(&timestamp))
+    }
+}
+
 /// Validate a token against a list of Convex auth providers.
 #[fastrace::trace]
 pub async fn validate_id_token<F, E>(
@@ -161,6 +181,19 @@ where
     // All tokens are JWTs, so start with that to pull out the issuer and audiences
     // to route the token to the correct provider.
     let (auth_info, token_issuer) = {
+        // Validate the temporal claims before parsing the rest of the payload.
+        let temporal_claims =
+            biscuit::jws::Compact::<TemporalClaims, biscuit::Empty>::new_encoded(&token_str.0)
+                .unverified_payload();
+        if !temporal_claims.is_ok_and(|claims| claims.in_range()) {
+            anyhow::bail!(ErrorMetadata::unauthenticated(
+                "InvalidAuthHeader",
+                "Could not parse JWT payload. Check that the token is a valid JWT format with \
+                 three base64-encoded parts separated by dots, and that any 'exp', 'nbf', and \
+                 'iat' claims are valid timestamps in seconds.",
+            ));
+        }
+
         let encoded_token = JWT::<biscuit::Empty, biscuit::Empty>::new_encoded(&token_str.0);
 
         // NB: A malicious token can at worst point us to the wrong provider, but then
