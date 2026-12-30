@@ -99,7 +99,7 @@ const meta = {
       </div>
     </Sheet>
   ),
-  parameters: { a11y: { test: "todo" } },
+  parameters: { a11y: { test: "error" } },
 } satisfies Meta<typeof CategoricalHeatmap>;
 
 export default meta;

@@ -1,11 +1,21 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { format } from "date-fns";
 import { useScrollFadeMask } from "@common/lib/useScrollFadeMask";
 import {
   FunctionRateHeatmapData,
   useTopKFunctionRateHeatmap,
 } from "@common/lib/appMetrics";
-import { FunctionNameOption } from "@common/elements/FunctionNameOption";
+import {
+  shortFunctionLabels,
+  shortLabelFunction,
+} from "@common/features/health/components/ShortFunctionLabel";
 import {
   displayName,
   functionIdentifierFromValue,
@@ -14,21 +24,28 @@ import { Tooltip } from "@ui/Tooltip";
 import { LoadingTransition } from "@ui/Loading";
 import { Spinner } from "@ui/Spinner";
 import { Button } from "@ui/Button";
+import {
+  CACHE_HIT_RATE_BUCKETS,
+  FAILURE_RATE_BUCKETS,
+  bucketOf,
+} from "@common/lib/charts/heatmapBuckets";
 
 export type CategoricalHeatmapKind = "cacheHitRate" | "failureRate";
 
-// 10-stop viridis ramp. Perceptually uniform and colorblind-safe.
+// 10 stops of viridis, which is perceptually uniform and colorblind-safe,
+// sampled from 0.15 to 0.9. The darkest purples are left out so low values
+// stand apart from the card background and from cells without data.
 const VIRIDIS_STOPS = [
-  "#440154",
-  "#481A6C",
-  "#472F7D",
-  "#404388",
-  "#38578C",
-  "#2E6B8E",
-  "#238E8D",
-  "#1E9E89",
-  "#4FB870",
-  "#B4DE2C",
+  "#44347E",
+  "#3D4D89",
+  "#33638D",
+  "#2A788E",
+  "#228D8C",
+  "#22A087",
+  "#33B47A",
+  "#56C566",
+  "#85D34A",
+  "#BDDF26",
 ] as const;
 
 type KindConfig = {
@@ -38,12 +55,14 @@ type KindConfig = {
   restLabel: (isRestOnly: boolean) => string;
   restAccessibleLabel: (isRestOnly: boolean) => string;
   accessibleMetricName: string;
-  // For cache hit rate, higher is better (0% = dark, 100% = light). For
-  // failure rate we invert so 0% = light (good) and 100% = dark (bad).
-  valueToRampIndex: (value: number) => number;
-  // Legend ends — "0%" on the left always, but which end is "good" flips.
-  legendLowLabel: string;
-  legendHighLabel: string;
+  // The upper bound (inclusive), in percent, of each of the ramp's 10
+  // buckets, from low values to high.
+  bucketUpperBounds: readonly number[];
+  // Higher is better for cache hit rate, so 100% gets the light end of the
+  // ramp; failure rate flips it so 0% is light.
+  higherIsBetter: boolean;
+  // Values labeled under the legend's color bar. Each is 0 or a bucket bound.
+  legendTicks: readonly number[];
   // Row sort direction: "worst first" means ascending for cache hit rate
   // (lowest hit % is worst) and descending for failure rate (highest fail %
   // is worst). `_rest` is sorted alongside the other rows by its own avg.
@@ -59,10 +78,9 @@ const KIND_CONFIG: Record<CategoricalHeatmapKind, KindConfig> = {
     restAccessibleLabel: (isRestOnly) =>
       isRestOnly ? "all queries" : "all other queries",
     accessibleMetricName: "cache hit rate",
-    valueToRampIndex: (v) =>
-      Math.min(VIRIDIS_STOPS.length - 1, Math.floor((v / 100) * 10)),
-    legendLowLabel: "0%",
-    legendHighLabel: "100%",
+    bucketUpperBounds: CACHE_HIT_RATE_BUCKETS,
+    higherIsBetter: true,
+    legendTicks: [0, 50, 100],
     sortDirection: "ascending",
   },
   failureRate: {
@@ -73,13 +91,18 @@ const KIND_CONFIG: Record<CategoricalHeatmapKind, KindConfig> = {
     restAccessibleLabel: (isRestOnly) =>
       isRestOnly ? "all functions" : "all other functions",
     accessibleMetricName: "failure rate",
-    valueToRampIndex: (v) =>
-      Math.min(VIRIDIS_STOPS.length - 1, Math.floor(((100 - v) / 100) * 10)),
-    legendLowLabel: "0%",
-    legendHighLabel: "100%",
+    bucketUpperBounds: FAILURE_RATE_BUCKETS,
+    higherIsBetter: false,
+    legendTicks: [0, 1, 5, 20, 100],
     sortDirection: "descending",
   },
 };
+
+function bucketColor(config: KindConfig, bucket: number) {
+  return VIRIDIS_STOPS[
+    config.higherIsBetter ? bucket : VIRIDIS_STOPS.length - 1 - bucket
+  ];
+}
 
 // Rows with no data (all null cells) sort last regardless of direction.
 function rowAvg(row: FunctionRateHeatmapData["rows"][number]): number | null {
@@ -222,16 +245,10 @@ export function CategoricalHeatmap({
   );
 }
 
-// Char-truncation bounds for function-name labels. Below MIN, names are too
-// short to be useful; above MAX, the column wastes space.
-const MIN_LABEL_CHARS = 8;
-const MAX_LABEL_CHARS = 28;
-// Upper bound for the width of a font-mono text-xs character, in px. Used
-// both to cap how many chars fit in the label budget and to size the label
-// column. Must slightly over-estimate real char width (~7.2px on macOS) so
-// the column is a touch wider than the rendered text and the outer
-// `truncate` doesn't clip the last character.
-const MONO_CHAR_PX = 7.5;
+// Width bounds for the label column, in px. Below MIN, names are too short
+// to be useful; above MAX, the column wastes space.
+const MIN_LABEL_PX = 60;
+const MAX_LABEL_PX = 210;
 // Minimum px we want to reserve for the cells column so the heatmap stays
 // readable even when function names are long.
 const MIN_CELLS_PX = 220;
@@ -250,6 +267,19 @@ function HeatmapGrid({
     () => sortRows(data.rows, config.sortDirection),
     [data.rows, config.sortDirection],
   );
+  const labels = useMemo(
+    () =>
+      shortFunctionLabels(
+        data.rows
+          .filter(({ key }) => key !== "_rest")
+          .map(({ key }) => shortLabelFunction(key)),
+        "left",
+      ),
+    [data.rows],
+  );
+  const restLabel = data.rows.some(({ key }) => key === "_rest")
+    ? config.restLabel(isRestOnly)
+    : null;
   // "View more" sits in the time-axis row's label slot so showing the button
   // doesn't cost us a data row.
   const showViewMore = Boolean(onViewMore);
@@ -265,16 +295,24 @@ function HeatmapGrid({
       : 0;
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const [maxChars, setMaxChars] = useState(MAX_LABEL_CHARS);
+  const [labelBudgetPx, setLabelBudgetPx] = useState(MAX_LABEL_PX);
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return undefined;
     const observer = new ResizeObserver(([entry]) => {
-      const width = entry.contentRect.width;
-      const labelBudget = Math.max(0, width - MIN_CELLS_PX);
-      const chars = Math.floor(labelBudget / MONO_CHAR_PX);
-      setMaxChars(Math.max(MIN_LABEL_CHARS, Math.min(MAX_LABEL_CHARS, chars)));
+      setLabelBudgetPx(Math.max(0, entry.contentRect.width - MIN_CELLS_PX));
     });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const [widestLabelPx, setWidestLabelPx] = useState(MAX_LABEL_PX);
+  // Observed rather than measured once, so the column widens when the web
+  // font finishes loading.
+  useLayoutEffect(() => {
+    const el = measureRef.current;
+    if (!el) return undefined;
+    const observer = new ResizeObserver(() => setWidestLabelPx(el.offsetWidth));
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
@@ -298,14 +336,32 @@ function HeatmapGrid({
   // Rows and the timestamp row live in separate grids so only the rows can
   // scroll. Both grids use the same fixed label-column width so their cells
   // columns line up — an `auto` column would size independently per grid.
-  const labelColumnPx = maxChars * MONO_CHAR_PX;
+  // The extra pixel keeps the outer `truncate` from clipping the widest
+  // label's last character to subpixel rounding.
+  const labelColumnPx = Math.max(
+    MIN_LABEL_PX,
+    Math.min(MAX_LABEL_PX, labelBudgetPx, widestLabelPx + 1),
+  );
   const gridColumns = `${labelColumnPx}px minmax(0, 1fr)`;
 
   return (
     <div
       ref={containerRef}
-      className="flex size-full flex-col gap-1 px-2 pt-1 pb-2"
+      className="relative flex size-full flex-col gap-1 px-2 pt-1 pb-2"
     >
+      <div
+        ref={measureRef}
+        aria-hidden
+        inert
+        className="invisible absolute top-0 left-0 flex h-0 w-max flex-col overflow-hidden text-xs"
+      >
+        {[...labels].map(([key, { label }]) => (
+          <div key={key} className="flex w-max">
+            {label}
+          </div>
+        ))}
+        {restLabel && <span className="w-max">{restLabel}</span>}
+      </div>
       <div
         ref={scrollRef}
         className="scrollbar flex scrollbar-gutter-stable flex-col overflow-y-auto pr-1"
@@ -321,7 +377,7 @@ function HeatmapGrid({
               row={row}
               isRestOnly={isRestOnly}
               bucketDurationMs={bucketDurationMs}
-              maxChars={maxChars}
+              label={labels.get(row.key)?.label}
               config={config}
             />
           ))}
@@ -364,13 +420,13 @@ function HeatmapRow({
   row,
   isRestOnly,
   bucketDurationMs,
-  maxChars,
+  label,
   config,
 }: {
   row: FunctionRateHeatmapData["rows"][number];
   isRestOnly: boolean;
   bucketDurationMs: number;
-  maxChars: number;
+  label: ReactNode;
   config: KindConfig;
 }) {
   const accessibleLabel =
@@ -379,15 +435,15 @@ function HeatmapRow({
       : displayName(functionIdentifierFromValue(row.key).identifier);
   return (
     <>
-      <div className="truncate text-left font-mono text-xs text-content-secondary">
+      <div className="truncate text-left text-xs text-content-secondary">
         {row.key === "_rest" ? (
           <span>{config.restLabel(isRestOnly)}</span>
         ) : (
-          <FunctionNameOption label={row.key} maxChars={maxChars} />
+          label
         )}
       </div>
       <div
-        role="row"
+        role="group"
         aria-label={`${config.tooltipLabel} for ${accessibleLabel}`}
         className="flex items-center gap-0.5"
       >
@@ -419,10 +475,6 @@ function Cell({
   bucketDurationMs: number;
   config: KindConfig;
 }) {
-  const background =
-    value === null
-      ? "var(--background-tertiary)"
-      : VIRIDIS_STOPS[config.valueToRampIndex(value)];
   const endTime = new Date(time.getTime() + bucketDurationMs);
   const range =
     bucketDurationMs > 0
@@ -445,9 +497,11 @@ function Cell({
       : `${accessibleLabel}, ${range}: ${config.accessibleMetricName} ${formattedValue}%`;
 
   return (
+    // Beside the cell so it doesn't cover the rows below. It flips to the left
+    // near the viewport's edge.
     <Tooltip
       tip={tip}
-      side="bottom"
+      side="right"
       asChild
       className="flex-1"
       contentClassName="pointer-events-none"
@@ -455,7 +509,20 @@ function Cell({
     >
       <div
         role="img"
-        style={{ background, height: 22, borderRadius: 1 }}
+        // Cells without data are outlined, so they don't read as a low value.
+        className={
+          value === null
+            ? "ring-1 ring-content-tertiary/40 ring-inset"
+            : undefined
+        }
+        style={{
+          background:
+            value === null
+              ? undefined
+              : bucketColor(config, bucketOf(config.bucketUpperBounds, value)),
+          height: 22,
+          borderRadius: 1,
+        }}
         aria-label={ariaLabel}
       />
     </Tooltip>
@@ -463,36 +530,51 @@ function Cell({
 }
 
 function Legend({ config }: { config: KindConfig }) {
+  const { bucketUpperBounds, legendTicks } = config;
+  const position = (tick: number) =>
+    tick === 0
+      ? 0
+      : (bucketUpperBounds.indexOf(tick) + 1) / bucketUpperBounds.length;
   return (
     <div
       role="img"
-      aria-label={`Color scale for ${config.accessibleMetricName}, ranging from ${config.legendLowLabel} to ${config.legendHighLabel}`}
-      className="flex items-center gap-2 text-[11px] text-content-secondary"
+      aria-label={`Color scale for ${config.accessibleMetricName}, from 0% to 100%`}
+      className="flex items-start gap-2 text-[11px] text-content-secondary"
     >
-      <span className="shrink-0">{config.legendLabel}</span>
-      <span className="shrink-0" aria-hidden="true">
-        {config.legendLowLabel}
-      </span>
-      <div
-        aria-hidden="true"
-        className="flex h-3 w-full max-w-[220px] overflow-hidden rounded-sm"
-      >
-        {(() => {
-          // The legend bar shows the color ramp aligned with the low/high
-          // labels. For failure rate the mapping is inverted, so reverse
-          // the ramp visually too.
-          const stops =
-            config.valueToRampIndex(100) === VIRIDIS_STOPS.length - 1
-              ? VIRIDIS_STOPS
-              : [...VIRIDIS_STOPS].reverse();
-          return stops.map((color, i) => (
-            <div key={i} className="flex-1" style={{ background: color }} />
-          ));
-        })()}
+      <span className="shrink-0 leading-3">{config.legendLabel}</span>
+      <div aria-hidden="true" className="w-full max-w-[220px] pb-4">
+        <div className="flex h-3 overflow-hidden rounded-sm">
+          {bucketUpperBounds.map((_, bucket) => (
+            <div
+              key={bucket}
+              className="flex-1"
+              style={{ background: bucketColor(config, bucket) }}
+            />
+          ))}
+        </div>
+        <div className="relative">
+          {legendTicks.map((tick) => {
+            const at = position(tick);
+            return (
+              <span
+                key={tick}
+                className="absolute top-0.5"
+                style={{
+                  left: `${at * 100}%`,
+                  transform:
+                    at === 0
+                      ? undefined
+                      : at === 1
+                        ? "translateX(-100%)"
+                        : "translateX(-50%)",
+                }}
+              >
+                {tick}%
+              </span>
+            );
+          })}
+        </div>
       </div>
-      <span className="shrink-0" aria-hidden="true">
-        {config.legendHighLabel}
-      </span>
     </div>
   );
 }
