@@ -578,12 +578,12 @@ export function useFunctionTester({
   );
   const disabled = hasError || isInvalidObject || !!impersonatedUserError;
 
-  const client = reactClient?.sync as BaseConvexClient;
-
   const onSubmit = useCallback(() => {
-    if (!moduleFunction || !client) {
+    if (!moduleFunction || !reactClient) {
       return { requestFilter: null, runFunctionPromise: null };
     }
+    // Accessing `sync` opens the WebSocket, so wait until a function is run.
+    const client = reactClient.sync as BaseConvexClient;
     const requestFilter = {
       clientRequestCounter: client.nextRequestId,
       sessionId: client.sessionId,
@@ -608,7 +608,7 @@ export function useFunctionTester({
       requestFilter,
       runFunctionPromise,
     };
-  }, [client, moduleFunction, parameters]);
+  }, [reactClient, moduleFunction, parameters]);
 
   const isInComponent = !!moduleFunction?.componentPath;
   const { button, result: functionResult } = useFunctionResult({

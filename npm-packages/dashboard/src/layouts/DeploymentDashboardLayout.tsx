@@ -4,6 +4,7 @@ import { useProjectDeployment } from "api/deployments";
 import { useTeamEntitlements } from "api/teams";
 import { useCurrentProject } from "api/projects";
 import { useAccessToken } from "hooks/useServerSideData";
+import { useReportCanonicalCloudUrl } from "hooks/useCanonicalCloudUrl";
 import { useRouter } from "next/router";
 import { JSX, useEffect } from "react";
 import { usePostHog } from "hooks/usePostHog";
@@ -58,6 +59,7 @@ function CurrentDeploymentDashboardLayoutWhenLoggedIn({
   return (
     <WaitForDeploymentApi>
       <GoogleAnalytics />
+      <ReportCanonicalCloudUrl />
       <LaunchDarklyWithDeployment>
         <CommonDeploymentDashboardLayout
           auditLogsEnabled={auditLogsEnabled}
@@ -69,6 +71,12 @@ function CurrentDeploymentDashboardLayoutWhenLoggedIn({
       </LaunchDarklyWithDeployment>
     </WaitForDeploymentApi>
   );
+}
+
+function ReportCanonicalCloudUrl() {
+  const { query } = useRouter();
+  useReportCanonicalCloudUrl(query.deploymentName?.toString());
+  return null;
 }
 
 function LaunchDarklyWithDeployment({

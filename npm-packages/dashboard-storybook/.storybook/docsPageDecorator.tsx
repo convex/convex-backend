@@ -70,7 +70,6 @@ import {
 import { LocalDevCallout } from "../../dashboard-common/src/elements/LocalDevCallout";
 import { PlatformDeploymentResponse } from "@convex-dev/platform/managementApi";
 import { CloudDisconnectOverlay } from "../../dashboard-common/src/features/disconnectOverlay/CloudDisconnectOverlay";
-import { DeploymentProvider } from "../../dashboard/src/providers/DeploymentProvider";
 import { mockConvexReactClient } from "../../dashboard-common/src/lib/mockConvexReactClient";
 import udfs from "../../dashboard-common/src/udfs";
 import { ConvexProvider } from "convex/react";
@@ -447,10 +446,6 @@ export const docsPageDecorator: DecoratorFunction<ReactRenderer> = (
     hadError: false,
   });
 
-  // DeploymentProvider normally creates a real ConvexReactClient that opens a
-  // WebSocket connection. Replace the real provider chain with a lightweight
-  // ConvexProvider backed by a mock client so the components inside (e.g.
-  // DeploymentDomainInfo) can still call useQuery without hitting a real backend.
   const mockClient = mockConvexReactClient()
     .registerQueryFake(
       udfs.convexCloudUrl.default,
@@ -480,9 +475,6 @@ export const docsPageDecorator: DecoratorFunction<ReactRenderer> = (
     .registerQueryFake(udfs.fileStorageV2.numFiles, () => 0)
     .registerQueryFake(udfs.tableSize.sizeOfAllTables, () => 0);
   docsPageParams?.registerQueryFakes?.(mockClient);
-  mocked(DeploymentProvider).mockImplementation(({ children }) => (
-    <ConvexProvider client={mockClient}>{children}</ConvexProvider>
-  ));
   const mockConnectedDeployment = {
     deployment: {
       client: mockClient,

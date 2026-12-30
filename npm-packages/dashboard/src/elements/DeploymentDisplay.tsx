@@ -21,7 +21,7 @@ import { PlatformDeploymentResponse } from "@convex-dev/platform/managementApi";
 import { ProjectDetails } from "generatedApi";
 import { Button } from "@ui/Button";
 import { useCurrentProject } from "api/projects";
-import { useContext, useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect } from "react";
 import {
   useCommandPaletteAnchor,
   useCommandPaletteOpen,
@@ -34,13 +34,10 @@ import {
 } from "@common/lib/deploymentContext";
 import { deploymentTypeColorClasses } from "@common/lib/deploymentTypeColorClasses";
 import { useListVanityDomains } from "api/vanityDomains";
-import { useQuery } from "convex/react";
-import udfs from "@common/udfs";
-import { DeploymentProvider } from "providers/DeploymentProvider";
-import { DeploymentInfoContext } from "@common/lib/deploymentContext";
+import { useCanonicalCloudUrl } from "hooks/useCanonicalCloudUrl";
 import { useContainerWidth } from "../hooks/useContainerWidth";
 
-function DeploymentDomainInfo({
+function DeploymentLabelWrapper({
   deployment,
   whoseName,
 }: {
@@ -48,23 +45,14 @@ function DeploymentDomainInfo({
   whoseName: string | null;
 }) {
   const team = useCurrentTeam();
-  const deploymentInfo = useContext(DeploymentInfoContext);
-  const canViewData =
-    deploymentInfo?.useIsOperationAllowed("ViewData") ?? false;
   const hasEntitlement = !!useTeamEntitlements(team?.id)?.customDomainsEnabled;
   const domains = useListVanityDomains(
-    hasEntitlement ? deployment?.name : undefined,
+    hasEntitlement ? deployment.name : undefined,
   );
   const vanityCloudDomains = domains?.filter(
     (d) => d.requestDestination === "convexCloud",
   );
-  // Skip the system UDF when the member can't view data; otherwise the
-  // query throws and the error escapes React's error boundary on the
-  // next WebSocket notify (uncatchable in userland).
-  const canonicalCloudUrl = useQuery(
-    udfs.convexCloudUrl.default,
-    canViewData ? undefined : "skip",
-  );
+  const canonicalCloudUrl = useCanonicalCloudUrl(deployment.name);
   const vanityDomain =
     vanityCloudDomains?.find((d) => d.domain === canonicalCloudUrl) ||
     vanityCloudDomains?.[0];
@@ -76,27 +64,6 @@ function DeploymentDomainInfo({
         vanityDomain?.verificationTime ? vanityDomain.domain : undefined
       }
     />
-  );
-}
-
-function DeploymentLabelWrapper({
-  deployment,
-  whoseName,
-  deploymentName,
-}: {
-  deployment: PlatformDeploymentResponse;
-  whoseName: string | null;
-  deploymentName: string;
-}) {
-  return (
-    <DeploymentProvider
-      deploymentName={deploymentName}
-      deploymentUrl={
-        deployment.kind === "cloud" ? deployment.deploymentUrl : undefined
-      }
-    >
-      <DeploymentDomainInfo deployment={deployment} whoseName={whoseName} />
-    </DeploymentProvider>
   );
 }
 
@@ -169,11 +136,7 @@ export function DeploymentDisplay({ project }: { project: ProjectDetails }) {
       />
     ) : null
   ) : !isDoneLoading ? null : (
-    <DeploymentLabelWrapper
-      deployment={deployment}
-      whoseName={whoseName}
-      deploymentName={deployment.name}
-    />
+    <DeploymentLabelWrapper deployment={deployment} whoseName={whoseName} />
   );
 }
 
