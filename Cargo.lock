@@ -862,6 +862,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5161fb43cb8f231f06983cb2b8f9ee9cee14be0b1356d8383398cc0f312800d1"
 
 [[package]]
+name = "asyncband"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "68f8c3aee04858b8465f8ff6877f5fc2cbc9a56125b13963eb69e3e3ff93200c"
+
+[[package]]
 name = "atoi"
 version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4311,24 +4317,24 @@ dependencies = [
 
 [[package]]
 name = "fastrace"
-version = "0.7.19"
+version = "0.7.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dcef89a7c5b37f7c13551af01f509cbd5d32a8644c27423623639eb923cc2973"
+checksum = "cd1571536d03e8ce27c0cb17bfe3b6afd3c2076f2c7e2fac12a637a197a16bf1"
 dependencies = [
+ "asyncband 0.9.0",
  "fastant",
  "fastrace-macro",
  "parking_lot",
  "pin-project",
  "rand 0.10.2",
- "rtrb",
  "serde",
 ]
 
 [[package]]
 name = "fastrace-macro"
-version = "0.7.19"
+version = "0.7.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2f1fdb97ada2fde7912c9cab29b560d550ccc467ca1f39c952ce4b05f8d152b3"
+checksum = "f0caeed82205d3a938fa355a6d5fb47e1bbd70d31e651b8b45e0206b199ee4f7"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -9687,12 +9693,6 @@ dependencies = [
  "num-traits",
  "smallvec",
 ]
-
-[[package]]
-name = "rtrb"
-version = "0.3.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fae8ee26b0371a29a77d2b2d6b3ae13aa81def6f9bf1b1b92a32d279a5e709b7"
 
 [[package]]
 name = "runtime"

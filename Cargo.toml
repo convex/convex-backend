@@ -82,7 +82,7 @@ errors = { path = "crates/errors" }
 event-listener = "5.3.1"
 events = { path = "crates/events" }
 exports = { path = "crates/exports" }
-fastrace = { version = "0.7", features = [ "enable" ] }
+fastrace = { version = "0.7.20", features = [ "enable" ] }
 fastrand = "2.3.0"
 file_storage = { path = "crates/file_storage" }
 fivetran_common = { path = "crates/fivetran_common" }
