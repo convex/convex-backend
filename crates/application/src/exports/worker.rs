@@ -28,7 +28,6 @@ use errors::ErrorMetadataAnyhowExt as _;
 use exports::{
     interface::ExportProvider,
     ExportComponents,
-    FILE_STORAGE_EXPORT_TOO_LARGE_SHORT_MSG,
 };
 use futures::{
     Future,
@@ -184,12 +183,9 @@ impl<RT: Runtime> ExportWorker<RT> {
                         tracing::info!("Export {} canceled", export.id());
                         return Ok(());
                     }
-                    if e.short_msg() == FILE_STORAGE_EXPORT_TOO_LARGE_SHORT_MSG {
+                    if e.is_deterministic_user_error() {
                         log_export_failed(&e);
-                        tracing::warn!(
-                            "Export {} failed because its file storage exceeded the limit",
-                            export.id()
-                        );
+                        tracing::warn!(error = %e.user_facing_message(), "Export {} failed", export.id());
                         if let Err(e) = self.mark_failed(export.id().to_owned()).await {
                             if e.is::<ExportCanceled>() {
                                 tracing::info!("Export {} canceled", export.id());
@@ -340,6 +336,7 @@ impl<RT: Runtime> ExportWorker<RT> {
                     {
                         Ok(Some(result)) => return Ok(result),
                         Ok(None) => {},
+                        Err(err) if err.is_deterministic_user_error() => return Err(err),
                         Err(mut err) => {
                             report_error(&mut err).await;
                         },
