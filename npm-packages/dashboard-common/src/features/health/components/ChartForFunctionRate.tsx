@@ -11,9 +11,14 @@ import {
 } from "@common/lib/charts/metricFormats";
 import {
   displayName,
-  functionIdentifierFromValue,
   functionIdentifierValue,
 } from "@common/lib/functions/generateFileTree";
+import {
+  type ShortFunctionLabelInfo,
+  type ShortLabelFunction,
+  shortFunctionLabels,
+  shortLabelFunction,
+} from "@common/features/health/components/ShortFunctionLabel";
 
 type Kind =
   | "cacheHitRate"
@@ -78,26 +83,33 @@ function seriesLabel(kind: Kind, key: string, seriesCount: number) {
   }
 }
 
-// The function's full name when `seriesLabel` truncates it or hides its
-// component path behind an icon.
-function seriesFullName(kind: Kind, key: string) {
-  if (key === "_rest") return undefined;
-  let value = key;
-  if (kind === "subscriptionInvalidations") {
-    const lastColon = key.lastIndexOf(":");
-    if (lastColon === -1) return undefined;
-    value = functionIdentifierValue(key.substring(0, lastColon));
-  } else if (
+// Short legend labels; the tooltip and the label's hover keep the full name.
+function legendLabels(kind: Kind, keys: string[]) {
+  if (
     kind !== "functionCalls" &&
     kind !== "failureRate" &&
-    kind !== "cacheHitRate"
+    kind !== "cacheHitRate" &&
+    kind !== "subscriptionInvalidations"
   ) {
-    return undefined;
+    return new Map<string, ShortFunctionLabelInfo>();
   }
-  const { identifier, componentPath } = functionIdentifierFromValue(value);
-  const name = displayName(identifier);
-  if (componentPath) return `${componentPath}/${name}`;
-  return name.length > LABEL_MAX_CHARS ? name : undefined;
+  const functions = keys
+    .filter((key) => key !== "_rest")
+    .flatMap((key): ShortLabelFunction[] => {
+      if (kind === "subscriptionInvalidations") {
+        const lastColon = key.lastIndexOf(":");
+        if (lastColon === -1) return [];
+        return [
+          {
+            key,
+            displayName: displayName(key.substring(0, lastColon)),
+            table: key.substring(lastColon + 1),
+          },
+        ];
+      }
+      return [shortLabelFunction(key)];
+    });
+  return shortFunctionLabels(functions);
 }
 
 export function ChartForFunctionRate({
@@ -119,6 +131,10 @@ export function ChartForFunctionRate({
       </div>
     );
   }
+  const shortLabels = legendLabels(
+    kind,
+    chartData.lineKeys.map(({ key }) => key),
+  );
   return (
     <MetricsLineChart
       data={chartData.data}
@@ -129,7 +145,8 @@ export function ChartForFunctionRate({
           kind === "activeSubscriptions"
             ? name
             : seriesLabel(kind, key, chartData.lineKeys.length),
-        fullName: seriesFullName(kind, key),
+        legendLabel: shortLabels.get(key)?.label,
+        fullName: shortLabels.get(key)?.tip,
       }))}
       metricFormat={FORMAT_BY_KIND[kind]}
       showTotal={

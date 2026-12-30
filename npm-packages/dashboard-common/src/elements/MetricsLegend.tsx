@@ -77,12 +77,12 @@ export function MetricsLegend({
         inert
         className="invisible absolute top-0 left-0 flex h-0 w-max overflow-hidden"
       >
-        {series.map(({ key, color, label }) => (
+        {series.map(({ key, color, label, legendLabel }) => (
           <LegendItem
             key={key}
             data-legend-item
             color={color}
-            label={label}
+            label={legendLabel ?? label}
             isHidden={hidden.has(key)}
           />
         ))}
@@ -93,11 +93,11 @@ export function MetricsLegend({
         className="-mx-1 flex h-5 min-w-0 items-center gap-1 overflow-hidden"
         onMouseLeave={() => onHover(null)}
       >
-        {shown.map(({ key, color, label }, i) => (
+        {shown.map(({ key, color, label, legendLabel }, i) => (
           <LegendItem
             key={key}
             color={color}
-            label={label}
+            label={legendLabel ?? label}
             className={i === shown.length - 1 ? "min-w-0 shrink" : "shrink-0"}
             {...itemProps(key)}
           />
@@ -115,7 +115,7 @@ export function MetricsLegend({
             )}
           >
             <div onMouseLeave={() => onHover(null)}>
-              {overflow.map(({ key, color, label, fullName }) => (
+              {overflow.map(({ key, color, label, legendLabel, fullName }) => (
                 // The whole item triggers the full name's tooltip, so labels'
                 // own tooltips don't take pointer events here.
                 <Tooltip
@@ -127,8 +127,8 @@ export function MetricsLegend({
                 >
                   <LegendItem
                     color={color}
-                    label={label}
-                    className="h-7 w-full max-w-none px-3 **:pointer-events-none hover:bg-background-tertiary"
+                    label={legendLabel ?? label}
+                    className="h-7 w-full max-w-none px-3 **:pointer-events-none"
                     {...itemProps(key)}
                   />
                 </Tooltip>
@@ -161,11 +161,11 @@ function LegendItem({
       type="button"
       aria-pressed={!isHidden}
       className={cn(
-        "flex h-5 max-w-48 items-center gap-1.5 rounded-sm px-1 whitespace-nowrap transition-colors select-none focus-visible:ring-1 focus-visible:ring-border-selected focus-visible:ring-inset",
+        "flex h-5 max-w-48 items-center gap-1.5 rounded-sm px-1 whitespace-nowrap transition-colors select-none hover:bg-background-hover focus-visible:ring-1 focus-visible:ring-border-selected focus-visible:ring-inset",
         isHidden
           ? "text-content-tertiary **:text-content-tertiary"
-          : "text-content-secondary hover:text-content-primary",
-        isHovered && "text-content-primary",
+          : "text-content-primary",
+        isHovered && "bg-background-hover",
         className,
       )}
       {...props}
@@ -196,7 +196,7 @@ function MoreButton({
       type="button"
       aria-label={`${count} more series`}
       className={cn(
-        "-ml-0.5 flex h-5 shrink-0 items-center gap-0.5 rounded-sm px-1.5 font-medium whitespace-nowrap tabular-nums transition-colors outline-none hover:bg-background-tertiary hover:text-content-primary data-focus:ring-1 data-focus:ring-border-selected data-focus:ring-inset",
+        "-ml-0.5 flex h-5 shrink-0 items-center gap-0.5 rounded-sm px-1.5 font-medium whitespace-nowrap tabular-nums transition-colors outline-none hover:bg-background-hover hover:text-content-primary data-focus:ring-1 data-focus:ring-border-selected data-focus:ring-inset",
         open
           ? "bg-background-tertiary text-content-primary"
           : "text-content-secondary",

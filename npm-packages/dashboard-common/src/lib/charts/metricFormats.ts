@@ -5,7 +5,9 @@ export type MetricsSeries = {
   key: string;
   color: string;
   label: ReactNode;
-  /** The full name, shown beside the legend's overflow menu, when `label` shortens it. */
+  /** A shorter label for the legend, which has less room than the tooltip. */
+  legendLabel?: ReactNode;
+  /** The full name, shown beside the legend's overflow menu, when the legend label shortens it. */
   fullName?: string;
 };
 
