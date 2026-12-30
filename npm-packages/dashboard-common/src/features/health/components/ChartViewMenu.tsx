@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { CheckIcon, MixerVerticalIcon } from "@radix-ui/react-icons";
+import { MixerVerticalIcon } from "@radix-ui/react-icons";
 import { Menu, MenuItem } from "@ui/Menu";
 import { DeploymentInfoContext } from "@common/lib/deploymentContext";
 import { useGlobalLocalStorage } from "@common/lib/useGlobalLocalStorage";
@@ -30,14 +30,11 @@ export function ChartViewMenu<T extends string>({
       }}
     >
       {options.map((option) => (
-        <MenuItem key={option.value} action={() => onChange(option.value)}>
-          <CheckIcon
-            className={
-              value === option.value
-                ? "text-content-primary"
-                : "text-transparent"
-            }
-          />
+        <MenuItem
+          key={option.value}
+          action={() => onChange(option.value)}
+          checked={value === option.value}
+        >
           {option.label}
         </MenuItem>
       ))}

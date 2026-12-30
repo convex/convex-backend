@@ -1,5 +1,6 @@
 import { omit } from "lodash-es";
 import { ReactNode, useState } from "react";
+import { CheckIcon } from "@radix-ui/react-icons";
 import {
   Menu as HeadlessMenu,
   MenuButton as HeadlessMenuButton,
@@ -104,6 +105,7 @@ export function MenuItem({
   tip,
   tipSide,
   shortcut,
+  checked,
 }: {
   variant?: "default" | "danger";
   children: ReactNode;
@@ -111,6 +113,11 @@ export function MenuItem({
   tip?: ReactNode;
   tipSide?: TooltipSide;
   shortcut?: Key[];
+  /**
+   * Makes the item one of a set of choices, marked with a check when it's the
+   * chosen one.
+   */
+  checked?: boolean;
 } & (
   | {
       action: () => void;
@@ -138,7 +145,16 @@ export function MenuItem({
           disabled={disabled}
           {...actionProp}
         >
+          {checked !== undefined && (
+            <CheckIcon
+              aria-hidden
+              className={checked ? "text-content-primary" : "text-transparent"}
+            />
+          )}
           {children}
+          {/* Headless UI fixes the item's role to "menuitem", which can't
+              carry aria-checked, so the check is spelled out instead. */}
+          {checked && <span className="sr-only">(selected)</span>}
           {shortcut && (
             <KeyboardShortcut
               value={shortcut}
