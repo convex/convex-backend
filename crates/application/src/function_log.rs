@@ -1735,17 +1735,20 @@ impl<RT: Runtime> FunctionExecutionLog<RT> {
         &self,
         cursor: Option<CursorMs>,
     ) -> (Option<UdfMetricSummary>, Option<CursorMs>) {
-        let inner = self.inner.lock();
-        let new_cursor = inner.log.back().map(|(ts, _)| *ts);
-
-        let first_entry_ix = inner.log.partition_point(|(ts, _)| Some(*ts) <= cursor);
-        if first_entry_ix >= inner.log.len() {
+        let (parts, new_cursor) = {
+            let inner = self.inner.lock();
+            let new_cursor = inner.log.back().map(|(ts, _)| *ts);
+            (
+                inner.parts_after(cursor.unwrap_or(f64::NEG_INFINITY)),
+                new_cursor,
+            )
+        };
+        if parts.is_empty() {
             return (None, new_cursor);
         }
         let mut summary = UdfMetricSummary::default();
-        for i in first_entry_ix..inner.log.len() {
-            let (_, entry) = &inner.log[i];
-            let FunctionExecutionPart::Completion(entry) = entry else {
+        for part in &parts {
+            let FunctionExecutionPart::Completion(entry) = &**part else {
                 continue;
             };
             let function_summary = summary
@@ -1772,23 +1775,18 @@ impl<RT: Runtime> FunctionExecutionLog<RT> {
         (Some(summary), new_cursor)
     }
 
-    pub async fn stream(&self, cursor: CursorMs) -> (Vec<FunctionExecution>, CursorMs) {
+    /// Waits until the log has entries after `cursor`. Copying an execution
+    /// takes about a microsecond and there can be a thousand of them, so
+    /// callers copy what they need from the shared entries after this has
+    /// released the lock.
+    async fn next_parts(&self, cursor: CursorMs) -> (Vec<Arc<FunctionExecutionPart>>, CursorMs) {
         loop {
             let rx = {
                 let mut inner = self.inner.lock();
-                let first_entry_ix = inner.log.partition_point(|(ts, _)| *ts <= cursor);
-                if first_entry_ix < inner.log.len() {
-                    let entries = (first_entry_ix..inner.log.len())
-                        .map(|i| &inner.log[i])
-                        .filter_map(|(_, entry)| match entry {
-                            FunctionExecutionPart::Completion(completion) => {
-                                Some(completion.clone())
-                            },
-                            _ => None,
-                        })
-                        .collect();
+                let parts = inner.parts_after(cursor);
+                if !parts.is_empty() {
                     let (new_cursor, _) = inner.log.back().unwrap();
-                    return (entries, *new_cursor);
+                    return (parts, *new_cursor);
                 }
                 let (tx, rx) = oneshot::channel();
                 inner.log_waiters.push(tx);
@@ -1798,40 +1796,38 @@ impl<RT: Runtime> FunctionExecutionLog<RT> {
         }
     }
 
+    pub async fn stream(&self, cursor: CursorMs) -> (Vec<FunctionExecution>, CursorMs) {
+        let (parts, new_cursor) = self.next_parts(cursor).await;
+        let executions = parts
+            .iter()
+            .filter_map(|part| match &**part {
+                FunctionExecutionPart::Completion(completion) => Some(completion.clone()),
+                FunctionExecutionPart::Progress(_) => None,
+            })
+            .collect();
+        (executions, new_cursor)
+    }
+
     pub async fn stream_parts(&self, cursor: CursorMs) -> (Vec<FunctionExecutionPart>, CursorMs) {
-        loop {
-            let rx = {
-                let mut inner = self.inner.lock();
-                let first_entry_ix = inner.log.partition_point(|(ts, _)| *ts <= cursor);
-                if first_entry_ix < inner.log.len() {
-                    let entries = (first_entry_ix..inner.log.len())
-                        .map(|i| &inner.log[i])
-                        .map(|(_, entry)| match entry {
-                            FunctionExecutionPart::Completion(c) => {
-                                let with_stripped_log_lines = match c.udf_type {
-                                    UdfType::Query | UdfType::Mutation | UdfType::Init => c.clone(),
-                                    UdfType::Action | UdfType::HttpAction => {
-                                        let mut cloned = c.clone();
-                                        cloned.log_lines = vec![].into();
-                                        cloned
-                                    },
-                                };
-                                FunctionExecutionPart::Completion(with_stripped_log_lines)
-                            },
-                            FunctionExecutionPart::Progress(c) => {
-                                FunctionExecutionPart::Progress(c.clone())
-                            },
-                        })
-                        .collect();
-                    let (new_cursor, _) = inner.log.back().unwrap();
-                    return (entries, *new_cursor);
-                }
-                let (tx, rx) = oneshot::channel();
-                inner.log_waiters.push(tx);
-                rx
-            };
-            let _ = rx.await;
-        }
+        let (parts, new_cursor) = self.next_parts(cursor).await;
+        let parts = parts
+            .iter()
+            .map(|part| match &**part {
+                FunctionExecutionPart::Completion(c) => {
+                    let with_stripped_log_lines = match c.udf_type {
+                        UdfType::Query | UdfType::Mutation | UdfType::Init => c.clone(),
+                        UdfType::Action | UdfType::HttpAction => {
+                            let mut cloned = c.clone();
+                            cloned.log_lines = vec![].into();
+                            cloned
+                        },
+                    };
+                    FunctionExecutionPart::Completion(with_stripped_log_lines)
+                },
+                FunctionExecutionPart::Progress(c) => FunctionExecutionPart::Progress(c.clone()),
+            })
+            .collect();
+        (parts, new_cursor)
     }
 
     pub fn latest_cursor(&self) -> CursorMs {
@@ -2115,7 +2111,7 @@ fn cache_hit_percentage(hits: Option<f64>, misses: Option<f64>) -> Option<f64> {
 struct Inner<RT: Runtime> {
     rt: RT,
 
-    log: WithHeapSize<VecDeque<(CursorMs, FunctionExecutionPart)>>,
+    log: WithHeapSize<VecDeque<(CursorMs, Arc<FunctionExecutionPart>)>>,
     num_execution_completions: usize,
     log_waiters: WithHeapSize<Vec<oneshot::Sender<()>>>,
     log_manager: Arc<dyn LogSender>,
@@ -2177,12 +2173,16 @@ impl<RT: Runtime> Inner<RT> {
 
         self.record_recent_error(&execution);
 
-        self.log
-            .push_back((next_time, FunctionExecutionPart::Completion(execution)));
+        self.log.push_back((
+            next_time,
+            Arc::new(FunctionExecutionPart::Completion(execution)),
+        ));
         self.num_execution_completions += 1;
         while self.num_execution_completions > *knobs::MAX_UDF_EXECUTION {
             let front = self.log.pop_front();
-            if let Some((_, FunctionExecutionPart::Completion(_))) = front {
+            if let Some((_, part)) = front
+                && let FunctionExecutionPart::Completion(_) = *part
+            {
                 self.num_execution_completions -= 1;
             }
         }
@@ -2190,6 +2190,13 @@ impl<RT: Runtime> Inner<RT> {
             let _ = waiter.send(());
         }
         Ok(())
+    }
+
+    fn parts_after(&self, cursor: CursorMs) -> Vec<Arc<FunctionExecutionPart>> {
+        let start = self.log.partition_point(|(ts, _)| *ts <= cursor);
+        (start..self.log.len())
+            .map(|i| self.log[i].1.clone())
+            .collect()
     }
 
     fn record_recent_error(&mut self, execution: &FunctionExecution) {
@@ -2293,8 +2300,10 @@ impl<RT: Runtime> Inner<RT> {
 
         let log_events = progress.console_log_events();
         self.log_manager.send_logs(log_events);
-        self.log
-            .push_back((next_time, FunctionExecutionPart::Progress(progress)));
+        self.log.push_back((
+            next_time,
+            Arc::new(FunctionExecutionPart::Progress(progress)),
+        ));
         for waiter in self.log_waiters.drain(..) {
             let _ = waiter.send(());
         }
