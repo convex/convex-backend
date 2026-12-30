@@ -201,7 +201,7 @@ export function DeploymentSummary({
   if (isLoading) {
     return (
       <Sheet className="flex w-fit flex-col bg-transparent" padding={false}>
-        <div className="flex min-h-30 min-w-lg items-center justify-center rounded-lg bg-background-secondary p-2 py-3">
+        <div className="flex min-h-30 min-w-lg grow items-center justify-center rounded-lg bg-background-secondary p-2 py-3">
           <div>
             <Spinner className="size-8" />
           </div>
@@ -221,7 +221,7 @@ export function DeploymentSummary({
 
   return (
     <Sheet className="flex w-fit flex-col bg-transparent" padding={false}>
-      <div className="flex flex-col lg:flex-row">
+      <div className="flex grow flex-col lg:flex-row">
         {/* Main deployment info */}
         <div
           className={cn(

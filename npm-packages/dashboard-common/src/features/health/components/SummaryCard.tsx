@@ -27,7 +27,7 @@ export function SummaryCard({
     >
       <div
         className={cn(
-          "relative flex grow flex-col gap-2 overflow-hidden rounded-lg bg-background-secondary p-2 py-3 lg:px-4 lg:@max-[72rem]:gap-0.5 lg:@max-[72rem]:py-2",
+          "relative flex grow flex-col gap-2 overflow-hidden rounded-lg bg-background-secondary p-2 py-3 lg:px-4 lg:@max-[72rem]:gap-0 lg:@max-[72rem]:py-1.5",
           onClick && "transition-colors hover:bg-background-tertiary",
         )}
       >
@@ -53,11 +53,10 @@ export function SummaryCard({
           {count === undefined ? (
             <div
               aria-busy="true"
-              className="h-12 w-20 animate-pulse rounded-sm bg-background-tertiary motion-reduce:animate-none lg:@max-[72rem]:h-9"
+              className="h-12 w-20 animate-pulse rounded-sm bg-background-tertiary motion-reduce:animate-none lg:@max-[72rem]:h-7"
             />
           ) : (
-            // eslint-disable-next-line no-restricted-syntax -- A display numeral rather than a heading
-            <span className="text-5xl font-extrabold text-content-primary tabular-nums lg:@max-[72rem]:text-3xl">
+            <span className="text-5xl font-extrabold text-content-primary tabular-nums lg:@max-[72rem]:text-[1.75rem] lg:@max-[72rem]:leading-none">
               {formatNumberCompact(count, 1)}
             </span>
           )}

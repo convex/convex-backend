@@ -23,7 +23,7 @@ export function InsightsCountSummary({
       actionLabel="Show Insights"
       onClick={scrollToInsights}
       footer={
-        <div className="relative -mb-2 flex min-h-4 justify-center gap-2 text-xs text-content-secondary">
+        <div className="relative -mb-1 flex min-h-4 justify-center gap-2 text-xs text-content-secondary lg:@max-[72rem]:mb-0">
           {insights && <InsightSeverityCounts insights={insights} />}
         </div>
       }

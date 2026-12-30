@@ -91,7 +91,7 @@ export function ActiveSubscriptionsCount({
         <div
           aria-hidden
           className={cn(
-            "relative -mb-2 flex justify-between text-[10px] text-content-tertiary",
+            "relative -mb-1 flex justify-between text-[10px] text-content-tertiary lg:@max-[72rem]:mb-0",
             !fullHour && "invisible",
           )}
         >
