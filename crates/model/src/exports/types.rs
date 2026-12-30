@@ -68,6 +68,7 @@ pub enum Export {
         start_ts: Timestamp,
         /// Timestamp when the Export failed
         failed_ts: Timestamp,
+        error_message: Option<String>,
         format: ExportFormat,
         component: ComponentId,
         requestor: ExportRequestor,
@@ -117,6 +118,8 @@ pub enum SerializedExport {
     Failed {
         start_ts: u64,
         failed_ts: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error_message: Option<String>,
         format: SerializedExportFormat,
         component: Option<String>,
         requestor: String,
@@ -187,12 +190,14 @@ impl TryFrom<Export> for SerializedExport {
             Export::Failed {
                 start_ts,
                 failed_ts,
+                error_message,
                 format,
                 component,
                 requestor,
             } => SerializedExport::Failed {
                 start_ts: start_ts.into(),
                 failed_ts: failed_ts.into(),
+                error_message,
                 format: format.into(),
                 component: component.serialize_to_string(),
                 requestor: requestor.to_string(),
@@ -269,12 +274,14 @@ impl TryFrom<SerializedExport> for Export {
             SerializedExport::Failed {
                 start_ts,
                 failed_ts,
+                error_message,
                 format,
                 component,
                 requestor,
             } => Export::Failed {
                 start_ts: start_ts.try_into()?,
                 failed_ts: failed_ts.try_into()?,
+                error_message,
                 format: format.into(),
                 component: ComponentId::deserialize_from_string(component.as_deref())?,
                 requestor: requestor.parse()?,
@@ -514,6 +521,7 @@ impl Export {
             | Self::Failed {
                 start_ts: _,
                 failed_ts: _,
+                error_message: _,
                 format: _,
                 component: _,
                 requestor: _,
@@ -530,7 +538,12 @@ impl Export {
         }
     }
 
-    pub fn failed(self, snapshot_ts: Timestamp, failed_ts: Timestamp) -> anyhow::Result<Export> {
+    pub fn failed(
+        self,
+        snapshot_ts: Timestamp,
+        failed_ts: Timestamp,
+        error_message: Option<String>,
+    ) -> anyhow::Result<Export> {
         match self {
             Self::InProgress {
                 format,
@@ -542,6 +555,7 @@ impl Export {
                 Ok(Self::Failed {
                     start_ts: snapshot_ts,
                     failed_ts,
+                    error_message,
                     format,
                     component,
                     requestor,
@@ -566,6 +580,7 @@ impl Export {
             | Self::Failed {
                 start_ts: _,
                 failed_ts: _,
+                error_message: _,
                 format: _,
                 component: _,
                 requestor: _,

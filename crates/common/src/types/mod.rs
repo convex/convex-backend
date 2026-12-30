@@ -75,6 +75,7 @@ pub use backups::{
     is_daily_or_weekly_backup_schedule,
     Backup,
     BackupBase,
+    BackupError,
     BackupScheduleBody,
     BackupScheduleRequest,
     BackupScheduleResponse,

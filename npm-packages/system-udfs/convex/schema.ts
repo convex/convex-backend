@@ -661,6 +661,7 @@ export default defineSchema({
         state: v.literal("failed"),
         start_ts: v.int64(),
         failed_ts: v.int64(),
+        error_message: v.optional(v.string()),
         format: exportFormat,
         component: exportComponent,
         requestor: exportRequestor,

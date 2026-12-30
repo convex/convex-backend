@@ -142,7 +142,10 @@ impl<RT: Runtime> ExportWorker<RT> {
                 ) {
                     log_export_failed(&error);
                     tracing::warn!(%error, "Export {id} failed before starting");
-                    in_progress.failed(ts, ts)?
+                    let message = error
+                        .is_deterministic_user_error()
+                        .then(|| error.user_facing_message());
+                    in_progress.failed(ts, ts, message)?
                 } else {
                     in_progress
                 };
@@ -185,8 +188,9 @@ impl<RT: Runtime> ExportWorker<RT> {
                     }
                     if e.is_deterministic_user_error() {
                         log_export_failed(&e);
-                        tracing::warn!(error = %e.user_facing_message(), "Export {} failed", export.id());
-                        if let Err(e) = self.mark_failed(export.id().to_owned()).await {
+                        let message = e.user_facing_message();
+                        tracing::warn!(error = %message, "Export {} failed", export.id());
+                        if let Err(e) = self.mark_failed(export.id(), message).await {
                             if e.is::<ExportCanceled>() {
                                 tracing::info!("Export {} canceled", export.id());
                                 return Ok(());
@@ -199,20 +203,22 @@ impl<RT: Runtime> ExportWorker<RT> {
                     report_error(&mut e).await;
                     let delay = self.backoff.fail(&mut self.runtime.rng());
                     tracing::error!("Export failed, retrying in {delay:?}");
+                    self.runtime.pause_client().wait("export_retry").await;
                     self.runtime.wait(delay).await;
                 },
             }
         }
     }
 
-    async fn mark_failed(&self, id: ResolvedDocumentId) -> anyhow::Result<()> {
+    async fn mark_failed(&self, id: ResolvedDocumentId, message: String) -> anyhow::Result<()> {
         self.database
             .execute_with_occ_retries(
                 Identity::system(),
                 FunctionUsageTracker::new(),
                 MAX_OCC_FAILURES,
                 "export_worker_mark_failed",
-                |tx| {
+                move |tx| {
+                    let message = message.clone();
                     async move {
                         let export: ParsedDocument<Export> =
                             tx.get(id).await?.context(ExportCanceled)?.parse()?;
@@ -223,9 +229,11 @@ impl<RT: Runtime> ExportWorker<RT> {
                             Export::InProgress { start_ts, .. } => start_ts,
                             _ => anyhow::bail!("Can only fail an in-progress export"),
                         };
-                        let failed_export = export
-                            .into_value()
-                            .failed(start_ts, *tx.begin_timestamp())?;
+                        let failed_export = export.into_value().failed(
+                            start_ts,
+                            *tx.begin_timestamp(),
+                            Some(message),
+                        )?;
                         SystemMetadataModel::new_global(tx)
                             .replace(id, failed_export.try_into()?)
                             .await?;

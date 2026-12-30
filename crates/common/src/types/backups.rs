@@ -27,7 +27,7 @@ pub enum Backup {
     /// Backup is ready to download or restore until `expirationTime`.
     #[schema(title = "complete")]
     Complete(CompleteBackup),
-    /// Backup failed and stays visible for 30 days after `failedTime`.
+    /// Visible for 30 days after `failedTime`, with optional `error.message`.
     #[schema(title = "failed")]
     Failed(FailedBackup),
     /// Backup was canceled and stays visible for 30 days after `canceledTime`.
@@ -73,6 +73,14 @@ pub struct FailedBackup {
     pub base: BackupBase,
     pub start_time: i64,
     pub failed_time: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub error: Option<BackupError>,
+}
+
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+pub struct BackupError {
+    pub message: String,
 }
 
 #[derive(Debug, Deserialize, Serialize, ToSchema)]

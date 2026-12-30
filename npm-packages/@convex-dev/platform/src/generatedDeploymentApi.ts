@@ -1184,6 +1184,9 @@ export interface components {
             /** Format: int64 */
             requestedTime: number;
         };
+        BackupError: {
+            message: string;
+        };
         BackupSchedule: ({
             /** @enum {string} */
             frequency: "daily";
@@ -1603,6 +1606,7 @@ export interface components {
             startTime: number;
             /** Format: int64 */
             failedTime: number;
+            error?: components["schemas"]["BackupError"];
         };
         GetCanonicalUrlsResponse: {
             convexCloudUrl: string;
@@ -2101,6 +2105,7 @@ export type AxiomAttribute = components['schemas']['AxiomAttribute'];
 export type AxiomLogStreamConfig = components['schemas']['AxiomLogStreamConfig'];
 export type Backup = components['schemas']['Backup'];
 export type BackupBase = components['schemas']['BackupBase'];
+export type BackupError = components['schemas']['BackupError'];
 export type BackupSchedule = components['schemas']['BackupSchedule'];
 export type BackupScheduleDay = components['schemas']['BackupScheduleDay'];
 export type CanceledBackup = components['schemas']['CanceledBackup'];

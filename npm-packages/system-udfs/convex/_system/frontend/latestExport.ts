@@ -29,6 +29,7 @@ type CloudBackup = Pick<Export, "_id" | "_creationTime" | "state"> & {
   expiration_ts?: bigint;
   complete_ts?: bigint;
   progress_message?: string | null;
+  error_message?: string;
 };
 
 export const listCloudBackups = queryPrivateSystem("ViewBackups")({
@@ -59,6 +60,8 @@ export const listCloudBackups = queryPrivateSystem("ViewBackups")({
           backup.state === "completed" ? backup.complete_ts : undefined,
         progress_message:
           backup.state === "in_progress" ? backup.progress_message : undefined,
+        error_message:
+          backup.state === "failed" ? backup.error_message : undefined,
       })),
     };
   },

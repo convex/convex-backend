@@ -38,6 +38,7 @@ use common::{
         is_daily_or_weekly_backup_schedule,
         Backup,
         BackupBase,
+        BackupError,
         BackupScheduleBody,
         BackupScheduleRequest,
         BackupScheduleResponse,
@@ -267,11 +268,13 @@ fn backup_response(backup: ParsedDocument<Export>, source_deployment_name: &str)
         Export::Failed {
             start_ts,
             failed_ts,
+            error_message,
             ..
         } => Backup::Failed(FailedBackup {
             base,
             start_time: millis(start_ts.into()),
             failed_time: millis(failed_ts.into()),
+            error: error_message.map(|message| BackupError { message }),
         }),
         Export::Canceled {
             start_ts,
