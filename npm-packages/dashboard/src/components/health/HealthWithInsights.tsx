@@ -40,6 +40,7 @@ import {
 } from "@common/lib/functions/generateFileTree";
 import { NoPermissionMessage } from "elements/NoPermissionMessage";
 import { SmallInsightsSummary } from "./SmallInsightsSummary";
+import { InsightsCountSummary } from "./InsightsCountSummary";
 import { InsightsSummary } from "./InsightsSummary";
 import { InsightSummaryBreakdown } from "./InsightsSummaryBreakdown";
 import { UrlObject } from "url";
@@ -260,6 +261,12 @@ export function HealthWithInsights() {
         lastBackupTime={lastBackupTime}
         teamMembers={teamMembers}
         regions={regions}
+        summaryCards={
+          canViewInsights &&
+          deployment?.kind === "cloud" && (
+            <InsightsCountSummary insights={insights} />
+          )
+        }
       />
     </InsightsContext.Provider>
   );

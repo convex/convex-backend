@@ -1,5 +1,5 @@
 import { useCurrentDeployment } from "api/deployments";
-import { useInsights, useInsightsPeriod } from "api/insights";
+import { Insight, useInsights, useInsightsPeriod } from "api/insights";
 import { Button } from "@ui/Button";
 import { Sheet } from "@ui/Sheet";
 import { DisclosureSection } from "@common/features/health/components/HealthView";
@@ -11,6 +11,33 @@ import {
 import { NoPermissionMessage } from "elements/NoPermissionMessage";
 import { InsightsSummary } from "./InsightsSummary";
 import { severityForInsightKind } from "./InsightsSummaryListItem";
+
+export function InsightSeverityCounts({ insights }: { insights: Insight[] }) {
+  const criticalCount = insights.filter(
+    (insight) => severityForInsightKind[insight.kind] === "error",
+  ).length;
+  const warningCount = insights.filter(
+    (insight) => severityForInsightKind[insight.kind] === "warning",
+  ).length;
+
+  return (
+    <>
+      {criticalCount > 0 && (
+        <span className="flex items-center gap-1 text-content-error">
+          <CrossCircledIcon className="size-3 min-w-3" />
+          {criticalCount} critical
+        </span>
+      )}
+      {warningCount > 0 && (
+        <span className="flex items-center gap-1 text-content-warning">
+          <ExclamationTriangleIcon className="size-3 min-w-3" />
+          {warningCount} warning{warningCount !== 1 ? "s" : ""}
+        </span>
+      )}
+      {criticalCount === 0 && warningCount === 0 && "No issues"}
+    </>
+  );
+}
 
 export function SmallInsightsSummary({
   onViewAll,
@@ -27,32 +54,10 @@ export function SmallInsightsSummary({
     return null;
   }
 
-  const criticalCount =
-    insights?.filter(
-      (insight) => severityForInsightKind[insight.kind] === "error",
-    ).length ?? 0;
-
-  const warningCount =
-    insights?.filter(
-      (insight) => severityForInsightKind[insight.kind] === "warning",
-    ).length ?? 0;
-
   // Don't show closedDescription until data has loaded
   const closedDescription = insights ? (
     <span className="flex animate-fadeInFromLoading items-center gap-3 text-xs text-content-secondary">
-      {criticalCount > 0 && (
-        <span className="flex items-center gap-1 text-content-error">
-          <CrossCircledIcon className="size-3 min-w-3" />
-          {criticalCount} critical
-        </span>
-      )}
-      {warningCount > 0 && (
-        <span className="flex items-center gap-1 text-content-warning">
-          <ExclamationTriangleIcon className="size-3 min-w-3" />
-          {warningCount} warning{warningCount !== 1 ? "s" : ""}
-        </span>
-      )}
-      {criticalCount === 0 && warningCount === 0 && "No issues"}
+      <InsightSeverityCounts insights={insights} />
     </span>
   ) : null;
 

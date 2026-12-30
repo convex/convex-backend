@@ -8,13 +8,19 @@ import { CacheHitRate } from "@common/features/health/components/CacheHitRate";
 import { DeploymentPageTitle } from "@common/elements/DeploymentPageTitle";
 import { PageContent } from "@common/elements/PageContent";
 import { useConcurrencyStatus } from "@common/features/health/components/ConcurrencyStatus";
-import { useGlobalLocalStorage } from "@common/lib/useGlobalLocalStorage";
+import {
+  healthSectionElementId,
+  useHealthSectionOpen,
+} from "@common/features/health/sections";
 import { HealthCard } from "@common/elements/HealthCard";
 import { ChartForFunctionRate } from "@common/features/health/components/ChartForFunctionRate";
 import { DeploymentSummary } from "@common/features/health/components/DeploymentSummary";
 import { SubscriptionInvalidations } from "@common/features/health/components/SubscriptionInvalidations";
 import { ActiveSubscriptions } from "@common/features/health/components/ActiveSubscriptions";
-import { ActiveSubscriptionsSummary } from "@common/features/health/components/ActiveSubscriptionsSummary";
+import {
+  ACTIVE_SUBSCRIPTIONS_CHART_ID,
+  ActiveSubscriptionsSummary,
+} from "@common/features/health/components/ActiveSubscriptionsSummary";
 import { PlatformDeploymentResponse } from "@convex-dev/platform/managementApi";
 import { Sheet } from "@ui/Sheet";
 import {
@@ -40,6 +46,7 @@ export function HealthView({
   lastBackupTime,
   teamMembers,
   regions,
+  summaryCards,
 }: {
   header: JSX.Element;
   PageWrapper: React.FC<{ children: React.ReactNode }>;
@@ -50,6 +57,7 @@ export function HealthView({
   lastBackupTime?: number | null;
   teamMembers?: Array<{ id: number; name?: string | null; email: string }>;
   regions?: Array<{ name: string; displayName: string }>;
+  summaryCards?: React.ReactNode;
 }) {
   const { useIsOperationAllowed } = useContext(PermissionsContext);
   const canViewMetrics = useIsOperationAllowed("ViewMetrics");
@@ -72,19 +80,24 @@ export function HealthView({
             <div>
               {deployment && teamSlug && projectSlug && (
                 <DisclosureSection id="summary" title="Summary" defaultOpen>
-                  <div className="flex flex-col gap-4 lg:flex-row">
-                    <DeploymentSummary
-                      deployment={deployment}
-                      teamSlug={teamSlug}
-                      projectSlug={projectSlug}
-                      lastBackupTime={lastBackupTime}
-                      teamMembers={teamMembers}
-                      regions={regions}
-                      showDeployProgress
-                    />
-                    {canViewMetrics && activeSubscriptionsEnabled && (
-                      <ActiveSubscriptionsSummary />
-                    )}
+                  <div className="@container">
+                    <div className="flex flex-col gap-4 lg:flex-row">
+                      <DeploymentSummary
+                        deployment={deployment}
+                        teamSlug={teamSlug}
+                        projectSlug={projectSlug}
+                        lastBackupTime={lastBackupTime}
+                        teamMembers={teamMembers}
+                        regions={regions}
+                        showDeployProgress
+                      />
+                      <div className="flex gap-4 lg:@max-[72rem]:flex-col lg:@max-[72rem]:gap-2">
+                        {canViewMetrics && activeSubscriptionsEnabled && (
+                          <ActiveSubscriptionsSummary />
+                        )}
+                        {summaryCards}
+                      </div>
+                    </div>
                   </div>
                 </DisclosureSection>
               )}
@@ -138,7 +151,14 @@ export function HealthView({
                       chart="queued-functions"
                       label="Queued functions by type"
                     />
-                    {activeSubscriptionsEnabled && <ActiveSubscriptions />}
+                    {activeSubscriptionsEnabled && (
+                      <div
+                        id={ACTIVE_SUBSCRIPTIONS_CHART_ID}
+                        className="flex scroll-mt-12"
+                      >
+                        <ActiveSubscriptions />
+                      </div>
+                    )}
                     <SubscriptionInvalidations />
                   </div>
                 ) : (
@@ -171,11 +191,10 @@ export function DisclosureSection({
   children: React.ReactNode;
   closedDescription?: React.ReactNode;
 }) {
-  const storageKey = `health-disclosure-${id}`;
-  const [isOpen, setIsOpen] = useGlobalLocalStorage(storageKey, defaultOpen);
+  const [isOpen, setIsOpen] = useHealthSectionOpen(id, defaultOpen);
 
   return (
-    <div>
+    <div id={healthSectionElementId(id)}>
       <h4
         className={cn(
           "sticky top-0 z-10 bg-background-primary/70 backdrop-blur-[2px]",

@@ -1,15 +1,21 @@
 import { useId } from "react";
 import { ResponsiveContainer, AreaChart, Area, YAxis } from "recharts";
-import { Sheet } from "@ui/Sheet";
-import { HelpTooltip } from "@ui/HelpTooltip";
 import { cn } from "@ui/cn";
 import { useActiveSubscriptions } from "@common/lib/appMetrics";
-import { formatNumberCompact } from "@common/lib/format";
+import { SummaryCard } from "@common/features/health/components/SummaryCard";
+import { useScrollToHealthSection } from "@common/features/health/sections";
+
+export const ACTIVE_SUBSCRIPTIONS_CHART_ID = "health-active-subscriptions";
 
 export function ActiveSubscriptionsSummary() {
   const activeSubscriptions = useActiveSubscriptions();
+  const scrollToChart = useScrollToHealthSection(
+    "concurrency",
+    ACTIVE_SUBSCRIPTIONS_CHART_ID,
+  );
   return (
     <ActiveSubscriptionsCount
+      onClick={scrollToChart}
       count={activeSubscriptions?.current}
       history={activeSubscriptions?.chartData.data.map(
         (d) => (d as { subscriptions: number | null }).subscriptions,
@@ -21,9 +27,11 @@ export function ActiveSubscriptionsSummary() {
 export function ActiveSubscriptionsCount({
   count,
   history,
+  onClick,
 }: {
   count: number | undefined;
   history?: (number | null)[];
+  onClick?: () => void;
 }) {
   const gradientId = useId();
   // The background chart only renders once every bucket in the last hour has a value.
@@ -32,12 +40,14 @@ export function ActiveSubscriptionsCount({
     history.length > 0 &&
     history.every((value) => value !== null);
   return (
-    <Sheet
-      className="flex w-64 shrink-0 flex-col bg-transparent"
-      padding={false}
-    >
-      <div className="relative flex grow flex-col gap-2 overflow-hidden rounded-lg bg-background-secondary p-2 py-3 lg:px-4">
-        {fullHour && (
+    <SummaryCard
+      title="Active Subscriptions"
+      tip="The number of WebSocket connections currently connected to this deployment."
+      count={count}
+      actionLabel="Show the Active Subscriptions chart"
+      onClick={onClick}
+      background={
+        fullHour && (
           <div
             aria-hidden
             className="pointer-events-none absolute inset-0 top-1/3 opacity-40"
@@ -75,28 +85,9 @@ export function ActiveSubscriptionsCount({
               </AreaChart>
             </ResponsiveContainer>
           </div>
-        )}
-        <div className="relative flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-content-primary">
-            Active Subscriptions
-          </span>
-          <HelpTooltip>
-            The number of WebSocket connections currently connected to this
-            deployment.
-          </HelpTooltip>
-        </div>
-        <div className="relative flex grow items-center justify-center">
-          {count === undefined ? (
-            <div
-              aria-busy="true"
-              className="h-12 w-20 animate-pulse rounded-sm bg-background-tertiary motion-reduce:animate-none"
-            />
-          ) : (
-            <span className="text-5xl font-extrabold text-content-primary tabular-nums">
-              {formatNumberCompact(count, 1)}
-            </span>
-          )}
-        </div>
+        )
+      }
+      footer={
         <div
           aria-hidden
           className={cn(
@@ -107,7 +98,7 @@ export function ActiveSubscriptionsCount({
           <span>1h ago</span>
           <span>now</span>
         </div>
-      </div>
-    </Sheet>
+      }
+    />
   );
 }
