@@ -54,6 +54,7 @@ use common::{
     index::IndexKeyBytes,
     interval::Interval,
     knobs::{
+        CommitterThread,
         DATA_SYNC_BY_ID_FRESHNESS,
         DATA_SYNC_MAX_ROWS_READ,
         DATA_SYNC_PAGE_BYTES_LIMIT,
@@ -1062,6 +1063,7 @@ impl<RT: Runtime> Database<RT> {
         retention_rate_limiter: Arc<RateLimiter<RT>>,
         deleted_tablet_sender: mpsc::Sender<TabletId>,
         deployment_name: String,
+        committer_thread: CommitterThread,
     ) -> anyhow::Result<Self> {
         let _load_database_timer = metrics::load_database_timer();
 
@@ -1132,6 +1134,7 @@ impl<RT: Runtime> Database<RT> {
             virtual_system_mapping.clone(),
             index_cache_handle.clone(),
             deployment_name.clone(),
+            committer_thread,
         );
         let table_mapping_snapshot_cache =
             AsyncLru::new(runtime.clone(), 20, 2, 200, "table_mapping_snapshot");

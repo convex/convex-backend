@@ -39,6 +39,7 @@ use common::{
     },
     fastrace_helpers::get_sampled_span,
     knobs::{
+        CommitterThread,
         COMMITTER_MAX_CONCURRENT_COMMITS,
         COMMITTER_MAX_CONCURRENT_PRE_VALIDATIONS,
         COMMITTER_MAX_PRE_VALIDATE_BATCH_SIZE,
@@ -67,6 +68,7 @@ use common::{
         tokio_spawn,
         Runtime,
         SpawnHandle,
+        TaskManager,
     },
     shutdown::ShutdownSignal,
     sync::split_rw_lock::{
@@ -348,6 +350,7 @@ impl<RT: Runtime> Committer<RT> {
         virtual_system_mapping: VirtualSystemMapping,
         index_cache_handle: IndexCacheHandle,
         deployment_name: String,
+        committer_thread: CommitterThread,
     ) -> CommitterClient {
         let persistence_reader = persistence.reader();
         let conflict_checker = PendingWrites::new();
@@ -378,7 +381,7 @@ impl<RT: Runtime> Committer<RT> {
             index_cache_handle,
             deployment_name,
         };
-        let handle = runtime.spawn("committer", async move {
+        let committer_future = async move {
             if let Err(err) = committer.go(rx).await {
                 // Committer hit a fatal error. This should only happen if a
                 // persistence write fails or in case of unrecoverable logic
@@ -386,7 +389,14 @@ impl<RT: Runtime> Committer<RT> {
                 shutdown.signal(err);
                 tracing::error!("Shutting down committer");
             }
-        });
+        };
+        let handle = match committer_thread {
+            CommitterThread::SharedPool => runtime.spawn("committer", committer_future),
+            // Unlike `spawn`, `spawn_thread` doesn't add the task monitor.
+            CommitterThread::Dedicated => runtime.spawn_thread("committer", move || {
+                TaskManager::instrument("committer", committer_future)
+            }),
+        };
         CommitterClient {
             handle: Arc::new(Mutex::new(handle)),
             sender: tx,

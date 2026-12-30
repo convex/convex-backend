@@ -1134,6 +1134,21 @@ pub static COMMITTER_QUEUE_SIZE: LazyLock<usize> =
 pub static COMMITTER_MAX_CONCURRENT_COMMITS: LazyLock<usize> =
     LazyLock::new(|| env_config("COMMITTER_MAX_CONCURRENT_COMMITS", 512));
 
+/// Where a deployment's committer runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::Display)]
+#[strum(serialize_all = "snake_case")]
+pub enum CommitterThread {
+    /// A task on the shared Tokio pool.
+    SharedPool,
+    /// Tasks the committer spawns still run on the shared pool.
+    Dedicated,
+}
+
+/// Whether committers run on their own OS thread, so they never wait for a
+/// free worker on a busy shared Tokio pool.
+pub static COMMITTER_THREAD: LazyLock<CommitterThread> =
+    LazyLock::new(|| env_config("COMMITTER_THREAD", CommitterThread::SharedPool));
+
 /// 0 -> default (number of cores)
 pub static V8_THREADS: LazyLock<u32> = LazyLock::new(|| env_config("V8_THREADS", 0));
 

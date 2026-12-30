@@ -53,7 +53,10 @@ use common::{
     },
 };
 use config::LocalConfig;
-use database::Database;
+use database::{
+    CommitterThread,
+    Database,
+};
 use events::usage::NoOpUsageEventLogger;
 use exports::interface::InProcessExportProvider;
 use file_storage::{
@@ -184,6 +187,7 @@ pub async fn make_app(
         )),
         deleted_tablet_sender,
         config.name(),
+        CommitterThread::SharedPool,
     )
     .await?;
     initialize_application_system_tables(&database).await?;

@@ -52,6 +52,7 @@ pub use committer::{
     table_dependency_sort_key,
     AFTER_PENDING_WRITE_SNAPSHOT,
 };
+pub use common::knobs::CommitterThread;
 pub use component_registry::ComponentRegistry;
 pub use database_index_workers::{
     index_writer::{
