@@ -1,5 +1,5 @@
 import { omit, isEqual } from "lodash-es";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import {
   Combobox as HeadlessCombobox,
   ComboboxButton as HeadlessComboboxButton,
@@ -120,6 +120,11 @@ export function Combobox<T>({
 
   const [isOpen, setIsOpen] = useState(false);
   const wasOpen = useRef(false);
+  // A stable identity makes React run this only when the list mounts. An inline
+  // ref runs on every render and would reset the user's scroll position.
+  const scrollListToTop = useCallback((el: HTMLDivElement | null) => {
+    el?.scrollTo?.(0, 0);
+  }, []);
   const isNarrow = useIsNarrowScreen();
 
   // Restore focus to the button when the dropdown closes
@@ -335,9 +340,7 @@ export function Combobox<T>({
                       )}
                       <div
                         className="scrollbar min-h-0 flex-1 overflow-auto"
-                        ref={(el) => {
-                          el?.scrollTo?.(0, 0);
-                        }}
+                        ref={scrollListToTop}
                       >
                         <div className="flex min-w-fit flex-col">
                           {displayedOptions.map((option, idx) => (
