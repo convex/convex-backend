@@ -48,14 +48,14 @@ export const noTimeOrRandomInQueries = createRule<[], MessageIds>({
         }
         // `query({ handler: listMessages })`
         const property = registered.objectArg.properties.find(
-          (prop): prop is TSESTree.Property =>
+          (prop) =>
             prop.type === "Property" &&
             !prop.computed &&
             (prop.key.type === "Identifier"
               ? prop.key.name === "handler"
               : prop.key.type === "Literal" && prop.key.value === "handler"),
         );
-        if (property) handlers.add(property.value);
+        if (property?.type === "Property") handlers.add(property.value);
       },
       "Program:exit"() {
         if (handlers.size === 0) return;
