@@ -4,6 +4,8 @@ import { usePlotArea } from "recharts";
 import { useMeasure } from "react-use";
 import { format } from "date-fns";
 import { Loading } from "@ui/Loading";
+import { Tooltip } from "@ui/Tooltip";
+import { cn } from "@ui/cn";
 import {
   ChartTooltipFrame,
   ChartTooltipSwatch,
@@ -34,10 +36,12 @@ export function MetricsTooltip({
   chartRef,
   series,
   hidden,
+  legendHover,
+  onHoverSeries,
   metricFormat,
+  showTotal,
   pointerInside,
   focused,
-  showTotal,
   deploys,
 }: {
   active?: boolean;
@@ -48,21 +52,22 @@ export function MetricsTooltip({
   chartRef: React.RefObject<HTMLDivElement | null>;
   series: MetricsSeries[];
   hidden: ReadonlySet<string>;
+  legendHover: string | null;
+  onHoverSeries: (key: string | null) => void;
   metricFormat: MetricFormat;
+  showTotal: boolean;
   pointerInside: boolean;
   focused: boolean;
-  showTotal: boolean;
   deploys?: DeployMarker[];
 }) {
   const [tooltipRef, { width, height }] = useMeasure<HTMLDivElement>();
   const plotArea = usePlotArea();
   const rect = chartRef.current?.getBoundingClientRect();
-  const coordinateX = coordinate?.x;
   if (
     !(pointerInside || focused) ||
     !active ||
     !payload?.length ||
-    coordinateX === undefined ||
+    !coordinate ||
     !rect ||
     !plotArea
   ) {
@@ -81,10 +86,14 @@ export function MetricsTooltip({
   });
   if (rows.length === 0) return null;
 
+  // The tooltip starts at the hovered minute's edge, and its padding bridges
+  // the gap, so the pointer reaches it without crossing into the next minute.
   const halfColumn = plotArea.width / Math.max(1, count - 1) / 2;
-  const columnCenter = rect.left + coordinateX;
-  let left = columnCenter + halfColumn + TOOLTIP_GAP;
-  if (left + width > window.innerWidth - VIEWPORT_PADDING) {
+  const columnCenter = rect.left + coordinate.x;
+  let side: "left" | "right" = "right";
+  let left = columnCenter + halfColumn;
+  if (left + TOOLTIP_GAP + width > window.innerWidth - VIEWPORT_PADDING) {
+    side = "left";
     left = Math.max(
       VIEWPORT_PADDING,
       columnCenter - halfColumn - TOOLTIP_GAP - width,
@@ -109,26 +118,52 @@ export function MetricsTooltip({
         left,
         top: tooltipTop,
         zIndex: 30,
-        pointerEvents: "none",
         visibility: width > 0 ? "visible" : "hidden",
+        ...(side === "right"
+          ? { paddingLeft: TOOLTIP_GAP }
+          : { paddingRight: TOOLTIP_GAP }),
       }}
     >
       <div ref={tooltipRef}>
         <ChartTooltipFrame header={timeLabelForMinute(String(label))}>
-          <div className="-mx-1.5 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2">
+          <div
+            className="-mx-1.5 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2"
+            onMouseLeave={() => onHoverSeries(null)}
+          >
             {rows.map((row) => (
-              <div
+              // The whole row triggers the full name's tooltip, beside the
+              // chart tooltip, so labels' own tooltips don't take pointer
+              // events here.
+              <Tooltip
                 key={row.key}
-                className="col-span-3 grid grid-cols-subgrid items-center rounded-sm px-1.5 py-0.5"
+                tip={row.fullName}
+                side="right"
+                asChild
+                disableHoverableContent
               >
-                <ChartTooltipSwatch color={row.color} />
-                <span className="truncate text-content-secondary">
-                  {row.label}
-                </span>
-                <span className="text-right font-medium tabular-nums">
-                  {metricFormat.formatValue(row.value)}
-                </span>
-              </div>
+                <div
+                  onMouseEnter={() => onHoverSeries(row.key)}
+                  className={cn(
+                    "col-span-3 grid grid-cols-subgrid items-center rounded-sm px-1.5 py-0.5",
+                    row.key === legendHover && "bg-background-tertiary",
+                  )}
+                >
+                  <ChartTooltipSwatch color={row.color} />
+                  <span
+                    className={cn(
+                      "truncate **:pointer-events-none",
+                      row.key === legendHover
+                        ? "text-content-primary"
+                        : "text-content-secondary",
+                    )}
+                  >
+                    {row.legendLabel ?? row.label}
+                  </span>
+                  <span className="text-right font-medium tabular-nums">
+                    {metricFormat.formatValue(row.value)}
+                  </span>
+                </div>
+              </Tooltip>
             ))}
           </div>
           {showTotal && rows.length > 1 && (

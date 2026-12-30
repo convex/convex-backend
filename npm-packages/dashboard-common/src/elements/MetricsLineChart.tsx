@@ -69,9 +69,12 @@ export function MetricsLineChart({
   const gradientId = `metrics-fill-${useId().replace(/[^\w-]/g, "")}`;
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [legendHover, setLegendHover] = useState<string | null>(null);
-  const chartRef = useRef<HTMLDivElement>(null);
   const [pointerInside, setPointerInside] = useState(false);
+  // Recharts keeps a keyboard-selected point active after focus leaves the
+  // chart, so the chart remounts on blur to clear it.
+  const [chartKey, setChartKey] = useState(0);
   const [focused, setFocused] = useState(false);
+  const chartRef = useRef<HTMLDivElement>(null);
 
   const visibleKeys = series
     .map(({ key }) => key)
@@ -95,14 +98,34 @@ export function MetricsLineChart({
     <div className="flex size-full min-h-52 flex-col">
       <div
         ref={chartRef}
-        className="min-h-0 grow **:outline-none!"
+        // Recharts makes the chart focusable for arrow-key navigation. The
+        // ring shows only for keyboard focus, not on click.
+        className="min-h-0 grow rounded-sm **:outline-none! has-[.recharts-surface:focus-visible]:ring-1 has-[.recharts-surface:focus-visible]:ring-border-selected has-[.recharts-surface:focus-visible]:ring-inset"
+        // The tooltip, and the full-name tooltips inside it, render in
+        // portals, but their events still bubble through the chart; stopping
+        // them keeps the hovered minute and pointer position fixed while the
+        // pointer is over them.
+        onMouseMoveCapture={(event) => {
+          if (
+            !(event.target instanceof Node) ||
+            !event.currentTarget.contains(event.target)
+          ) {
+            event.stopPropagation();
+          }
+        }}
         onPointerEnter={() => setPointerInside(true)}
         onPointerLeave={() => setPointerInside(false)}
         onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) {
+            setFocused(false);
+            setChartKey((key) => key + 1);
+          }
+        }}
       >
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart
+            key={chartKey}
             data={data}
             syncId={syncId}
             margin={{ top: 10, right: 4, bottom: 0, left: 4 }}
@@ -176,10 +199,12 @@ export function MetricsLineChart({
                   chartRef={chartRef}
                   series={series}
                   hidden={hidden}
+                  legendHover={legendHover}
+                  onHoverSeries={setLegendHover}
                   metricFormat={metricFormat}
+                  showTotal={showTotal}
                   pointerInside={pointerInside}
                   focused={focused}
-                  showTotal={showTotal}
                   deploys={deploys}
                 />
               }

@@ -1,6 +1,5 @@
 import { ChartData } from "@common/lib/charts/types";
 import { useDeployMarkers } from "@common/lib/charts/useDeployMarkers";
-import { FunctionNameOption } from "@common/elements/FunctionNameOption";
 import {
   MetricsChartSkeleton,
   MetricsLineChart,
@@ -9,10 +8,7 @@ import {
   type MetricFormat,
   metricFormats,
 } from "@common/lib/charts/metricFormats";
-import {
-  displayName,
-  functionIdentifierValue,
-} from "@common/lib/functions/generateFileTree";
+import { displayName } from "@common/lib/functions/generateFileTree";
 import {
   type ShortFunctionLabelInfo,
   type ShortLabelFunction,
@@ -39,51 +35,16 @@ const FORMAT_BY_KIND: Record<Kind, MetricFormat> = {
   subscriptionInvalidations: metricFormats.count,
 };
 
-const LABEL_MAX_CHARS = 24;
-
-function SubscriptionInvalidationLabel({ dataKey }: { dataKey: string }) {
-  // Keys are either "mutation:table" (health page) or just "table" (function page).
-  const lastColon = dataKey.lastIndexOf(":");
-  if (lastColon === -1) {
-    return <span>{dataKey}</span>;
-  }
-  const mutation = dataKey.substring(0, lastColon);
-  const table = dataKey.substring(lastColon + 1);
-  return (
-    <span className="flex min-w-0 items-center gap-1">
-      <span className="min-w-0 truncate">
-        <FunctionNameOption
-          maxChars={LABEL_MAX_CHARS}
-          oneLine
-          label={functionIdentifierValue(mutation)}
-        />
-      </span>
-      <span className="shrink-0 text-content-tertiary">→</span>
-      <span className="min-w-12 shrink-3 truncate">{table}</span>
-    </span>
-  );
-}
-
 function seriesLabel(kind: Kind, key: string, seriesCount: number) {
   if (key === "_rest") {
     if (kind === "subscriptionInvalidations") return "Other";
     return `All${seriesCount > 1 ? " other" : ""} ${kind === "cacheHitRate" ? "queries" : "functions"}`;
   }
-  switch (kind) {
-    case "schedulerStatus":
-      return "Lag time";
-    case "functionConcurrency":
-      return key;
-    case "subscriptionInvalidations":
-      return <SubscriptionInvalidationLabel dataKey={key} />;
-    default:
-      return (
-        <FunctionNameOption maxChars={LABEL_MAX_CHARS} oneLine label={key} />
-      );
-  }
+  return kind === "schedulerStatus" ? "Lag time" : key;
 }
 
-// Short legend labels; the tooltip and the label's hover keep the full name.
+// Short labels for the legend and the chart tooltip; hovering one shows the
+// full name.
 function legendLabels(kind: Kind, keys: string[]) {
   if (
     kind !== "functionCalls" &&
