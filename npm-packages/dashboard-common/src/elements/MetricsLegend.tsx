@@ -126,7 +126,18 @@ export function MetricsLegend({
               <MoreButton count={overflow.length} open={open} />
             )}
           >
-            <div onMouseLeave={() => onHover(null)}>
+            {/* Like a menu, the list takes focus when it opens, and the arrow
+                keys move into it, so no item is highlighted until then. */}
+            <div
+              ref={focusOnMount}
+              role="toolbar"
+              aria-orientation="vertical"
+              aria-label={`${overflow.length} more series`}
+              tabIndex={-1}
+              className="outline-none"
+              onMouseLeave={() => onHover(null)}
+              onKeyDown={moveFocusWithArrowKeys}
+            >
               {overflow.map(({ key, color, label, legendLabel, fullName }) => (
                 <Tooltip
                   key={key}
@@ -149,6 +160,26 @@ export function MetricsLegend({
       </div>
     </div>
   );
+}
+
+// Module-level, so its identity is stable and React calls it only on mount.
+function focusOnMount(element: HTMLElement | null) {
+  element?.focus();
+}
+
+/** Moves focus between the buttons of a list, like a menu's items. */
+function moveFocusWithArrowKeys(event: React.KeyboardEvent<HTMLElement>) {
+  const items = [...event.currentTarget.querySelectorAll("button")];
+  const current = items.indexOf(event.target as HTMLButtonElement);
+  const next = {
+    ArrowDown: (current + 1) % items.length,
+    ArrowUp: (current <= 0 ? items.length : current) - 1,
+    Home: 0,
+    End: items.length - 1,
+  }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  items[next]?.focus();
 }
 
 function LegendItem({
