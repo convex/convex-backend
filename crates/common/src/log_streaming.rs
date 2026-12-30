@@ -334,6 +334,7 @@ pub enum StructuredLogEvent {
     /// JS
     Exception {
         error: JsError,
+        occ_info: Option<OccInfo>,
         user_identifier: Option<sync_types::UserIdentifier>,
         source: FunctionEventSource,
         udf_server_version: Option<semver::Version>,
@@ -641,6 +642,7 @@ impl LogEvent {
                 },
                 StructuredLogEvent::Exception {
                     error,
+                    occ_info: _,
                     user_identifier,
                     source,
                     udf_server_version,
@@ -907,6 +909,7 @@ impl LogEvent {
                 // construct exception logs in the Sentry sink
                 StructuredLogEvent::Exception {
                     error,
+                    occ_info: _,
                     user_identifier,
                     source,
                     udf_server_version,

@@ -148,6 +148,7 @@ impl SentryIntegration {
         for event in events {
             let StructuredLogEvent::Exception {
                 error,
+                occ_info: _,
                 user_identifier,
                 source,
                 udf_server_version,

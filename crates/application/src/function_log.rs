@@ -323,6 +323,7 @@ impl FunctionExecution {
                 timestamp: self.unix_timestamp,
                 event: StructuredLogEvent::Exception {
                     error: err.clone(),
+                    occ_info: self.occ_info.clone(),
                     user_identifier: self.identity.user_identifier().cloned(),
                     source: self.event_source(None),
                     udf_server_version: self.udf_server_version.clone(),
