@@ -113,7 +113,7 @@ export function UsageBanner({
         ) : variant === "ExceededSpendingLimit" ? (
           <Link
             className={primaryButtonClassFull}
-            href={`/${team.slug}/settings/billing`}
+            href={`/t/${team.slug}/settings/billing`}
           >
             Billing Settings
           </Link>
@@ -121,14 +121,14 @@ export function UsageBanner({
           <>
             <Link
               className={secondaryButtonClassFull}
-              href={`/${team.slug}/settings/usage`}
+              href={`/t/${team.slug}/settings/usage`}
             >
               View Usage
             </Link>
 
             <Link
               className={primaryButtonClassFull}
-              href={`/${team.slug}/settings/billing`}
+              href={`/t/${team.slug}/settings/billing`}
             >
               Upgrade
             </Link>

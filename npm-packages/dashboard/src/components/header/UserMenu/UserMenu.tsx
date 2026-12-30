@@ -94,7 +94,10 @@ export function UserMenu() {
               side="left"
               tip="Settings related to your team (e.g. billing, usage, and inviting team members)."
             >
-              <MenuLink href="/team/settings" disabled={isAcceptingOptions}>
+              <MenuLink
+                href={`/t/${team.slug}/settings`}
+                disabled={isAcceptingOptions}
+              >
                 <div className="flex w-full items-center justify-between gap-1">
                   Team Settings
                   <span className="max-w-24 truncate text-xs text-content-secondary">

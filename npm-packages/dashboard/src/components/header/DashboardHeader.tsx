@@ -75,6 +75,7 @@ function DashboardHeaderWhenLoggedIn() {
       selectedTeamSlug={selectedTeamSlug}
     />
   );
+  const teamHomeHref = team ? `/t/${team.slug}` : "/";
   const inNoTeamRoute = NO_TEAM_ROUTES.some((r) => r === router.pathname);
   const inNoHeaderRoute = NO_HEADER_ROUTES.some((r) => r === router.pathname);
   const getHeaderContent = () => {
@@ -84,7 +85,7 @@ function DashboardHeaderWhenLoggedIn() {
     if (router.route === "/profile") {
       return (
         <div className="flex h-full gap-2">
-          <Link href="/" className="group flex h-full items-center">
+          <Link href={teamHomeHref} className="group flex h-full items-center">
             <div className="flex items-center gap-1 rounded-sm px-1 py-1.5 text-xs text-content-secondary group-hover:bg-background-tertiary">
               <ChevronLeftIcon />
               Back
@@ -143,7 +144,9 @@ function DashboardHeaderWhenLoggedIn() {
 
   return (
     <div className="sticky top-0 z-40">
-      <Header user={user}>{getHeaderContent()}</Header>
+      <Header logoLink={teamHomeHref} user={user}>
+        {getHeaderContent()}
+      </Header>
 
       {showFailedPaymentBanner && <FailedPaymentBanner />}
       {!showFailedPaymentBanner && showUpdateBillingAddressBanner && (

@@ -29,6 +29,7 @@ export function DeleteProjectModal({
   const { capture } = usePostHog();
   const deleteProject = useDeleteProject(
     team.id,
+    team.slug,
     project.id,
     project.name || "Untitled Project",
   );

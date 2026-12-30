@@ -318,6 +318,7 @@ export function useRecoverProject(teamId: number, projectId: number) {
 
 export function useDeleteProject(
   teamId?: number,
+  teamSlug?: string,
   projectId?: number,
   projectName?: string,
 ) {
@@ -331,7 +332,7 @@ export function useDeleteProject(
       team_id: teamId ?? 0,
     },
     successToast: projectName ? `Deleted project: ${projectName}.` : undefined,
-    redirectTo: "/",
+    redirectTo: teamSlug ? `/t/${teamSlug}` : "/",
   });
   const mutateManagement = useMutateManagementApi();
   return useCallback(async () => {

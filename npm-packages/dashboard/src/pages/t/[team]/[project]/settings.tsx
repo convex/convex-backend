@@ -344,7 +344,7 @@ function DeleteProject() {
           project={project}
           onClose={() => setShowDeleteModal(false)}
           onDelete={async () => {
-            await router.push("/");
+            await router.push(`/t/${team.slug}`);
           }}
         />
       )}
