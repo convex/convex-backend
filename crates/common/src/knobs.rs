@@ -2302,6 +2302,13 @@ pub static SHOW_PII_IN_ERRORS: LazyLock<bool> =
 pub static INDEX_CACHE_SIZE: LazyLock<u64> =
     LazyLock::new(|| env_config("INDEX_CACHE_SIZE", 512 * 1024 * 1024));
 
+/// Number of segments in the hash table behind the SharedIndexCache, rounded up
+/// to a power of two. Rebuilding a segment can block every thread that uses it,
+/// for a time proportional to the entries per segment. Each segment costs
+/// about 1.1 KB once used, so 4,096 cost about 4.5 MB per process.
+pub static INDEX_CACHE_TABLE_SEGMENTS: LazyLock<usize> =
+    LazyLock::new(|| env_config("INDEX_CACHE_TABLE_SEGMENTS", 4096_usize).next_power_of_two());
+
 /// Timeout on sending a message to the committer. Commits will fail if this
 /// timeout elapses and the commit queue is still full.
 pub static SEND_COMMIT_MESSAGE_TIMEOUT_MILLIS: LazyLock<Duration> =

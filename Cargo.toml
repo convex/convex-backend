@@ -282,7 +282,7 @@ panic = "abort"
 v8 = { git = "https://github.com/convex/rusty_v8", rev = "f96ea50cada46b69131b119534da94efe3606dc3" }
 prometheus = { git = "https://github.com/convex/rust-prometheus", rev = "89a17d8d6185120517bddda124a494d6960c8515" }
 tungstenite = { git = "https://github.com/danielsufrindisler/tungstenite-rs", rev = "eda0a0c5c15334feca45aec64af90fded2917cb7" }
-moka = { git = "https://github.com/convex/moka", rev = "ef75713ad43a39fae18c3c01fa414eefa9439af0" }
+moka = { git = "https://github.com/convex/moka", rev = "871732595898d75594c553f1dfbb7834f2b30578" }
 h2 = { git = "https://github.com/convex/h2", rev = "802108be83230eb90ad5124a2b2ecdacbce70c02" }
 validator_derive = { git = "https://github.com/Keats/validator", rev = "598ad83024529a2ff57da44d398533e3d4528490" }
 tikv-jemalloc-sys = { git = "https://github.com/convex/jemallocator", rev = "d6f82852479c9962239a634688e60a3d1e873ffb" }

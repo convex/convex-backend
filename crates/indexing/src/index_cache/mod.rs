@@ -18,6 +18,7 @@ use common::{
     document_index_keys::DatabaseIndexWrite,
     erased_slot::ErasedSlot,
     interval::Interval,
+    knobs::INDEX_CACHE_TABLE_SEGMENTS,
     query::{
         CursorPosition,
         Order,
@@ -240,6 +241,7 @@ impl IndexCache {
             Arc::new(DashMap::new());
         let index_to_intervals_clone = index_to_intervals.clone();
         let cache = moka::sync::Cache::builder()
+            .num_table_segments(*INDEX_CACHE_TABLE_SEGMENTS)
             .weigher(|key: &CacheKey, value: &CachedInterval| -> u32 {
                 // Multiply key size by 2 because we also store it in index_to_intervals. This
                 // is an underestimate.

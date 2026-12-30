@@ -7185,7 +7185,7 @@ dependencies = [
 [[package]]
 name = "moka"
 version = "0.12.16"
-source = "git+https://github.com/convex/moka?rev=ef75713ad43a39fae18c3c01fa414eefa9439af0#ef75713ad43a39fae18c3c01fa414eefa9439af0"
+source = "git+https://github.com/convex/moka?rev=871732595898d75594c553f1dfbb7834f2b30578#871732595898d75594c553f1dfbb7834f2b30578"
 dependencies = [
  "async-lock",
  "crossbeam-channel",
