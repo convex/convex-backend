@@ -35,6 +35,16 @@ const FORMAT_BY_KIND: Record<Kind, MetricFormat> = {
   subscriptionInvalidations: metricFormats.count,
 };
 
+const LABEL_BY_KIND: Record<Kind, string> = {
+  cacheHitRate: "Cache hit rate by query",
+  failureRate: "Failure rate by function",
+  schedulerStatus: "Scheduler lag",
+  functionConcurrency: "Functions by type",
+  activeSubscriptions: "Active subscriptions",
+  functionCalls: "Function calls by function",
+  subscriptionInvalidations: "Subscription invalidations",
+};
+
 function seriesLabel(kind: Kind, key: string, seriesCount: number) {
   if (key === "_rest") {
     if (kind === "subscriptionInvalidations") return "Other";
@@ -77,10 +87,13 @@ export function ChartForFunctionRate({
   chartData,
   kind,
   stacked = false,
+  label = LABEL_BY_KIND[kind],
 }: {
   chartData: ChartData | undefined | null;
   kind: Kind;
   stacked?: boolean;
+  /** The chart's accessible name, for kinds that several charts share. */
+  label?: string;
 }) {
   const deploys = useDeployMarkers();
 
@@ -100,6 +113,7 @@ export function ChartForFunctionRate({
   );
   return (
     <MetricsLineChart
+      label={label}
       data={chartData.data}
       series={chartData.lineKeys.map(({ key, name, color }) => ({
         key,

@@ -52,6 +52,7 @@ export function SingleGraph({
     <HealthCard title={title}>
       {chartData ? (
         <MetricsLineChart
+          label={title}
           data={chartData.data}
           series={chartData.lineKeys.map(({ key, name, color }) => ({
             key,

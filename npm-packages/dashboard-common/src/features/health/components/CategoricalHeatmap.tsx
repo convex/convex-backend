@@ -21,6 +21,7 @@ import {
   functionIdentifierFromValue,
 } from "@common/lib/functions/generateFileTree";
 import { Tooltip } from "@ui/Tooltip";
+import { cn } from "@ui/cn";
 import { LoadingTransition } from "@ui/Loading";
 import { Spinner } from "@ui/Spinner";
 import { Button } from "@ui/Button";
@@ -344,6 +345,40 @@ function HeatmapGrid({
   );
   const gridColumns = `${labelColumnPx}px minmax(0, 1fr)`;
 
+  // One cell is in the tab order at a time; arrow keys move between cells and
+  // focusing a cell shows its tooltip.
+  const gridRef = useRef<HTMLDivElement>(null);
+  // Tracked by row key, since refreshed data can reorder the rows.
+  const [activeCell, setActiveCell] = useState<{
+    key: string | null;
+    column: number;
+  }>({ key: null, column: 0 });
+  const rowCount = sortedRows.length;
+  const columnCount = bucketStartTimes.length;
+  const activeRow = Math.max(
+    0,
+    sortedRows.findIndex(({ key }) => key === activeCell.key),
+  );
+  const activeColumn = Math.min(activeCell.column, columnCount - 1);
+  const onGridKeyDown = (event: React.KeyboardEvent) => {
+    const moves: Record<string, [number, number]> = {
+      ArrowUp: [activeRow - 1, activeColumn],
+      ArrowDown: [activeRow + 1, activeColumn],
+      ArrowLeft: [activeRow, activeColumn - 1],
+      ArrowRight: [activeRow, activeColumn + 1],
+      Home: [activeRow, 0],
+      End: [activeRow, columnCount - 1],
+    };
+    const move = moves[event.key];
+    if (!move) return;
+    event.preventDefault();
+    const row = Math.max(0, Math.min(rowCount - 1, move[0]));
+    const column = Math.max(0, Math.min(columnCount - 1, move[1]));
+    gridRef.current
+      ?.querySelector<HTMLElement>(`[data-cell="${row}-${column}"]`)
+      ?.focus();
+  };
+
   return (
     <div
       ref={containerRef}
@@ -368,13 +403,21 @@ function HeatmapGrid({
         style={{ ...fadeStyle, maxHeight: "9rem" }}
       >
         <div
+          ref={gridRef}
+          role="grid"
+          aria-label={`${config.tooltipLabel} by function`}
+          tabIndex={-1}
+          onKeyDown={onGridKeyDown}
           className="grid items-end gap-x-2"
           style={{ gridTemplateColumns: gridColumns, rowGap: "2px" }}
         >
-          {sortedRows.map((row) => (
+          {sortedRows.map((row, rowIndex) => (
             <HeatmapRow
               key={row.key}
               row={row}
+              rowIndex={rowIndex}
+              activeColumn={rowIndex === activeRow ? activeColumn : null}
+              onFocusCell={(column) => setActiveCell({ key: row.key, column })}
               isRestOnly={isRestOnly}
               bucketDurationMs={bucketDurationMs}
               label={labels.get(row.key)?.label}
@@ -418,12 +461,19 @@ function ViewMoreButton({ onClick }: { onClick: () => void }) {
 
 function HeatmapRow({
   row,
+  rowIndex,
+  activeColumn,
+  onFocusCell,
   isRestOnly,
   bucketDurationMs,
   label,
   config,
 }: {
   row: FunctionRateHeatmapData["rows"][number];
+  rowIndex: number;
+  /** The column of the cell in the tab order, when it's in this row. */
+  activeColumn: number | null;
+  onFocusCell: (column: number) => void;
   isRestOnly: boolean;
   bucketDurationMs: number;
   label: ReactNode;
@@ -435,7 +485,11 @@ function HeatmapRow({
       : displayName(functionIdentifierFromValue(row.key).identifier);
   return (
     <>
-      <div className="truncate text-left text-xs text-content-secondary">
+      {/* Hidden from screen readers, which get the name from the row's label. */}
+      <div
+        aria-hidden
+        className="truncate text-left text-xs text-content-secondary"
+      >
         {row.key === "_rest" ? (
           <span>{config.restLabel(isRestOnly)}</span>
         ) : (
@@ -443,13 +497,16 @@ function HeatmapRow({
         )}
       </div>
       <div
-        role="group"
+        role="row"
         aria-label={`${config.tooltipLabel} for ${accessibleLabel}`}
         className="flex items-center gap-0.5"
       >
         {row.cells.map((cell, i) => (
           <Cell
             key={i}
+            id={`${rowIndex}-${i}`}
+            isActive={activeColumn === i}
+            onFocus={() => onFocusCell(i)}
             time={cell.time}
             value={cell.value}
             accessibleLabel={accessibleLabel}
@@ -463,12 +520,19 @@ function HeatmapRow({
 }
 
 function Cell({
+  id,
+  isActive,
+  onFocus,
   time,
   value,
   accessibleLabel,
   bucketDurationMs,
   config,
 }: {
+  /** `row-column`, for arrow-key navigation. */
+  id: string;
+  isActive: boolean;
+  onFocus: () => void;
   time: Date;
   value: number | null;
   accessibleLabel: string;
@@ -508,13 +572,15 @@ function Cell({
       disableHoverableContent
     >
       <div
-        role="img"
+        role="gridcell"
+        data-cell={id}
+        tabIndex={isActive ? 0 : -1}
+        onFocus={onFocus}
         // Cells without data are outlined, so they don't read as a low value.
-        className={
-          value === null
-            ? "ring-1 ring-content-tertiary/40 ring-inset"
-            : undefined
-        }
+        className={cn(
+          "focus-visible:ring-2 focus-visible:ring-border-selected",
+          value === null && "ring-1 ring-content-tertiary/40 ring-inset",
+        )}
         style={{
           background:
             value === null
@@ -539,7 +605,7 @@ function Legend({ config }: { config: KindConfig }) {
     <div
       role="img"
       aria-label={`Color scale for ${config.accessibleMetricName}, from 0% to 100%`}
-      className="flex items-start gap-2 text-[11px] text-content-secondary"
+      className="mt-auto flex items-start gap-2 text-[11px] text-content-secondary"
     >
       <span className="shrink-0 leading-3">{config.legendLabel}</span>
       <div aria-hidden="true" className="w-full max-w-[220px] pb-4">

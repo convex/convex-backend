@@ -43,6 +43,7 @@ export function MetricsTooltip({
   stacked,
   pointerInside,
   focused,
+  dismissed,
   deploys,
 }: {
   active?: boolean;
@@ -60,6 +61,7 @@ export function MetricsTooltip({
   stacked: boolean;
   pointerInside: boolean;
   focused: boolean;
+  dismissed: boolean;
   deploys?: DeployMarker[];
 }) {
   const [tooltipRef, { width, height }] = useMeasure<HTMLDivElement>();
@@ -67,6 +69,7 @@ export function MetricsTooltip({
   const rect = chartRef.current?.getBoundingClientRect();
   if (
     !(pointerInside || focused) ||
+    dismissed ||
     !active ||
     !payload?.length ||
     !coordinate ||
@@ -117,6 +120,10 @@ export function MetricsTooltip({
 
   return createPortal(
     <div
+      // Screen readers announce the hovered minute's values as arrow keys move
+      // the keyboard selection.
+      aria-live={focused ? "polite" : undefined}
+      aria-atomic={focused ? true : undefined}
       style={{
         position: "fixed",
         left,

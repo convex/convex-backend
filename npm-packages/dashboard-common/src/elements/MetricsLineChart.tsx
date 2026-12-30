@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import { useEvent } from "react-use";
 import {
   Area,
   AreaChart,
@@ -50,6 +51,7 @@ export function MetricsChartSkeleton() {
  * Deploys are marked on the x-axis.
  */
 export function MetricsLineChart({
+  label,
   data,
   series,
   metricFormat,
@@ -58,6 +60,8 @@ export function MetricsLineChart({
   deploys,
   syncId,
 }: {
+  /** The chart's accessible name. */
+  label: string;
   data: object[];
   series: MetricsSeries[];
   metricFormat: MetricFormat;
@@ -78,6 +82,19 @@ export function MetricsLineChart({
   const [chartKey, setChartKey] = useState(0);
   const [focused, setFocused] = useState(false);
   const chartRef = useRef<HTMLDivElement>(null);
+  // Escape hides the tooltip until the pointer moves or a key moves the
+  // chart's keyboard selection.
+  const [dismissed, setDismissed] = useState(false);
+  useEvent("keydown", (event: KeyboardEvent) => {
+    if (event.key === "Escape") {
+      setDismissed(true);
+    } else if (
+      event.target instanceof Node &&
+      chartRef.current?.contains(event.target)
+    ) {
+      setDismissed(false);
+    }
+  });
 
   const visibleKeys = series
     .map(({ key }) => key)
@@ -118,7 +135,11 @@ export function MetricsLineChart({
         }}
         onPointerEnter={() => setPointerInside(true)}
         onPointerLeave={() => setPointerInside(false)}
-        onFocus={() => setFocused(true)}
+        onMouseMove={() => setDismissed(false)}
+        onFocus={() => {
+          setDismissed(false);
+          setFocused(true);
+        }}
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) {
             setFocused(false);
@@ -129,6 +150,7 @@ export function MetricsLineChart({
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart
             key={chartKey}
+            aria-label={label}
             data={data}
             syncId={syncId}
             margin={{ top: 10, right: 4, bottom: 0, left: 4 }}
@@ -209,6 +231,7 @@ export function MetricsLineChart({
                   stacked={stacked}
                   pointerInside={pointerInside}
                   focused={focused}
+                  dismissed={dismissed}
                   deploys={deploys}
                 />
               }

@@ -129,12 +129,14 @@ export function HealthView({
                       tip="The maximum number of concurrently running functions in a given minute. This includes system functions used to power the Convex Dashboard."
                       chartData={running}
                       chart="running-functions"
+                      label="Running functions by type"
                     />
                     <ConcurrencyCard
                       title="Queued Functions"
                       tip="The maximum number of functions waiting to be ran in a given minute. Functions are queued when the concurrency limit has been reached. If a function is queued for too long, it will discarded."
                       chartData={queued}
                       chart="queued-functions"
+                      label="Queued functions by type"
                     />
                     {activeSubscriptionsEnabled && <ActiveSubscriptions />}
                     <SubscriptionInvalidations />
@@ -211,12 +213,14 @@ function ConcurrencyCard({
   tip,
   chartData,
   chart,
+  label,
 }: {
   title: string;
   tip: string;
   chartData: ChartData | null | undefined;
   /** Names the chart in local storage and analytics. */
   chart: string;
+  label: string;
 }) {
   const [view, setView] = useChartView<StackableView>(chart, "lineChart");
   return (
@@ -235,6 +239,7 @@ function ConcurrencyCard({
       <ChartForFunctionRate
         chartData={chartData}
         kind="functionConcurrency"
+        label={label}
         stacked={view === "stackedArea"}
       />
     </HealthCard>

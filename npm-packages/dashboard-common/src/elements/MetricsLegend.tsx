@@ -93,14 +93,26 @@ export function MetricsLegend({
         className="-mx-1 flex h-5 min-w-0 items-center gap-1 overflow-hidden"
         onMouseLeave={() => onHover(null)}
       >
-        {shown.map(({ key, color, label, legendLabel }, i) => (
-          <LegendItem
+        {shown.map(({ key, color, label, legendLabel, fullName }, i) => (
+          // The item, rather than its label, triggers the full name's
+          // tooltip, so it also shows on keyboard focus.
+          <Tooltip
             key={key}
-            color={color}
-            label={legendLabel ?? label}
-            className={i === shown.length - 1 ? "min-w-0 shrink" : "shrink-0"}
-            {...itemProps(key)}
-          />
+            tip={fullName}
+            side="top"
+            asChild
+            disableHoverableContent
+          >
+            <LegendItem
+              color={color}
+              label={legendLabel ?? label}
+              className={cn(
+                "**:pointer-events-none",
+                i === shown.length - 1 ? "min-w-0 shrink" : "shrink-0",
+              )}
+              {...itemProps(key)}
+            />
+          </Tooltip>
         ))}
         {overflow.length > 0 && (
           <Popover
@@ -116,8 +128,6 @@ export function MetricsLegend({
           >
             <div onMouseLeave={() => onHover(null)}>
               {overflow.map(({ key, color, label, legendLabel, fullName }) => (
-                // The whole item triggers the full name's tooltip, so labels'
-                // own tooltips don't take pointer events here.
                 <Tooltip
                   key={key}
                   tip={fullName}
