@@ -22,6 +22,13 @@ inputs:
     description:
       "Use the in-VPC S3 caches on self-hosted runners. Pass false where the
       instance profile is unreachable, e.g. from a job container."
+  save-cargo:
+    required: false
+    default: "true"
+    description:
+      "Save the shared Cargo registry cache on trusted runs. Pass false from
+      jobs that remove or replace the root Cargo workspace: the save keeps only
+      the crates that workspace uses, so without it the entry would be empty."
 
 runs:
   using: composite
@@ -47,8 +54,11 @@ runs:
         PRIVATE_SAVE_CARGO:
           ${{ runner.environment != 'self-hosted' || github.ref ==
           'refs/heads/main' || github.ref == 'refs/heads/release' }}
+        SAVE_CARGO: ${{ inputs.save-cargo }}
       run: |
-        if [ "$ROUTE" = public-gha ]; then
+        if [ "$SAVE_CARGO" != true ]; then
+          save_cargo=false
+        elif [ "$ROUTE" = public-gha ]; then
           save_cargo=$PROTECTED_PUSH
         else
           save_cargo=$PRIVATE_SAVE_CARGO
@@ -100,7 +110,7 @@ runs:
         pkg-config --modversion rocksdb
 
     - name: Install Rust
-      uses: dsherret/rust-toolchain-file@3551321aa44dd44a0393eb3b6bdfbc5d25ecf621 # v1
+      uses: dsherret/rust-toolchain-file@cee9b6d26894189999cfad74f35366978eea649a # v1.1.0
 
     - name: Install Mold
       uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
