@@ -68,6 +68,7 @@ use value::heap_size::HeapSize;
 pub use self::{
     join_map::JoinMap,
     join_set::JoinSet,
+    tokio_collector::register_tokio_runtime_metrics,
 };
 use crate::{
     errors::recapture_stacktrace,
@@ -78,6 +79,7 @@ use crate::{
 
 mod join_map;
 mod join_set;
+mod tokio_collector;
 
 #[derive(Error, Debug)]
 pub enum JoinError {
