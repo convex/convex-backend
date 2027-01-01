@@ -4,8 +4,7 @@ import { js_beautify } from "js-beautify/js/lib/beautify";
 import { ObjectFieldType, ValidatorJSON, jsonToConvex } from "convex/values";
 import { Index, SearchIndex, VectorIndex } from "convex/server";
 import { format } from "date-fns";
-// @ts-expect-error -- there are no TypeScript definition files
-import isValidIdentifier from "is-valid-identifier";
+import { isValidIdentifier } from "@common/lib/isValidIdentifier";
 
 type TableDefinition = {
   tableName: string;

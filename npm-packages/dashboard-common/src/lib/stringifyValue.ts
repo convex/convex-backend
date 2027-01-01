@@ -1,7 +1,6 @@
 import { Value } from "convex/values";
 import * as Base64 from "base64-js";
-// @ts-expect-error -- there are no TypeScript definition files
-import isValidIdentifier from "is-valid-identifier";
+import { isValidIdentifier } from "@common/lib/isValidIdentifier";
 import { formatCode } from "@common/lib/format";
 
 function stringify(value: Value): string {
