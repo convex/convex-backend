@@ -25,7 +25,7 @@ use itertools::Itertools;
 /// Leaf variant.
 ///
 /// Node4 and Node16 do not keep their children sorted, so `iter_prefix` sorts
-/// each node's children as it visits them.
+/// their children as it visits them.
 #[derive(Debug, Clone)]
 enum ARTNode<V: Clone> {
     Leaf(NodeRef<V, 0, 0>),
@@ -392,7 +392,19 @@ impl<V: Clone> ARTNode<V> {
         }
     }
 
-    fn iter_children(&self) -> impl Iterator<Item = (u8, SlabKey)> + '_ {
+    fn children_in_storage_order(&self) -> impl Iterator<Item = (u8, SlabKey)> + '_ {
+        self.iter_children(0..=255)
+    }
+
+    fn children_for_prefix_stack(&self) -> impl Iterator<Item = (u8, SlabKey)> + '_ {
+        self.iter_children((0..=255).rev())
+    }
+
+    // Small nodes use slot order. Large nodes use the requested edge byte order.
+    fn iter_children(
+        &self,
+        large_node_edges: impl Iterator<Item = usize>,
+    ) -> impl Iterator<Item = (u8, SlabKey)> {
         std::iter::from_coroutine(
             #[coroutine]
             move || match self {
@@ -412,7 +424,7 @@ impl<V: Clone> ARTNode<V> {
                     }
                 },
                 Self::Node48(n) => {
-                    for i in 0..=255 {
+                    for i in large_node_edges {
                         if let Some(idx) = n.0.keys[i] {
                             yield (
                                 i as u8,
@@ -422,7 +434,7 @@ impl<V: Clone> ARTNode<V> {
                     }
                 },
                 Self::Node256(n) => {
-                    for i in 0..=255 {
+                    for i in large_node_edges {
                         if let Some(key) = n.0.children[i] {
                             yield (i as u8, key)
                         }
@@ -884,7 +896,7 @@ impl<K: AsRef<[u8]>, V: Clone> ART<K, V> {
                         yield value;
                     }
 
-                    for (_, child_key) in curr_node.iter_children() {
+                    for (_, child_key) in curr_node.children_in_storage_order() {
                         stack.push(child_key);
                     }
                 }
@@ -945,18 +957,73 @@ impl<K: AsRef<[u8]>, V: Clone> ART<K, V> {
                         yield (value, path.clone());
                     }
 
-                    // Node4 and Node16 keep children in insertion order.
-                    let mut children = node.iter_children().collect_vec();
-                    children.sort_unstable_by_key(|(byte, _)| *byte);
+                    let sort_children = match node {
+                        ARTNode::Leaf(_) => continue,
+                        ARTNode::Node4(_) | ARTNode::Node16(_) => true,
+                        ARTNode::Node48(_) | ARTNode::Node256(_) => false,
+                    };
+
+                    let start = stack.len();
                     let path_len = path.len();
                     stack.extend(
-                        children
-                            .into_iter()
-                            .rev()
+                        node.children_for_prefix_stack()
                             .map(|(byte, child_key)| (child_key, Some(byte), path_len)),
                     );
+                    // Push siblings in descending byte order so the smallest is popped first.
+                    if sort_children {
+                        stack[start..]
+                            .sort_unstable_by_key(|(_, byte, _)| std::cmp::Reverse(*byte));
+                    }
                 }
             },
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::ART;
+
+    #[test]
+    fn prefix_iteration_stays_ordered_as_nodes_grow_and_shrink() {
+        let mut tree = ART::new();
+        let mut expected = BTreeMap::new();
+        let check = |tree: &ART<Vec<u8>, u16>, expected: &BTreeMap<Vec<u8>, u16>| {
+            let prefix = b"pre";
+            let actual: Vec<_> = tree.iter_prefix(prefix).map(|(v, k)| (k, *v)).collect();
+            let wanted: Vec<_> = expected
+                .iter()
+                .filter(|(k, _)| k.starts_with(prefix))
+                .map(|(k, v)| (k.clone(), *v))
+                .collect();
+            assert_eq!(actual, wanted);
+        };
+
+        // Include a term with descendants, a nested branch, and an unrelated term.
+        for (i, key) in [b"prefix".as_slice(), b"prefix\0", b"prefix\0z", b"other"]
+            .into_iter()
+            .enumerate()
+        {
+            tree.insert(key.to_vec(), i as u16);
+            expected.insert(key.to_vec(), i as u16);
+        }
+
+        // Scramble the edge bytes so insertion order differs from byte order.
+        let mut keys = Vec::new();
+        for i in 0..64u8 {
+            let mut key = b"prefix".to_vec();
+            key.extend([i.wrapping_mul(73), b'x']);
+            let value = 100 + u16::from(i);
+            tree.insert(key.clone(), value);
+            expected.insert(key.clone(), value);
+            keys.push(key);
+            check(&tree, &expected);
+        }
+        for key in keys {
+            assert_eq!(tree.remove(&key), expected.remove(&key));
+            check(&tree, &expected);
+        }
     }
 }
