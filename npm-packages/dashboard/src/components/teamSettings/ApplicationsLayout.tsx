@@ -9,6 +9,7 @@ import { HelpTooltip } from "@ui/HelpTooltip";
 import React, { Fragment } from "react";
 import {
   TabGroup as HeadlessTabGroup,
+  TabList as HeadlessTabList,
   TabPanel as HeadlessTabPanel,
   TabPanels as HeadlessTabPanels,
 } from "@headlessui/react";
@@ -101,10 +102,10 @@ export function ApplicationsLayout({ team }: { team: TeamResponse }) {
       >
         <div className="sticky top-0 z-10 bg-background-primary">
           <h2 className="mb-4">Applications</h2>
-          <div className="mb-4 flex gap-2">
+          <HeadlessTabList className="mb-4 flex gap-2">
             <Tab>Authorized Applications</Tab>
             <Tab>Your OAuth Applications</Tab>
-          </div>
+          </HeadlessTabList>
         </div>
         <HeadlessTabPanels>
           <HeadlessTabPanel

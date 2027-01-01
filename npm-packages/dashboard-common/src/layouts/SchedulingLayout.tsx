@@ -1,4 +1,7 @@
-import { TabGroup as HeadlessTabGroup } from "@headlessui/react";
+import {
+  TabGroup as HeadlessTabGroup,
+  TabList as HeadlessTabList,
+} from "@headlessui/react";
 import { useRouter } from "next/router";
 import { NentSwitcher } from "@common/elements/NentSwitcher";
 import { Tab } from "@ui/Tab";
@@ -24,22 +27,24 @@ export function SchedulingLayout({ children }: { children: React.ReactNode }) {
           as={Fragment}
           selectedIndex={currentPage.startsWith("functions") ? 0 : 1}
         >
-          <Tab
-            href={{
-              pathname: `${basePath}/functions`,
-              query,
-            }}
-          >
-            Scheduled Functions
-          </Tab>
-          <Tab
-            href={{
-              pathname: `${basePath}/crons`,
-              query,
-            }}
-          >
-            Cron Jobs
-          </Tab>
+          <HeadlessTabList className="flex gap-2">
+            <Tab
+              href={{
+                pathname: `${basePath}/functions`,
+                query,
+              }}
+            >
+              Scheduled Functions
+            </Tab>
+            <Tab
+              href={{
+                pathname: `${basePath}/crons`,
+                query,
+              }}
+            >
+              Cron Jobs
+            </Tab>
+          </HeadlessTabList>
         </HeadlessTabGroup>
       </div>
       <div className="mx-6 mb-4 grow">{children}</div>

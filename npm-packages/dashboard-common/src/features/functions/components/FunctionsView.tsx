@@ -19,6 +19,7 @@ import { NoPermissionMessage } from "@common/elements/NoPermissionMessage";
 import { Tab } from "@ui/Tab";
 import {
   TabGroup as HeadlessTabGroup,
+  TabList as HeadlessTabList,
   TabPanel as HeadlessTabPanel,
   TabPanels as HeadlessTabPanels,
 } from "@headlessui/react";
@@ -88,10 +89,10 @@ function Functions() {
             <div className="flex-none px-6 pt-4">
               <FunctionSummary currentOpenFunction={currentOpenFunction} />
             </div>
-            <div className="-ml-2 flex gap-2 border-b px-6">
+            <HeadlessTabList className="-ml-2 flex gap-2 border-b px-6">
               <Tab>Statistics</Tab>
               <Tab>Logs</Tab>
-            </div>
+            </HeadlessTabList>
           </div>
 
           <HeadlessTabPanels className="scrollbar flex min-h-0 w-full max-w-440 min-w-0 grow flex-col overflow-auto p-6">
