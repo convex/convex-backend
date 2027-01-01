@@ -73,7 +73,10 @@ import { CloudDisconnectOverlay } from "../../dashboard-common/src/features/disc
 import { mockConvexReactClient } from "../../dashboard-common/src/lib/mockConvexReactClient";
 import udfs from "../../dashboard-common/src/udfs";
 import { ConvexProvider } from "convex/react";
-import { DeploymentDashboardLayout } from "../../dashboard-common/src/layouts/DeploymentDashboardLayout";
+import {
+  DeploymentDashboardLayout,
+  DeploymentDashboardShell,
+} from "../../dashboard-common/src/layouts/DeploymentDashboardLayout";
 import { CommandPalette } from "../../dashboard/src/elements/CommandPalette";
 import {
   ConnectedDeploymentContext,
@@ -601,8 +604,10 @@ function DeploymentLayoutWhenReady({
   const deploymentInfo = useContext(DeploymentInfoContext);
   if (!deploymentInfo) return null;
   return (
-    <DeploymentDashboardLayout>
-      {children as JSX.Element}
-    </DeploymentDashboardLayout>
+    <DeploymentDashboardShell uriPrefix={deploymentInfo.deploymentsURI}>
+      <DeploymentDashboardLayout>
+        {children as JSX.Element}
+      </DeploymentDashboardLayout>
+    </DeploymentDashboardShell>
   );
 }

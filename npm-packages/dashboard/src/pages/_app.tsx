@@ -17,7 +17,10 @@ import { Favicon } from "@common/elements/Favicon";
 import { ThemeConsumer } from "@common/elements/ThemeConsumer";
 import { ToastContainer } from "@common/elements/ToastContainer";
 import { ThemeProvider } from "next-themes";
-import { CurrentDeploymentDashboardLayout } from "layouts/DeploymentDashboardLayout";
+import {
+  CurrentDeploymentDashboardLayout,
+  CurrentDeploymentDashboardShell,
+} from "layouts/DeploymentDashboardLayout";
 import { DeploymentInfoProvider } from "providers/DeploymentInfoProvider";
 import { MaybeDeploymentApiProvider } from "providers/MaybeDeploymentApiProvider";
 import { PostHogProvider } from "providers/PostHogProvider";
@@ -163,16 +166,18 @@ function AuthedApp({
       {isSsoLocked ? (
         <SSOLoginRequired />
       ) : inDeployment ? (
-        <DeploymentInfoProvider>
-          <MaybeDeploymentApiProvider>
-            <CommandPalette />
-            <CurrentDeploymentDashboardLayout>
-              <ErrorBoundary fallback={Fallback} key={pathWithoutQueryString}>
-                <Component {...pageProps} />
-              </ErrorBoundary>
-            </CurrentDeploymentDashboardLayout>
-          </MaybeDeploymentApiProvider>
-        </DeploymentInfoProvider>
+        <CurrentDeploymentDashboardShell>
+          <DeploymentInfoProvider>
+            <MaybeDeploymentApiProvider>
+              <CommandPalette />
+              <CurrentDeploymentDashboardLayout>
+                <ErrorBoundary fallback={Fallback} key={pathWithoutQueryString}>
+                  <Component {...pageProps} />
+                </ErrorBoundary>
+              </CurrentDeploymentDashboardLayout>
+            </MaybeDeploymentApiProvider>
+          </DeploymentInfoProvider>
+        </CurrentDeploymentDashboardShell>
       ) : (
         <DashboardLayout>
           <ErrorBoundary fallback={Fallback} key={pathWithoutQueryString}>

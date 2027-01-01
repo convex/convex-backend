@@ -11,11 +11,33 @@ import { usePostHog } from "hooks/usePostHog";
 import { useGlobalLDContext } from "hooks/useLaunchDarkly";
 import { useLDContextWithDeployment } from "hooks/useLaunchDarklyContext";
 import { WaitForDeploymentApi } from "@common/lib/deploymentContext";
-import { DeploymentDashboardLayout as CommonDeploymentDashboardLayout } from "@common/layouts/DeploymentDashboardLayout";
+import {
+  DeploymentDashboardLayout as CommonDeploymentDashboardLayout,
+  DeploymentDashboardShell,
+} from "@common/layouts/DeploymentDashboardLayout";
 
 type LayoutProps = {
   children: JSX.Element;
 };
+
+// Goes above the deployment providers, so it stays mounted while they connect
+// and when switching deployments.
+export function CurrentDeploymentDashboardShell({ children }: LayoutProps) {
+  const { query } = useRouter();
+  const project = useCurrentProject();
+  const entitlements = useTeamEntitlements(project?.teamId);
+  const auditLogsEnabled =
+    entitlements && entitlements.auditLogRetentionDays !== 0;
+
+  return (
+    <DeploymentDashboardShell
+      uriPrefix={`/t/${query.team}/${query.project}/${query.deploymentName}`}
+      auditLogsEnabled={auditLogsEnabled}
+    >
+      {children}
+    </DeploymentDashboardShell>
+  );
+}
 
 export function CurrentDeploymentDashboardLayout({ children }: LayoutProps) {
   const [accessToken] = useAccessToken();
@@ -43,10 +65,6 @@ function CurrentDeploymentDashboardLayoutWhenLoggedIn({
     typeof query.deploymentName === "string" ? query.deploymentName : undefined,
   );
 
-  const entitlements = useTeamEntitlements(project?.teamId);
-  const auditLogsEnabled =
-    entitlements && entitlements.auditLogRetentionDays !== 0;
-
   const { capture } = usePostHog();
 
   useEffect(() => {
@@ -62,7 +80,6 @@ function CurrentDeploymentDashboardLayoutWhenLoggedIn({
       <ReportCanonicalCloudUrl />
       <LaunchDarklyWithDeployment>
         <CommonDeploymentDashboardLayout
-          auditLogsEnabled={auditLogsEnabled}
           onRanCustomQuery={() => capture("ran_custom_query")}
           onCopiedQueryResult={() => capture("copied_query_result")}
         >

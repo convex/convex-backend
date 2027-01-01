@@ -18,7 +18,8 @@ export function useIsCloudDeploymentInSelfHostedDashboard():
   const context = useContext(DeploymentInfoContext);
 
   if (
-    !context.isSelfHosted ||
+    // Absent above the cloud dashboard's provider.
+    !context?.isSelfHosted ||
     !("deploymentUrl" in context) ||
     !context.deploymentUrl
   ) {

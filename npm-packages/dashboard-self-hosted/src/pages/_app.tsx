@@ -26,7 +26,10 @@ import React, {
   createContext,
 } from "react";
 import { ErrorBoundary } from "components/ErrorBoundary";
-import { DeploymentDashboardLayout } from "@common/layouts/DeploymentDashboardLayout";
+import {
+  DeploymentDashboardLayout,
+  DeploymentDashboardShell,
+} from "@common/layouts/DeploymentDashboardLayout";
 import {
   DeploymentApiProvider,
   WaitForDeploymentApi,
@@ -57,6 +60,20 @@ const SelfHostedSettingsContext = createContext<{
  * Wrapper component that consumes SelfHostedSettingsContext and passes
  * the settings to DeploymentDashboardLayout
  */
+function DeploymentDashboardShellWrapper({
+  children,
+}: {
+  children: JSX.Element;
+}) {
+  const { visiblePages } = useContext(SelfHostedSettingsContext);
+
+  return (
+    <DeploymentDashboardShell uriPrefix="" visiblePages={visiblePages}>
+      {children}
+    </DeploymentDashboardShell>
+  );
+}
+
 function DeploymentDashboardLayoutWrapper({
   children,
 }: {
@@ -106,16 +123,18 @@ function App({
               defaultListDeploymentsApiUrl={defaultListDeploymentsApiUrl}
               skipLogin={skipLogin}
             >
-              <DeploymentApiProvider deploymentOverride="local">
-                <WaitForDeploymentApi>
-                  <DeploymentDashboardLayoutWrapper>
-                    <>
-                      <Component {...pageProps} />
-                      <ConvexCloudReminderToast />
-                    </>
-                  </DeploymentDashboardLayoutWrapper>
-                </WaitForDeploymentApi>
-              </DeploymentApiProvider>
+              <DeploymentDashboardShellWrapper>
+                <DeploymentApiProvider deploymentOverride="local">
+                  <WaitForDeploymentApi>
+                    <DeploymentDashboardLayoutWrapper>
+                      <>
+                        <Component {...pageProps} />
+                        <ConvexCloudReminderToast />
+                      </>
+                    </DeploymentDashboardLayoutWrapper>
+                  </WaitForDeploymentApi>
+                </DeploymentApiProvider>
+              </DeploymentDashboardShellWrapper>
             </DeploymentInfoProvider>
           </div>
         </ThemeProvider>

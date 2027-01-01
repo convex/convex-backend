@@ -11,7 +11,15 @@ import {
 } from "@radix-ui/react-icons";
 import { useQuery } from "convex/react";
 import { Link } from "@ui/Link";
-import { JSX, useContext, useState } from "react";
+import {
+  createContext,
+  JSX,
+  ReactNode,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import udfs from "@common/udfs";
 import classNames from "classnames";
 import {
@@ -37,30 +45,33 @@ import Image from "next/image";
 import { ClosePanelButton } from "@ui/ClosePanelButton";
 import { UsageLimitDisabledBanner } from "@common/features/settings/components/UsageLimitDisabledBanner";
 
-type LayoutProps = {
-  children: JSX.Element;
+// Where the layout puts its banners, above the shell's sidebar.
+const BannerSlotContext = createContext<HTMLElement | null>(null);
+
+type ShellProps = {
+  children: ReactNode;
+  uriPrefix: string;
   auditLogsEnabled?: boolean;
   visiblePages?: string[];
-  onRanCustomQuery?: () => void;
-  onCopiedQueryResult?: () => void;
 };
 
-export function DeploymentDashboardLayout({
+/**
+ * The parts of a deployment page which need only its URL, so they show before
+ * the deployment is connected. `DeploymentDashboardLayout` goes inside.
+ */
+export function DeploymentDashboardShell({
   children,
+  uriPrefix,
   auditLogsEnabled = true,
   visiblePages,
-  onRanCustomQuery,
-  onCopiedQueryResult,
-}: LayoutProps) {
+}: ShellProps) {
   const [collapsed, setCollapsed] = useCollapseSidebarState();
-  const [isGlobalRunnerVertical, setIsGlobalRunnerVertical] =
-    useGlobalLocalStorage("functionRunnerOrientation", false);
-  const [isRunnerExpanded, setIsRunnerExpanded] = useState(false);
-  const isGlobalRunnerShown = useIsGlobalRunnerShown();
-  const { deploymentsURI: uriPrefix } = useContext(DeploymentInfoContext);
-  const { canViewDataCached } = useContext(PermissionsContext);
   const { isCloudDeploymentInSelfHostedDashboard, deploymentName } =
     useIsCloudDeploymentInSelfHostedDashboard();
+  const [bannerSlot, setBannerSlot] = useState<HTMLElement | null>(null);
+  // The collapsed state is in local storage, which the server can't read.
+  const [isMounted, setIsMounted] = useState(false);
+  useEffect(() => setIsMounted(true), []);
 
   const allExploreDeploymentPages = [
     {
@@ -158,54 +169,91 @@ export function DeploymentDashboardLayout({
   ].filter((group) => group.items.length > 0);
 
   return (
+    <div className="flex h-full grow flex-col overflow-y-hidden">
+      <div ref={setBannerSlot} className="contents" />
+      <div className="flex h-full flex-col overflow-y-auto sm:flex-row">
+        {isMounted && sidebarItems.length > 0 && (
+          <Sidebar
+            collapsed={!!collapsed}
+            setCollapsed={setCollapsed}
+            items={sidebarItems}
+            header={
+              process.env.NEXT_PUBLIC_HIDE_HEADER ? (
+                <EmbeddedConvexLogo collapsed={!!collapsed} />
+              ) : undefined
+            }
+          />
+        )}
+        <BannerSlotContext.Provider value={bannerSlot}>
+          {children}
+        </BannerSlotContext.Provider>
+      </div>
+    </div>
+  );
+}
+
+type LayoutProps = {
+  children: JSX.Element;
+  visiblePages?: string[];
+  onRanCustomQuery?: () => void;
+  onCopiedQueryResult?: () => void;
+};
+
+/** The parts of a deployment page which need a connected deployment. */
+export function DeploymentDashboardLayout({
+  children,
+  visiblePages,
+  onRanCustomQuery,
+  onCopiedQueryResult,
+}: LayoutProps) {
+  const [isGlobalRunnerVertical, setIsGlobalRunnerVertical] =
+    useGlobalLocalStorage("functionRunnerOrientation", false);
+  const [isRunnerExpanded, setIsRunnerExpanded] = useState(false);
+  const isGlobalRunnerShown = useIsGlobalRunnerShown();
+  const { canViewDataCached } = useContext(PermissionsContext);
+  const bannerSlot = useContext(BannerSlotContext);
+
+  return (
     <PermissionsProvider>
       <FunctionsProvider>
-        <div className="flex h-full grow flex-col overflow-y-hidden">
-          {(visiblePages === undefined ||
-            visiblePages.includes("settings")) && <DeploymentBanners />}
-          <MobileBanner />
-          <div className="flex h-full flex-col overflow-y-auto sm:flex-row">
-            {sidebarItems.length > 0 && (
-              <Sidebar
-                collapsed={!!collapsed}
-                setCollapsed={setCollapsed}
-                items={sidebarItems}
-                header={
-                  process.env.NEXT_PUBLIC_HIDE_HEADER ? (
-                    <EmbeddedConvexLogo collapsed={!!collapsed} />
-                  ) : undefined
-                }
+        <>
+          {bannerSlot &&
+            createPortal(
+              <>
+                {(visiblePages === undefined ||
+                  visiblePages.includes("settings")) && <DeploymentBanners />}
+                <MobileBanner />
+              </>,
+              bannerSlot,
+            )}
+          <div
+            className={classNames(
+              "flex w-full grow overflow-x-hidden",
+              !isGlobalRunnerVertical && "flex-col",
+            )}
+          >
+            {/* If the function runner is fully expanded, hide the content */}
+            <div
+              className={
+                isRunnerExpanded && isGlobalRunnerShown
+                  ? "size-0"
+                  : "scrollbar size-full overflow-x-auto"
+              }
+            >
+              {children}
+            </div>
+            {canViewDataCached && (
+              <FunctionRunnerWrapper
+                setIsVertical={setIsGlobalRunnerVertical}
+                isVertical={!!isGlobalRunnerVertical}
+                isExpanded={isRunnerExpanded}
+                setIsExpanded={setIsRunnerExpanded}
+                onRanCustomQuery={onRanCustomQuery}
+                onCopiedQueryResult={onCopiedQueryResult}
               />
             )}
-            <div
-              className={classNames(
-                "flex w-full grow overflow-x-hidden",
-                !isGlobalRunnerVertical && "flex-col",
-              )}
-            >
-              {/* If the function runner is fully expanded, hide the content */}
-              <div
-                className={
-                  isRunnerExpanded && isGlobalRunnerShown
-                    ? "size-0"
-                    : "scrollbar size-full overflow-x-auto"
-                }
-              >
-                {children}
-              </div>
-              {canViewDataCached && (
-                <FunctionRunnerWrapper
-                  setIsVertical={setIsGlobalRunnerVertical}
-                  isVertical={!!isGlobalRunnerVertical}
-                  isExpanded={isRunnerExpanded}
-                  setIsExpanded={setIsRunnerExpanded}
-                  onRanCustomQuery={onRanCustomQuery}
-                  onCopiedQueryResult={onCopiedQueryResult}
-                />
-              )}
-            </div>
           </div>
-        </div>
+        </>
       </FunctionsProvider>
     </PermissionsProvider>
   );
