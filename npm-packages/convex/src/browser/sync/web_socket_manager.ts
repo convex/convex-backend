@@ -97,14 +97,21 @@ export type OnMessageResponse = {
 };
 
 let firstTime: number | undefined;
-function monotonicMillis() {
-  if (firstTime === undefined) {
-    firstTime = Date.now();
-  }
+let firstPerfNow: number | undefined;
+export function monotonicMillis() {
   if (typeof performance === "undefined" || !performance.now) {
     return Date.now();
   }
-  return Math.round(firstTime + performance.now());
+  const perfNow = performance.now();
+  if (
+    firstTime === undefined ||
+    firstPerfNow === undefined ||
+    perfNow < firstPerfNow
+  ) {
+    firstTime = Date.now();
+    firstPerfNow = perfNow;
+  }
+  return Math.round(firstTime + (perfNow - firstPerfNow));
 }
 
 function prettyNow() {
