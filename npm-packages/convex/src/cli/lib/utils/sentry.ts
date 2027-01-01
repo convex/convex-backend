@@ -19,6 +19,9 @@ export function initSentry() {
       dsn: SENTRY_DSN,
       release: "cli@" + version,
       tracesSampleRate: 0.2,
+      // Registering the hooks always fails in the bundled CLI, after starting a
+      // worker thread for about 25 ms.
+      registerEsmLoaderHooks: false,
       beforeSend: (event, hint) => {
         if (hint.originalException instanceof ZodError) {
           event.fingerprint = zodErrorFingerprint(hint.originalException);
