@@ -1,3 +1,4 @@
 [toolchain]
 channel = "nightly-2026-06-28"
+components = ["clippy", "rustfmt"]
 targets = ["wasm32-wasip1"]
