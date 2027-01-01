@@ -249,7 +249,7 @@ index and [`take(10)`](/api/interfaces/server.Query#take):
 
 ```ts
 const topScoringPlayers = await ctx.db
-  .query("users")
+  .query("players")
   .withIndex("by_highest_score")
   .order("desc")
   .take(10);
@@ -290,7 +290,7 @@ and a range expression:
 ```ts
 // query the top 10 highest scoring players in Canada.
 const topScoringPlayers = await ctx.db
-  .query("users")
+  .query("players")
   .withIndex("by_country_highest_score", (q) => q.eq("country", "CA"))
   .order("desc")
   .take(10);

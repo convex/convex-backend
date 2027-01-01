@@ -136,7 +136,7 @@ thousands of documents), consider sorting in JavaScript:
 ```ts
 // Get top 10 most liked messages, assuming messages is a fairly small table:
 const messages = await ctx.db.query("messages").collect();
-const topTenMostLikedMessages = recentMessages
+const topTenMostLikedMessages = messages
   .sort((a, b) => b.likes - a.likes)
   .slice(0, 10);
 ```

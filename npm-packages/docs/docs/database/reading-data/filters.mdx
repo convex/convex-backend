@@ -165,8 +165,8 @@ syntax to loop through the table one document at a time:
 ```ts
 export const firstPostWithTag = query({
   args: { tag: v.string() },
-  handler: (ctx, args) => {
-    for await (const post of db.query("posts")) {
+  handler: async (ctx, args) => {
+    for await (const post of ctx.db.query("posts")) {
       if (post.tags.includes(args.tag)) {
         return post;
       }

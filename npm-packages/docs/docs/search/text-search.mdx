@@ -146,7 +146,7 @@ Here's a query for "messages containing 'hi' sent in the last 10 minutes":
 const messages = await ctx.db
   .query("messages")
   .withSearchIndex("search_body", (q) => q.search("body", "hi"))
-  .filter((q) => q.gt(q.field("_creationTime", Date.now() - 10 * 60000)))
+  .filter((q) => q.gt(q.field("_creationTime"), Date.now() - 10 * 60000))
   .take(10);
 ```
 
