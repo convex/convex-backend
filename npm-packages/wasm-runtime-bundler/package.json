@@ -8,7 +8,6 @@
     "clean": "rm -rf dist"
   },
   "devDependencies": {
-    "convex": "workspace:*",
     "esbuild": "0.27.0",
     "udf-runtime": "workspace:*",
     "web-streams-polyfill": "~3.3.0"
