@@ -273,6 +273,9 @@ walkdir = "2"
 webcrypto = { path = "crates/webcrypto" }
 xorf = { git = "https://github.com/sujayakar/xorf.git", rev = "62a32de47bb3ad8b34d6d4feac034a24be2c881a" }
 
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 opt-level = 3
 overflow-checks = true
