@@ -36,7 +36,7 @@ import { useProfile } from "api/profile";
 import { defaultDevDeploymentReference } from "lib/deploymentReference";
 import { projectResource } from "lib/permissions";
 import { permissionDeniedTip } from "elements/permissionDeniedTip";
-import { HighlightMatch } from "elements/HighlightMatch";
+import { HighlightMatch } from "@common/elements/HighlightMatch";
 import { DeleteProjectModal } from "./modals/DeleteProjectModal";
 import { ProjectTagList } from "./ProjectTagList";
 import type { ProjectCardTarget } from "hooks/usePostHog";

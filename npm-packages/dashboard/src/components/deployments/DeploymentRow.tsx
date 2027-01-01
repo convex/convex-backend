@@ -13,7 +13,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { Pencil2Icon } from "@radix-ui/react-icons";
 import { useProjectById } from "api/projects";
-import { HighlightMatch } from "elements/HighlightMatch";
+import { HighlightMatch } from "@common/elements/HighlightMatch";
 
 // Deployments created after this date have deploy time tracking,
 // so missing lastDeployTime means "never deployed" rather than unknown.

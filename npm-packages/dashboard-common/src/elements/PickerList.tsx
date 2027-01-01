@@ -20,7 +20,7 @@ import {
   menuSearchClassName,
   menuSearchInputClassName,
 } from "@ui/menuStyles";
-import { HighlightMatch } from "elements/HighlightMatch";
+import { HighlightMatch } from "@common/elements/HighlightMatch";
 
 export type PickerListItem = {
   key: string;

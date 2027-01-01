@@ -5,7 +5,7 @@ import { Link } from "@ui/Link";
 import { Popover } from "@ui/Popover";
 import sortBy from "lodash/sortBy";
 import { useState } from "react";
-import { PickerList } from "elements/PickerList";
+import { PickerList } from "@common/elements/PickerList";
 import type { CustomRoleResponse } from "@convex-dev/platform/managementApi";
 
 export type InviteRole =

@@ -1,19 +1,15 @@
 import { useState } from "react";
-import {
-  Cross2Icon,
-  InfoCircledIcon,
-  MixerHorizontalIcon,
-} from "@radix-ui/react-icons";
+import { InfoCircledIcon, MixerHorizontalIcon } from "@radix-ui/react-icons";
 import { Button } from "@ui/Button";
 import { Combobox, MAX_DISPLAYED_OPTIONS } from "@ui/Combobox";
 import { DropdownButton } from "@ui/DropdownButton";
 import { Popover } from "@ui/Popover";
 import { TextInput } from "@ui/TextInput";
 import { Tooltip } from "@ui/Tooltip";
-import { cn } from "@ui/cn";
 import { useProjectById } from "api/projects";
 import { DeletionStatus } from "elements/DisplayMenu";
-import { PickerList, PickerListItem } from "elements/PickerList";
+import { FilterChip } from "@common/elements/FilterChip";
+import { PickerList, PickerListItem } from "@common/elements/PickerList";
 import {
   DeploymentsWithFilters,
   PrefixedOption,
@@ -56,8 +52,8 @@ export function DeploymentFilterBar(props: FilterBarProps) {
   if (status === "deleted") {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <FilterChip {...props} field="status" />
-        <FilterChip {...props} field="project" />
+        <FieldChip {...props} field="status" />
+        <FieldChip {...props} field="project" />
         <PausedFilters filters={filters} />
       </div>
     );
@@ -88,7 +84,7 @@ export function DeploymentFilterBar(props: FilterBarProps) {
         {active.length > 0 && (
           <div className="order-last flex min-w-0 basis-full flex-wrap items-center gap-2 @4xl:order-0 @4xl:flex-1 @4xl:basis-0">
             {active.map((field) => (
-              <FilterChip key={field} {...props} field={field} />
+              <FieldChip key={field} {...props} field={field} />
             ))}
             {active.length > 1 && (
               <Button
@@ -154,9 +150,7 @@ function fieldOptions(field: Field, filters: DeploymentsWithFilters) {
   return options.filter((o) => o.value !== "all");
 }
 
-// Matches the chips of the data page's filter bar at toolbar height: the
-// label opens the value list, and × removes the filter.
-function FilterChip(props: FilterBarProps & { field: Field }) {
+function FieldChip(props: FilterBarProps & { field: Field }) {
   const { field } = props;
   const selected = selectedValue(field, props);
   const selectedLabel = fieldOptions(field, props.filters).find(
@@ -171,54 +165,26 @@ function FilterChip(props: FilterBarProps & { field: Field }) {
   // picked.
   const removable = selected !== undefined;
   return (
-    <div className="flex h-[34px] max-w-72 min-w-0 items-stretch overflow-hidden rounded-md border bg-background-secondary text-sm has-aria-expanded:border-border-selected">
-      <Popover
-        placement="bottom-start"
-        portal
-        asChild
-        padding={false}
-        className="w-72"
-        button={
-          <Button
-            variant="unstyled"
-            className={cn(
-              "flex h-full min-w-0 items-center gap-1 pl-2.5 hover:bg-background-tertiary",
-              removable ? "pr-1" : "pr-2.5",
-            )}
-          >
-            <span className="font-semibold">{FIELD_LABELS[field]}:</span>
-            <span
-              className={cn(
-                "truncate",
-                (field === "project"
-                  ? !project
-                  : selectedLabel === undefined) && "text-content-secondary",
-              )}
-            >
-              {field === "project"
-                ? project
-                  ? project.name || project.slug
-                  : "Choose a project"
-                : selectedLabel}
-            </span>
-          </Button>
-        }
-      >
-        {({ close }) => (
-          <FieldValueList {...props} field={field} close={close} />
-        )}
-      </Popover>
-      {removable && (
-        <Button
-          variant="unstyled"
-          aria-label={"Remove " + field + " filter"}
-          tip={"Remove " + field + " filter"}
-          onClick={() => setField(field, defaultValue(field), props)}
-          className="mr-1.5 flex items-center self-center rounded-full p-0.5 text-content-secondary hover:bg-background-tertiary hover:text-content-primary"
-          icon={<Cross2Icon className="size-3.5" />}
-        />
-      )}
-    </div>
+    <FilterChip
+      className="max-w-72"
+      label={FIELD_LABELS[field]}
+      value={
+        field === "project"
+          ? project
+            ? project.name || project.slug
+            : "Choose a project"
+          : selectedLabel
+      }
+      valueMuted={field === "project" ? !project : selectedLabel === undefined}
+      removeLabel={"Remove " + field + " filter"}
+      onRemove={
+        removable
+          ? () => setField(field, defaultValue(field), props)
+          : undefined
+      }
+    >
+      {(close) => <FieldValueList {...props} field={field} close={close} />}
+    </FilterChip>
   );
 }
 
