@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fix `@convex-dev/import-wrong-runtime` reporting `"use node"` files that
+  import other `"use node"` files.
+
 ## 6.0.1
 
 - Declare `eslint` as a peer dependency. The plugin already needed it to load,

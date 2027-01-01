@@ -22,6 +22,7 @@ export const noImportUseNode = createRule({
     const { filename } = context;
     const entry = isEntryPoint(filename);
     if (!entry) return {};
+    if (isUseNodeModule(context.sourceCode.text)) return {};
 
     const currentDir = path.dirname(filename);
     return {
