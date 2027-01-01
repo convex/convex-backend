@@ -487,32 +487,42 @@ impl<RT: Runtime> CronJobContext<RT> {
                 if let Ok(ref result) = outcome.result {
                     let truncated_result = self.truncate_result(result.clone(), &path)?;
                     let status = CronJobStatus::Success(truncated_result);
-                    CronModel::new(&mut tx, component)
-                        .insert_cron_job_log(
-                            &job,
-                            status,
-                            self.truncate_log_lines(outcome.log_lines.clone()),
-                            execution_time.as_secs_f64(),
-                        )
-                        .await?;
-                    self.complete_job_run(
-                        identity.clone(),
-                        &mut tx,
-                        &job,
-                        UdfType::Mutation,
-                        context.clone(),
-                        Some(mutation_retry_count),
-                    )
-                    .await?;
-                    let commit_result = if let Fault::Error(e) =
-                        self.rt.pause_client().wait(CRON_COMITTING).await
-                    {
-                        tracing::info!("Injected error before committing mutation");
-                        Err(e)
-                    } else {
-                        self.database
-                            .commit(tx, WriteSource::mutation(path.clone()))
+                    let log_lines = self.truncate_log_lines(outcome.log_lines.clone());
+                    let complete_result = tx
+                        .with_unbounded_database_queries(async |tx| {
+                            CronModel::new(tx, component)
+                                .insert_cron_job_log(
+                                    &job,
+                                    status,
+                                    log_lines,
+                                    execution_time.as_secs_f64(),
+                                )
+                                .await?;
+                            self.complete_job_run(
+                                identity.clone(),
+                                tx,
+                                &job,
+                                UdfType::Mutation,
+                                context.clone(),
+                                Some(mutation_retry_count),
+                            )
                             .await
+                        })
+                        .await;
+                    let commit_result = match complete_result {
+                        Ok(()) => {
+                            if let Fault::Error(e) =
+                                self.rt.pause_client().wait(CRON_COMITTING).await
+                            {
+                                tracing::info!("Injected error before committing mutation");
+                                Err(e)
+                            } else {
+                                self.database
+                                    .commit(tx, WriteSource::mutation(path.clone()))
+                                    .await
+                            }
+                        },
+                        Err(err) => Err(err),
                     };
                     if let Err(err) = commit_result {
                         if err.is_deterministic_user_error() {

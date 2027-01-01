@@ -205,3 +205,253 @@ pub async fn delete_scheduled_functions_table(
         .await?;
     Ok(StatusCode::OK)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        collections::BTreeMap,
+        num::NonZeroU32,
+        sync::Arc,
+    };
+
+    use application::scheduled_jobs::{
+        complete_and_commit_scheduled_mutation,
+        ScheduledMutationCommit,
+    };
+    use clusters::DbDriverTag;
+    use common::{
+        components::{
+            CanonicalizedComponentFunctionPath,
+            ComponentPath,
+        },
+        document::ParseDocument,
+        execution_context::{
+            ExecutionContext,
+            RequestContext,
+        },
+        identity::InertIdentity,
+        knobs::{
+            INDEX_CACHE_SIZE,
+            TRANSACTION_MAX_READ_SET_INTERVALS,
+        },
+        pause::PauseClient,
+        query_journal::QueryJournal,
+        runtime::UnixTimestamp,
+        shutdown::ShutdownSignal,
+        types::FunctionCaller,
+        RequestId,
+    };
+    use database::{
+        Database,
+        ReadSet,
+        TransactionReadSize,
+    };
+    use db_connection::{
+        connect_persistence,
+        ConnectPersistenceFlags,
+    };
+    use errors::ErrorMetadataAnyhowExt;
+    use governor::Quota;
+    use indexing::index_cache::IndexCache;
+    use keybroker::Identity;
+    use model::{
+        initialize_application_system_tables,
+        scheduled_jobs::{
+            types::{
+                ScheduledJobMetadata,
+                ScheduledJobState,
+            },
+            SchedulerModel,
+        },
+        virtual_system_mapping,
+    };
+    use runtime::prod::ProdRuntime;
+    use search::searcher::InProcessSearcher;
+    use sync_types::types::SerializedArgs;
+    use udf::{
+        validation::ValidatedUdfOutcome,
+        SyscallTrace,
+    };
+    use value::{
+        ConvexArray,
+        JsonPackedValue,
+        PendingValue,
+        TableNamespace,
+    };
+
+    async fn setup_test_database(rt: ProdRuntime) -> anyhow::Result<Database<ProdRuntime>> {
+        let (shutdown_tx, _shutdown_rx) = tokio::sync::oneshot::channel();
+        let shutdown_signal = ShutdownSignal::new(shutdown_tx);
+        let persistence = connect_persistence(
+            DbDriverTag::Sqlite,
+            ":memory:",
+            ConnectPersistenceFlags {
+                require_ssl: false,
+                allow_read_only: false,
+                skip_index_creation: true,
+            },
+            "test-instance",
+            None,
+            rt.clone(),
+            shutdown_signal.clone(),
+        )
+        .await?;
+        let searcher = Arc::new(InProcessSearcher::new(rt.clone())?);
+        let (deleted_tablet_tx, _deleted_tablet_rx) = tokio::sync::mpsc::channel(16);
+        let database = Database::load(
+            persistence,
+            rt.clone(),
+            searcher,
+            shutdown_signal,
+            virtual_system_mapping().clone(),
+            IndexCache::new(*INDEX_CACHE_SIZE).new_handle(),
+            Arc::new(common::runtime::new_rate_limiter(
+                rt,
+                Quota::per_second(NonZeroU32::new(1000).unwrap()),
+            )),
+            deleted_tablet_tx,
+            "test-instance".to_string(),
+        )
+        .await?;
+        initialize_application_system_tables(&database).await?;
+        Ok(database)
+    }
+
+    #[test]
+    fn test_scheduled_mutation_succeeds_at_read_limit() -> anyhow::Result<()> {
+        let tokio_rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let rt = ProdRuntime::new(&tokio_rt);
+        tokio_rt.block_on(async move {
+            let database = setup_test_database(rt.clone()).await?;
+            let namespace = TableNamespace::Global;
+            let path = CanonicalizedComponentFunctionPath {
+                component: ComponentPath::root(),
+                udf_path: "repro:spend".parse()?,
+            };
+            let caller = FunctionCaller::HttpEndpoint;
+            let exec_ctx = ExecutionContext::new(
+                RequestContext::new_for_system_request(RequestId::new()),
+                &caller,
+            );
+
+            let mut tx0 = database.begin(Identity::system()).await?;
+            let job_id = SchedulerModel::new(&mut tx0, namespace)
+                .schedule(
+                    path.clone(),
+                    ConvexArray::empty(),
+                    UnixTimestamp::from_millis(0),
+                    exec_ctx.clone(),
+                )
+                .await?;
+            database.commit(tx0, "schedule_test_job").await?;
+
+            // Replicate pre-execution reads + user mutation using all configured reads.
+            let max_reads = *TRANSACTION_MAX_READ_SET_INTERVALS;
+            let mut tx_err = database.begin(Identity::system()).await?;
+            let begin_ts = *tx_err.begin_timestamp();
+            tx_err.get(job_id).await?;
+            tx_err.apply_function_runner_tx(
+                begin_ts,
+                ReadSet::empty(),
+                max_reads,
+                TransactionReadSize::default(),
+                TransactionReadSize::default(),
+                vec![],
+                BTreeMap::new(),
+                BTreeMap::new(),
+            )?;
+
+            // Without `with_unbounded_database_queries`, completing hits TooManyReads.
+            let err = SchedulerModel::new(&mut tx_err, namespace)
+                .complete(job_id, ScheduledJobState::Success)
+                .await
+                .unwrap_err();
+            assert!(err.is_deterministic_user_error());
+            assert_eq!(err.short_msg(), "TooManyReads");
+
+            // `with_unbounded_database_queries` allows completion and restores the limit.
+            tx_err
+                .with_unbounded_database_queries(async |tx| {
+                    SchedulerModel::new(tx, namespace)
+                        .complete(job_id, ScheduledJobState::Success)
+                        .await
+                })
+                .await?;
+            let restored_err = tx_err.get(job_id).await.unwrap_err();
+            assert_eq!(restored_err.short_msg(), "TooManyReads");
+            drop(tx_err);
+
+            // Transition job to InProgress in its own tx before function execution.
+            let mut tx_start = database.begin(Identity::system()).await?;
+            let doc = tx_start.get(job_id).await?.expect("job exists");
+            let mut in_progress: ScheduledJobMetadata =
+                ParseDocument::<ScheduledJobMetadata>::parse(doc)?.into_value();
+            in_progress.state = ScheduledJobState::InProgress {
+                request_id: RequestId::new(),
+                execution_id: exec_ctx.execution_id,
+            };
+            SchedulerModel::new(&mut tx_start, namespace)
+                .replace(job_id, in_progress)
+                .await?;
+            database.commit(tx_start, "start_test_job").await?;
+
+            // End-to-end `complete_and_commit_scheduled_mutation` commits Success.
+            let mut tx = database.begin(Identity::system()).await?;
+            let begin_ts = *tx.begin_timestamp();
+            let _ = tx.get(job_id).await?.expect("job exists");
+            tx.apply_function_runner_tx(
+                begin_ts,
+                ReadSet::empty(),
+                max_reads,
+                TransactionReadSize::default(),
+                TransactionReadSize::default(),
+                vec![],
+                BTreeMap::new(),
+                BTreeMap::new(),
+            )?;
+
+            let mut outcome = ValidatedUdfOutcome {
+                path: path.clone(),
+                arguments: SerializedArgs::from_args(vec![])?,
+                identity: InertIdentity::System,
+                rng_seed: [0u8; 32],
+                observed_rng: false,
+                unix_timestamp: UnixTimestamp::from_millis(0),
+                observed_time: false,
+                log_lines: vec![].into(),
+                journal: QueryJournal::new(),
+                result: Ok(JsonPackedValue::pack(PendingValue::from_uncommitted_json(
+                    serde_json::Value::Null,
+                )?)),
+                syscall_trace: SyscallTrace::default(),
+                udf_server_version: None,
+                mutation_queue_length: None,
+                memory_in_mb: 0,
+                user_execution_time: None,
+            };
+
+            let commit_status = complete_and_commit_scheduled_mutation(
+                &database,
+                &PauseClient::new(),
+                tx,
+                job_id,
+                namespace,
+                path,
+                &mut outcome,
+            )
+            .await?;
+            assert!(matches!(commit_status, ScheduledMutationCommit::Committed));
+            assert!(outcome.result.is_ok());
+
+            let mut tx_verify = database.begin(Identity::system()).await?;
+            let completed_doc = tx_verify.get(job_id).await?.expect("job still exists");
+            let completed: ScheduledJobMetadata =
+                ParseDocument::<ScheduledJobMetadata>::parse(completed_doc)?.into_value();
+            assert_eq!(completed.state, ScheduledJobState::Success);
+
+            Ok(())
+        })
+    }
+}

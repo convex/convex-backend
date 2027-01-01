@@ -16,6 +16,7 @@ use anyhow::Context;
 use common::{
     backoff::Backoff,
     components::{
+        CanonicalizedComponentFunctionPath,
         ComponentId,
         PublicFunctionPath,
     },
@@ -50,7 +51,10 @@ use common::{
         TRANSACTION_MAX_READ_SIZE_BYTES,
         UDF_EXECUTOR_OCC_MAX_RETRIES,
     },
-    pause::Fault,
+    pause::{
+        Fault,
+        PauseClient,
+    },
     query::{
         IndexRange,
         IndexRangeExpression,
@@ -78,6 +82,7 @@ use database::{
 use errors::{
     ErrorMetadata,
     ErrorMetadataAnyhowExt,
+    OccInfo,
 };
 use fastrace::future::FutureExt as _;
 use futures::{
@@ -115,6 +120,7 @@ use usage_tracking::FunctionUsageTracker;
 use value::{
     ConvexValue,
     ResolvedDocumentId,
+    TableNamespace,
 };
 
 use crate::{
@@ -135,6 +141,53 @@ pub(crate) const SCHEDULED_JOB_WRITE_THROUGHPUT_ERROR: &str =
 pub(crate) const SCHEDULED_JOB_SUCCEEDED: &str = "scheduled_job_succeeded";
 pub(crate) const SCHEDULED_JOB_QUERIED: &str = "scheduled_job_queried";
 pub(crate) const SCHEDULER_STARTED: &str = "scheduler_started";
+
+pub enum ScheduledMutationCommit {
+    Committed,
+    Occ {
+        err: anyhow::Error,
+        occ_info: OccInfo,
+    },
+}
+
+pub async fn complete_and_commit_scheduled_mutation<RT: Runtime>(
+    database: &Database<RT>,
+    pause_client: &PauseClient,
+    mut tx: Transaction<RT>,
+    job_id: ResolvedDocumentId,
+    namespace: TableNamespace,
+    path: CanonicalizedComponentFunctionPath,
+    outcome: &mut ValidatedUdfOutcome,
+) -> anyhow::Result<ScheduledMutationCommit> {
+    let complete_result = tx
+        .with_unbounded_database_queries(async move |tx| {
+            SchedulerModel::new(tx, namespace)
+                .complete(job_id, ScheduledJobState::Success)
+                .await
+        })
+        .await;
+    let commit_result = match complete_result {
+        Ok(()) => {
+            if let Fault::Error(e) = pause_client.wait(SCHEDULED_JOB_COMMITTING).await {
+                tracing::info!("Injected error before committing mutation");
+                Err(e)
+            } else {
+                database.commit(tx, WriteSource::mutation(path)).await
+            }
+        },
+        Err(err) => Err(err),
+    };
+    if let Err(err) = commit_result {
+        if err.is_deterministic_user_error() {
+            outcome.result = Err(JsError::from_error(err));
+        } else if let Some(occ_info) = err.occ_info() {
+            return Ok(ScheduledMutationCommit::Occ { err, occ_info });
+        } else {
+            return Err(err);
+        }
+    }
+    Ok(ScheduledMutationCommit::Committed)
+}
 
 #[derive(Clone)]
 pub struct ScheduledJobRunner {
@@ -801,53 +854,38 @@ impl<RT: Runtime> ScheduledJobContext<RT> {
                 Ok((mut tx, mut outcome)) => {
                     let stats = tx.take_stats();
                     let execution_time = start.elapsed();
-                    if outcome.result.is_ok() {
-                        SchedulerModel::new(&mut tx, namespace)
-                            .complete(job_id, ScheduledJobState::Success)
-                            .await?;
-                        let commit_result = if let Fault::Error(e) =
-                            pause_client.wait(SCHEDULED_JOB_COMMITTING).await
-                        {
-                            tracing::info!("Injected error before committing mutation");
-                            Err(e)
-                        } else {
-                            self.database
-                                .commit(tx, WriteSource::mutation(path.clone()))
-                                .await
-                        };
-                        if let Err(err) = commit_result {
-                            if err.is_deterministic_user_error() {
-                                outcome.result = Err(JsError::from_error(err));
-                            } else if let Some(occ_info) = err.occ_info() {
-                                metrics::log_scheduled_job_failure(
-                                    &err,
-                                    mutation_retry_count as u32,
-                                );
-                                self.function_log
-                                    .log_mutation_occ_error(
-                                        outcome,
-                                        stats,
-                                        execution_time,
-                                        caller.clone(),
-                                        usage_tracker,
-                                        context,
-                                        occ_info,
-                                        None,
-                                        mutation_retry_count,
-                                        mutation_retry_count,
-                                        true,
-                                    )
-                                    .await;
-                                let delay = backoff.fail(&mut self.rt.rng());
-                                self.rt.wait(delay).await;
-                                continue;
-                            } else {
-                                // Return an error instead of retrying indefinitely on system
-                                // errors. The scheduled job will be
-                                // rescheduled.
-                                return Err(err);
-                            }
-                        }
+                    if outcome.result.is_ok()
+                        && let ScheduledMutationCommit::Occ { err, occ_info } =
+                            complete_and_commit_scheduled_mutation(
+                                &self.database,
+                                &pause_client,
+                                tx,
+                                job_id,
+                                namespace,
+                                path.clone(),
+                                &mut outcome,
+                            )
+                            .await?
+                    {
+                        metrics::log_scheduled_job_failure(&err, mutation_retry_count as u32);
+                        self.function_log
+                            .log_mutation_occ_error(
+                                outcome,
+                                stats,
+                                execution_time,
+                                caller.clone(),
+                                usage_tracker,
+                                context,
+                                occ_info,
+                                None,
+                                mutation_retry_count,
+                                mutation_retry_count,
+                                true,
+                            )
+                            .await;
+                        let delay = backoff.fail(&mut self.rt.rng());
+                        self.rt.wait(delay).await;
+                        continue;
                     }
                     (stats, execution_time, outcome)
                 },
