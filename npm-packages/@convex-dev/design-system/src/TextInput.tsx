@@ -1,6 +1,12 @@
 import { MagnifyingGlassIcon } from "@radix-ui/react-icons";
 import classNames from "classnames";
-import React, { forwardRef, useRef, useState, useLayoutEffect } from "react";
+import React, {
+  forwardRef,
+  useId,
+  useRef,
+  useState,
+  useLayoutEffect,
+} from "react";
 import { Button } from "@ui/Button";
 import { cn } from "@ui/cn";
 import { Spinner } from "@ui/Spinner";
@@ -52,10 +58,12 @@ export const TextInput = forwardRef<
       type = "text",
       id,
       size = "md",
+      "aria-describedby": ariaDescribedBy,
       ...rest
     },
     ref,
   ) => {
+    const messageId = useId();
     const leftAddonRef = useRef<HTMLDivElement>(null);
     const [leftPadding, setLeftPadding] = useState<number | null>(null);
     const rightAddonRef = useRef<HTMLDivElement>(null);
@@ -153,6 +161,12 @@ export const TextInput = forwardRef<
               className,
             )}
             aria-label={labelHidden ? label : undefined}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={
+              [ariaDescribedBy, (error || description) && messageId]
+                .filter(Boolean)
+                .join(" ") || undefined
+            }
             {...rest}
           />
           {rightAddon !== undefined && (
@@ -178,6 +192,7 @@ export const TextInput = forwardRef<
         </div>
         {error && (
           <p
+            id={messageId}
             className="flex max-w-full animate-fadeInFromLoading gap-1 text-xs wrap-break-word text-content-errorSecondary"
             role="alert"
           >
@@ -185,7 +200,10 @@ export const TextInput = forwardRef<
           </p>
         )}
         {description && !error && (
-          <p className="max-w-prose animate-fadeInFromLoading text-xs text-content-secondary">
+          <p
+            id={messageId}
+            className="max-w-prose animate-fadeInFromLoading text-xs text-content-secondary"
+          >
             {description}
           </p>
         )}
