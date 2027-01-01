@@ -41,7 +41,7 @@ a message that self-destructs in five seconds.
 />
 
 A single function can schedule up to 1000 functions with total argument size of
-8MB.
+16 MiB.
 
 ### Scheduling from mutations
 
@@ -112,13 +112,13 @@ The returned document has the following fields:
   has completed (measured in milliseconds elapsed since the epoch)
 - `state`: the status of the scheduled function. Here are the possible states a
   scheduled function can be in:
-  - `Pending`: the function has not been started yet
-  - `InProgress`: the function has started running is not completed yet (only
+  - `pending`: the function has not been started yet
+  - `inProgress`: the function has started running is not completed yet (only
     applies to actions)
-  - `Success`: the function finished running successfully with no errors
-  - `Failed`: the function hit an error while running, which can either be a
+  - `success`: the function finished running successfully with no errors
+  - `failed`: the function hit an error while running, which can either be a
     user error or an internal server error
-  - `Canceled`: the function was canceled via the dashboard,
+  - `canceled`: the function was canceled via the dashboard,
     `ctx.scheduler.cancel`, or recursively by a parent scheduled function that
     was canceled while in progress
 
