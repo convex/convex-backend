@@ -44,11 +44,10 @@ export function ConfirmationDialog({
     }
   };
 
-  const disabled =
-    disableConfirm || isConfirming || validationText
-      ? validation.trimStart().trimEnd().toLowerCase() !==
-        validationText?.trimStart().trimEnd().toLowerCase()
-      : false;
+  const isValidationMissing =
+    validationText !== undefined &&
+    validation.trim().toLowerCase() !== validationText.trim().toLowerCase();
+  const disabled = disableConfirm || isConfirming || isValidationMissing;
 
   return (
     <Modal
@@ -96,7 +95,7 @@ export function ConfirmationDialog({
         </Button>
         <Button
           data-testid="confirm-button"
-          disabled={disabled || isConfirming}
+          disabled={disabled}
           onClick={handleConfirm}
           loading={isConfirming}
           variant={variant}
