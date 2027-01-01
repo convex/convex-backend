@@ -15,11 +15,25 @@ impl TryFrom<&str> for Secret {
     type Error = anyhow::Error;
 
     fn try_from(s: &str) -> anyhow::Result<Self> {
-        let key: [u8; 32] = const_hex::decode(s)
-            .context("Couldn't hexdecode key")?
-            .try_into()
-            .map_err(|e: Vec<u8>| {
-                anyhow::anyhow!("Hex-decoded key was {} bytes, not 32", e.len())
+        // The message leaves out the value and the decoder's error, which quotes a
+        // character of it, because errors end up in logs.
+        let key = const_hex::decode(s)
+            .ok()
+            .and_then(|key| key.try_into().ok())
+            .with_context(|| {
+                let problem = if s.contains('|') {
+                    "This value looks like an admin key, which is generated from the instance \
+                     secret."
+                        .to_string()
+                } else if s.chars().all(|c| c.is_ascii_hexdigit()) {
+                    format!("This value has {} characters.", s.len())
+                } else {
+                    "This value has other characters.".to_string()
+                };
+                format!(
+                    "Invalid instance secret: it must be 64 hexadecimal characters, like the \
+                     output of `openssl rand -hex 32`. {problem}"
+                )
             })?;
         Ok(Self { key })
     }
