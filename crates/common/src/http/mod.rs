@@ -497,6 +497,23 @@ fn concurrency_metric_name(service_name: &str, namespace: &str) -> String {
         .to_owned()
 }
 
+/// When [`ConvexHttpService`] times out the request that carries this
+/// extension.
+///
+/// It's taken just before the timer of the request timeout starts, so a request
+/// that timed out is always past its deadline. A clock started by an inner
+/// layer starts later, by as long as the layers around it took to run (one of
+/// them may have waited for the request body), and can still be short of the
+/// timeout when the request is dropped.
+#[derive(Clone, Copy, Debug)]
+pub struct RequestDeadline(tokio::time::Instant);
+
+impl RequestDeadline {
+    pub fn has_passed(&self) -> bool {
+        tokio::time::Instant::now() >= self.0
+    }
+}
+
 /// Router + Middleware for a Convex service
 pub struct ConvexHttpService {
     router: Router,
@@ -553,6 +570,13 @@ impl ConvexHttpService {
                     .layer(HandleErrorLayer::new(|_: BoxError| async {
                         StatusCode::REQUEST_TIMEOUT
                     }))
+                    // Must stay outside `TimeoutLayer`, so that the deadline is computed
+                    // before the timer starts.
+                    .map_request(move |mut req: http::Request<Body>| {
+                        let deadline = tokio::time::Instant::now() + request_timeout;
+                        req.extensions_mut().insert(RequestDeadline(deadline));
+                        req
+                    })
                     .layer(TimeoutLayer::new(request_timeout)),
             )
             .layer(sentry_layer);
