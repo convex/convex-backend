@@ -200,8 +200,7 @@ pub struct ScheduledJobContext<RT: Runtime> {
     function_log: FunctionExecutionLog<RT>,
 }
 
-impl<RT: Runtime> ScheduledJobContext<RT> {
-}
+impl<RT: Runtime> ScheduledJobContext<RT> {}
 
 impl<RT: Runtime> ScheduledJobExecutor<RT> {
     pub async fn run(
@@ -838,8 +837,7 @@ impl<RT: Runtime> ScheduledJobContext<RT> {
                                         true,
                                     )
                                     .await;
-                                let delay = backoff.fail(&mut self.rt.rng());
-                                self.rt.wait(delay).await;
+                                self.database.wait_for_occ_retry(&mut backoff, &err).await;
                                 continue;
                             } else {
                                 // Return an error instead of retrying indefinitely on system
@@ -1156,6 +1154,7 @@ impl<RT: Runtime> ScheduledJobGarbageCollector<RT> {
                         report_error(&mut e).await;
                     }
                     garbage_collector.rt.wait(delay).await;
+                    garbage_collector.database.wait_for_occ_write_ts(&e).await;
                 }
             }
         }

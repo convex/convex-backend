@@ -1845,6 +1845,25 @@ impl<RT: Runtime> Database<RT> {
         }
     }
 
+    /// If `err` is an OCC error carrying the conflicting commit's write
+    /// timestamp, waits until that write is observable for new transactions.
+    pub async fn wait_for_occ_write_ts(&self, err: &anyhow::Error) {
+        if let Some(write_ts_raw) = err.occ_write_ts()
+            && let Ok(write_ts) = Timestamp::try_from(write_ts_raw)
+        {
+            self.wait_for_write_ts(write_ts).await;
+        }
+    }
+
+    /// Sleeps for the next backoff delay and, if `err` is an OCC error carrying
+    /// the conflicting commit's write timestamp, waits until that write is
+    /// observable for new transactions.
+    pub async fn wait_for_occ_retry(&self, backoff: &mut Backoff, err: &anyhow::Error) {
+        let delay = backoff.fail(&mut self.runtime.rng());
+        self.runtime.wait(delay).await;
+        self.wait_for_occ_write_ts(err).await;
+    }
+
     pub async fn begin_system(&self) -> anyhow::Result<Transaction<RT>> {
         self.begin(Identity::system()).await
     }
@@ -1890,11 +1909,7 @@ impl<RT: Runtime> Database<RT> {
                             "Retrying transaction `{write_source:?}` after error: {e:#}"
                         );
                         self.runtime.wait(delay).await;
-                        if let Some(write_ts_raw) = e.occ_write_ts()
-                            && let Ok(write_ts) = Timestamp::try_from(write_ts_raw)
-                        {
-                            self.wait_for_write_ts(write_ts).await;
-                        }
+                        self.wait_for_occ_write_ts(&e).await;
                         error = Some(e);
                         continue;
                     } else {
