@@ -17,10 +17,16 @@ use common::{
         APPLICATION_JSON_CONTENT_TYPE,
     },
     log_streaming::{
+        FunctionEventSource,
         LogEvent,
+        OccInfo,
         StructuredLogEvent,
     },
     runtime::Runtime,
+    types::{
+        TableName,
+        UdfType,
+    },
 };
 use http::{
     header::CONTENT_TYPE,
@@ -53,6 +59,22 @@ use crate::{
     IntegrationClient,
     LoggingDeploymentMetadata,
 };
+
+fn occ_frame_name(source: &FunctionEventSource, occ: &OccInfo) -> Option<String> {
+    let table = occ.table_name.as_ref()?.parse::<TableName>().ok()?;
+    if table.is_system() {
+        return None;
+    }
+    let table = match occ.component_path.as_deref() {
+        Some(path) if !path.is_empty() => format!("{path}/{table}"),
+        Some(_) | None => table.to_string(),
+    };
+    Some(format!(
+        "{}{} [table: {table}]",
+        source.udf_path,
+        source.component_path.in_component_str(),
+    ))
+}
 
 pub struct PostHogErrorTrackingIntegration<RT: Runtime> {
     runtime: RT,
@@ -176,11 +198,33 @@ impl<RT: Runtime> PostHogErrorTrackingIntegration<RT> {
         }
 
         let deployment_metadata = self.deployment_metadata.lock().clone();
+        let batch_events = Self::capture_events(&events, &deployment_metadata);
+        if batch_events.is_empty() {
+            return Ok(());
+        }
+        let batch_size = batch_events.len();
+
+        let payload = json!({
+            "api_key": self.api_key,
+            "batch": batch_events,
+        });
+
+        self.send_batch(serde_json::to_vec(&payload)?).await?;
+        crate::metrics::posthog_et_integration_logs_sent(batch_size);
+
+        Ok(())
+    }
+
+    fn capture_events(
+        events: &[Arc<LogEvent>],
+        deployment_metadata: &LoggingDeploymentMetadata,
+    ) -> Vec<JsonValue> {
         let mut batch_events = vec![];
 
-        for event in &events {
+        for event in events {
             let StructuredLogEvent::Exception {
                 error,
+                occ_info,
                 user_identifier,
                 source,
                 udf_server_version,
@@ -199,7 +243,7 @@ impl<RT: Runtime> PostHogErrorTrackingIntegration<RT> {
             let timestamp_str = timestamp.to_rfc3339();
 
             // Build frames (NOT reversed — PostHog expects oldest-to-newest)
-            let frames: Vec<JsonValue> = error
+            let mut frames: Vec<JsonValue> = error
                 .frames
                 .as_ref()
                 .map(|js_frames| {
@@ -236,7 +280,7 @@ impl<RT: Runtime> PostHogErrorTrackingIntegration<RT> {
                 })
                 .unwrap_or_default();
 
-            let exception_functions: Vec<&str> = error
+            let mut exception_functions: Vec<&str> = error
                 .frames
                 .as_ref()
                 .map(|f| {
@@ -251,6 +295,24 @@ impl<RT: Runtime> PostHogErrorTrackingIntegration<RT> {
                         .collect()
                 })
                 .unwrap_or_default();
+
+            let occ_function = occ_info
+                .as_ref()
+                .and_then(|occ| occ_frame_name(source, occ));
+            if source.udf_type == UdfType::Mutation
+                && frames.is_empty()
+                && let Some(function) = &occ_function
+            {
+                frames.push(json!({
+                    "platform": "custom",
+                    "lang": "convex",
+                    "function": function,
+                    "in_app": true,
+                    "resolved": true,
+                    "synthetic": true,
+                }));
+                exception_functions.push(function);
+            }
 
             let lib_version = udf_server_version
                 .as_ref()
@@ -294,20 +356,7 @@ impl<RT: Runtime> PostHogErrorTrackingIntegration<RT> {
             batch_events.push(capture_event);
         }
 
-        if batch_events.is_empty() {
-            return Ok(());
-        }
-        let batch_size = batch_events.len();
-
-        let payload = json!({
-            "api_key": self.api_key,
-            "batch": batch_events,
-        });
-
-        self.send_batch(serde_json::to_vec(&payload)?).await?;
-        crate::metrics::posthog_et_integration_logs_sent(batch_size);
-
-        Ok(())
+        batch_events
     }
 
     async fn send_batch(&mut self, batch_json: Vec<u8>) -> anyhow::Result<()> {
@@ -359,4 +408,113 @@ impl<RT: Runtime> PostHogErrorTrackingIntegration<RT> {
             last_failure,
         ))
     }
+}
+
+#[test]
+fn occ_exception_preserves_mutation_and_table_context() -> anyhow::Result<()> {
+    use common::{
+        errors::JsError,
+        execution_context::{
+            ExecutionContext,
+            RequestId,
+            RequestMetadata,
+        },
+        runtime::UnixTimestamp,
+        types::ModuleEnvironment,
+    };
+    use runtime::prod::ProdRuntime;
+
+    let conflict = |table_component: Option<&str>| {
+        Some(OccInfo {
+            table_name: Some("orders".into()),
+            component_path: table_component.map(str::to_owned),
+            document_id: Some("doc123".into()),
+            write_source: Some("orders:cancel".into()),
+            retry_count: Some(5),
+        })
+    };
+    let event = |udf_path: &str, component_path, occ_info| {
+        Arc::new(LogEvent {
+            timestamp: UnixTimestamp::from_nanos(0),
+            event: StructuredLogEvent::Exception {
+                error: JsError::from_message("Write conflict".into()),
+                occ_info,
+                user_identifier: None,
+                source: FunctionEventSource {
+                    context: ExecutionContext::new_from_parts(
+                        RequestId::new(),
+                        Default::default(),
+                        None,
+                        true,
+                        RequestMetadata::system(),
+                    ),
+                    component_path,
+                    udf_path: udf_path.into(),
+                    udf_type: UdfType::Mutation,
+                    module_environment: ModuleEnvironment::Isolate,
+                    cached: None,
+                    mutation_queue_length: None,
+                    mutation_retry_count: None,
+                },
+                udf_server_version: None,
+                request_metadata: RequestMetadata::system(),
+            },
+        })
+    };
+    let events = PostHogErrorTrackingIntegration::<ProdRuntime>::capture_events(
+        &[
+            event("billing/orders:submit", Default::default(), conflict(None)),
+            event("orders:submit", "billing".parse()?, conflict(None)),
+            event(
+                "orders:submit",
+                "billing".parse()?,
+                conflict(Some("inventory")),
+            ),
+            event(
+                "orders:submit",
+                Default::default(),
+                Some(OccInfo::default()),
+            ),
+            event("orders:submit", Default::default(), None),
+        ],
+        &LoggingDeploymentMetadata {
+            deployment_name: "test".into(),
+            deployment_type: None,
+            deployment_ref: None,
+            project_name: None,
+            project_slug: None,
+            deployment_region: None,
+        },
+    );
+    let names = [
+        "billing/orders:submit [table: orders]",
+        "orders:submit in 'billing' [table: orders]",
+        "orders:submit in 'billing' [table: inventory/orders]",
+    ];
+    assert_eq!(events.len(), names.len() + 2);
+    for (event, name) in events.iter().zip(names) {
+        let properties = &event["properties"];
+        let exception = &properties["$exception_list"][0];
+        assert_eq!(exception["type"], "Error");
+        assert_eq!(exception["value"], "Write conflict");
+        assert_eq!(properties["$exception_types"], json!(["Error"]));
+        assert_eq!(properties["$exception_functions"], json!([name]));
+        assert!(properties.get("$exception_fingerprint").is_none());
+        assert_eq!(
+            exception["stacktrace"],
+            json!({
+                "type": "raw",
+                "frames": [{
+                    "platform": "custom", "lang": "convex", "function": name,
+                    "in_app": true, "resolved": true, "synthetic": true,
+                }],
+            })
+        );
+    }
+    for event in &events[names.len()..] {
+        let properties = &event["properties"];
+        assert!(properties["$exception_list"][0].get("stacktrace").is_none());
+        assert_eq!(properties["$exception_functions"], json!([]));
+    }
+    Ok(())
 }
