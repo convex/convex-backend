@@ -99,10 +99,7 @@ export const noTopOfHourCrons = createRule<[], MessageIds>({
             ) {
               continue;
             }
-            const minute =
-              prop.value.type === AST_NODE_TYPES.AssignmentPattern
-                ? null
-                : unwrapExpression(prop.value as TSESTree.Expression);
+            const minute = unwrapExpression(prop.value);
             if (minute?.type === AST_NODE_TYPES.Literal && minute.value === 0) {
               context.report({
                 node: prop,
