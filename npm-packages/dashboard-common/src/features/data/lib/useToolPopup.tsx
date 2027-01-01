@@ -121,6 +121,7 @@ export function useToolPopup({
         />
       ) : (
         <EditSingleDocumentPanel
+          key={popup.document._id}
           tableName={popup.tableName}
           onClose={closePopup}
           editingDocument={popup.document}
