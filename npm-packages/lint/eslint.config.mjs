@@ -412,6 +412,17 @@ const config = [
           depth: 4,
         },
       ],
+      // A scrollable box needs a tab stop so keyboard users can scroll it
+      // (axe's scrollable-region-focusable); a named `region` is the role for
+      // that. `tabpanel` is the rule's default.
+      "jsx-a11y/no-noninteractive-tabindex": [
+        "error",
+        {
+          tags: [],
+          roles: ["tabpanel", "region"],
+          allowExpressionValues: true,
+        },
+      ],
       "react/forbid-elements": [
         1,
         {

@@ -908,6 +908,10 @@ function RoleSetup({
               </div>
               <pre
                 className={`scrollbar max-h-64 overflow-auto rounded-sm border bg-background-tertiary p-2 font-mono text-xs ${REPLAY_MASK_CLASS}`}
+                // A tab stop lets keyboard users scroll the Terraform.
+                role="region"
+                aria-label="Terraform"
+                tabIndex={0}
               >
                 {terraform}
               </pre>

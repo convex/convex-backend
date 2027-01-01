@@ -23,6 +23,8 @@ export function Snippet({ value, monospace, className, copying }: Props) {
     "scrollbar-none",
   );
 
+  const Value = monospace ? "pre" : "span";
+
   return (
     <div
       className={classNames(
@@ -30,11 +32,16 @@ export function Snippet({ value, monospace, className, copying }: Props) {
         className,
       )}
     >
-      {monospace ? (
-        <pre className={innerClasses}>{value}</pre>
-      ) : (
-        <span className={innerClasses}>{value}</span>
-      )}
+      {/* The value scrolls instead of wrapping, so keyboard users need a tab
+          stop to scroll it. A region needs a name to be a landmark. */}
+      <Value
+        className={innerClasses}
+        role={copying ? "region" : undefined}
+        aria-label={copying}
+        tabIndex={0}
+      >
+        {value}
+      </Value>
       {copying && (
         <Button
           size="sm"
