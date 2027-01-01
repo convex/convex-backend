@@ -159,7 +159,7 @@ async fn run_server_inner(runtime: ProdRuntime, config: LocalConfig) -> anyhow::
     let (shutdown_tx, shutdown_rx) = async_broadcast::broadcast(1);
     let persistence = connect_persistence(
         config.db,
-        &config.db_spec,
+        config.db_spec(),
         ConnectPersistenceFlags {
             require_ssl: !config.do_not_require_ssl,
             allow_read_only: false,
