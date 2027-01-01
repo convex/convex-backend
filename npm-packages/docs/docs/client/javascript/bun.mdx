@@ -28,7 +28,7 @@ const unsubscribe = client.onUpdate(api.messages.list, {}, (messages) =>
   console.log(messages),
 );
 await Bun.sleep(1000);
-client.mutate(api.messages.send, {}, { body: "hello!", author: "me" });
+client.mutation(api.messages.send, { body: "hello!", author: "me" });
 await Bun.sleep(1000);
 ```
 

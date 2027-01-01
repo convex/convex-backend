@@ -265,10 +265,10 @@ export function App() {
     async function callBackend() {
       try {
         const result = await doSomething();
+        console.log(result);
       } catch (error) {
         console.error(error);
       }
-      console.log(result);
     }
     void callBackend();
   };

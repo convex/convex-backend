@@ -56,7 +56,7 @@ mutation completes and the queries are updated. If there are small mistakes in
 optimistic updates, the UI will always eventually render the correct values.
 
 Similarly, the update creates a temporary `Id` with
-`new Id("messages", crypto.randomUUID())`. This will also be rolled back and
+`crypto.randomUUID() as Id<"messages">`. This will also be rolled back and
 replaced with the true ID once the server assigns it.
 
 Lastly, note that this update creates a new array of messages instead of using

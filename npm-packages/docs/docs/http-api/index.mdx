@@ -155,7 +155,7 @@ url = "https://acoustic-panther-728.convex.cloud/api/run/messages/list"
 headers = {"accept": "application/json"}
 body = {"args": {}, "format": "json"}
 
-response = requests.get(url, headers=headers, body=json)
+response = requests.post(url, headers=headers, json=body)
 ```
 
 </TabItem>
