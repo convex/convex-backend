@@ -8,6 +8,7 @@
 use std::{
     collections::VecDeque,
     future,
+    io,
     sync::{
         atomic::{
             self,
@@ -78,6 +79,7 @@ use tokio::{
 };
 use tokio_postgres::{
     config::TargetSessionAttrs,
+    error::SqlState,
     types::{
         BorrowToSql,
         ToSql,
@@ -206,12 +208,44 @@ pub(crate) struct PostgresConnection<'a> {
     _timer: Timer<VMHistogramVec>,
 }
 
+/// True if `e` means that the Postgres connection was lost or is no longer
+/// usable, or that a new one can't be opened right now. Retrying on a fresh
+/// connection may succeed.
+pub(crate) fn is_connection_lost_error(e: &anyhow::Error) -> bool {
+    let Some(e) = e.downcast_ref::<tokio_postgres::Error>() else {
+        return false;
+    };
+    if e.is_closed() || e.to_string().contains("unexpected message from server") {
+        return true;
+    }
+    // The server reported the problem before dropping or refusing the connection.
+    if let Some(code) = e.code() {
+        return [
+            SqlState::ADMIN_SHUTDOWN,
+            SqlState::CRASH_SHUTDOWN,
+            SqlState::CANNOT_CONNECT_NOW,
+            SqlState::TOO_MANY_CONNECTIONS,
+            // After a failover the old primary only accepts reads.
+            SqlState::READ_ONLY_SQL_TRANSACTION,
+        ]
+        .contains(code);
+    }
+    // An I/O failure while connecting or while a query was in flight.
+    // `tokio_postgres` also uses `io::Error` for messages it can't encode or
+    // parse, which would fail again on every retry.
+    std::error::Error::source(e)
+        .and_then(|source| source.downcast_ref::<io::Error>())
+        .is_some_and(|e| {
+            !matches!(
+                e.kind(),
+                io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData
+            )
+        })
+}
+
 fn handle_error(poisoned: &AtomicBool, e: impl Into<anyhow::Error>) -> anyhow::Error {
     let e: anyhow::Error = e.into();
-    if e.downcast_ref::<tokio_postgres::Error>()
-        .is_some_and(|e| e.is_closed() || e.to_string().contains("unexpected message from server"))
-        || e.downcast_ref::<DatabaseTimeoutError>().is_some()
-    {
+    if is_connection_lost_error(&e) || e.downcast_ref::<DatabaseTimeoutError>().is_some() {
         tracing::error!("Not reusing connection after error: {e:#}");
         poisoned.store(true, atomic::Ordering::Relaxed);
     }

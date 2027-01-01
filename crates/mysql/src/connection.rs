@@ -23,6 +23,7 @@ use common::{
         database_deadlock_error,
         database_operational_error,
         database_timeout_error,
+        duplicate_write_error,
         DatabaseOperationalError,
         DatabaseTimeoutError,
     },
@@ -120,8 +121,17 @@ use crate::{
     },
 };
 
+/// Returned from the `after_connect` hook, whose error type can't carry a
+/// [`DatabaseOperationalError`]. [`classify_mysql_error`] converts it.
+#[derive(thiserror::Error, Debug)]
+#[error("Connected to a read-only database")]
+struct ReadOnlyDatabaseError;
+
 fn classify_mysql_error(e: mysql_async::Error) -> anyhow::Error {
     match e {
+        mysql_async::Error::Other(ref inner) if inner.is::<ReadOnlyDatabaseError>() => {
+            database_operational_error(e.into())
+        },
         mysql_async::Error::Driver(
             DriverError::PoolDisconnected | DriverError::ConnectionClosed,
         )
@@ -149,6 +159,16 @@ fn classify_mysql_error(e: mysql_async::Error) -> anyhow::Error {
             database_operational_error(e.into())
         },
         mysql_async::Error::Server(mysql_async::ServerError {
+            // ERDupEntry / ERDupEntryWithKeyName -> same duplicate-key violation,
+            // just two different message formats. The committer's write-batcher
+            // retries a write it can't confirm landed; `ts` is assigned once
+            // per commit and never reused, so a duplicate on that retry proves
+            // the earlier attempt already succeeded rather than a real
+            // conflict. See `duplicate_write_error`.
+            code: 1062 | 1586,
+            ..
+        }) => duplicate_write_error(e.into()),
+        mysql_async::Error::Server(mysql_async::ServerError {
             code: ER_LOCK_DEADLOCK,
             ..
         }) => database_deadlock_error(e.into()),
@@ -162,7 +182,15 @@ fn is_operational_mysql_io_error(error: &IoError) -> bool {
     };
     matches!(
         error.kind(),
-        ErrorKind::ConnectionRefused | ErrorKind::ConnectionReset | ErrorKind::UnexpectedEof
+        ErrorKind::ConnectionRefused
+            | ErrorKind::ConnectionReset
+            | ErrorKind::ConnectionAborted
+            | ErrorKind::BrokenPipe
+            | ErrorKind::NotConnected
+            | ErrorKind::TimedOut
+            | ErrorKind::HostUnreachable
+            | ErrorKind::NetworkUnreachable
+            | ErrorKind::UnexpectedEof
     ) ||
         // This DNS failure shares an ErrorKind with unrelated errors; match
         // its exact message to identify temporary resolution failures.
@@ -910,12 +938,7 @@ impl<RT: Runtime> ConvexMySqlPool<RT> {
                         return Err(mysql_async::Error::Other("expected a result".into()));
                     };
                     if readonly {
-                        return Err(mysql_async::Error::Other(
-                            database_operational_error(anyhow::anyhow!(
-                                "Connected to a read-only database"
-                            ))
-                            .into(),
-                        ));
+                        return Err(mysql_async::Error::Other(ReadOnlyDatabaseError.into()));
                     }
                     Ok(())
                 }
