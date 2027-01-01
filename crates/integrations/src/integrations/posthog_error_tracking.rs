@@ -3,7 +3,6 @@ use std::sync::{
     Arc,
 };
 
-use anyhow::Context;
 use bytes::Bytes;
 use chrono::{
     DateTime,
@@ -45,6 +44,8 @@ use crate::{
         utils::{
             self,
             build_event_batches,
+            posthog_endpoint_url,
+            verify_posthog_creds,
             EgressCounter,
             IntegrationFilter,
         },
@@ -80,12 +81,12 @@ impl<RT: Runtime> PostHogErrorTrackingIntegration<RT> {
         let (tx, rx) = mpsc::channel(consts::POSTHOG_ET_INTEGRATION_EVENTS_BUFFER_SIZE);
 
         let host = config.host.as_deref().unwrap_or(DEFAULT_POSTHOG_HOST);
-        let capture_url = format!("{host}/i/v0/e/");
+        let capture_url = posthog_endpoint_url(host, "i/v0/e/", None)?;
 
-        let mut integration = Self {
+        let integration = Self {
             runtime: runtime.clone(),
             deployment_metadata,
-            capture_url: capture_url.parse()?,
+            capture_url,
             api_key: config.api_key.into_value(),
             fetch_client,
             events_receiver: rx,
@@ -98,7 +99,9 @@ impl<RT: Runtime> PostHogErrorTrackingIntegration<RT> {
         };
 
         if should_verify {
-            integration.verify_creds().await?;
+            let verify_url = posthog_endpoint_url(host, "decide", Some("v=3"))?;
+            verify_posthog_creds(&*integration.fetch_client, verify_url, &integration.api_key)
+                .await?;
             tracing::info!("PostHogErrorTrackingIntegration verified!");
         }
 
@@ -110,34 +113,6 @@ impl<RT: Runtime> PostHogErrorTrackingIntegration<RT> {
             events_sender: tx,
         };
         Ok(client)
-    }
-
-    async fn verify_creds(&mut self) -> anyhow::Result<()> {
-        // PostHog's ingestion endpoints return 200 even for invalid project tokens,
-        // so we use the /decide endpoint which actually validates the token.
-        let mut decide_url = self.capture_url.clone();
-        decide_url.set_path("/decide");
-        decide_url.set_query(Some("v=3"));
-
-        let payload = json!({
-            "api_key": self.api_key,
-            "distinct_id": "convex-verification",
-        });
-        let header_map = HeaderMap::from_iter([(CONTENT_TYPE, APPLICATION_JSON_CONTENT_TYPE)]);
-        let body = Bytes::from(serde_json::to_vec(&payload)?);
-
-        let response = self
-            .fetch_client
-            .fetch(HttpRequestStream {
-                url: decide_url,
-                method: http::Method::POST,
-                headers: header_map,
-                body: Some(Box::pin(futures::stream::once(async { Ok(body) }))),
-                signal: Box::pin(futures::future::pending()),
-            })
-            .await;
-
-        classify_integration_response(response).context("Failed to verify PostHog project token")
     }
 
     async fn go(mut self) {
@@ -358,5 +333,85 @@ impl<RT: Runtime> PostHogErrorTrackingIntegration<RT> {
             consts::POSTHOG_ET_INTEGRATION_MAX_REQUEST_ATTEMPTS,
             last_failure,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{
+        atomic::AtomicU64,
+        Arc,
+    };
+
+    use common::http::{
+        fetch::StaticFetchClient,
+        HttpResponseStream,
+    };
+    use futures::FutureExt;
+    use http::StatusCode;
+    use model::integrations::types::{
+        posthog_error_tracking::PostHogErrorTrackingConfig,
+        IntegrationType,
+    };
+    use parking_lot::Mutex;
+    use runtime::prod::ProdRuntime;
+
+    use super::PostHogErrorTrackingIntegration;
+    use crate::{
+        integrations::failure::IntegrationFailureReporter,
+        LoggingDeploymentMetadata,
+    };
+
+    #[test]
+    fn test_posthog_error_tracking_verify_creds_preserves_host_path() -> anyhow::Result<()> {
+        let tokio_rt = tokio::runtime::Runtime::new()?;
+        let rt = ProdRuntime::new(&tokio_rt);
+        tokio_rt.block_on(async move {
+            let mut fetch_client = StaticFetchClient::new();
+            fetch_client.register_http_route(
+                "https://analytics.example.com/api/posthog/decide?v=3".parse()?,
+                http::Method::POST,
+                |_req| {
+                    async move {
+                        Ok(HttpResponseStream {
+                            status: StatusCode::OK,
+                            headers: http::HeaderMap::new(),
+                            body: None,
+                            url: Some(
+                                "https://analytics.example.com/api/posthog/decide?v=3".parse()?,
+                            ),
+                            request_size: Arc::new(AtomicU64::new(0)),
+                        })
+                    }
+                    .boxed()
+                },
+            );
+            let fetch_client = Arc::new(fetch_client);
+            let metadata = Arc::new(Mutex::new(LoggingDeploymentMetadata {
+                deployment_name: "test-deployment".to_string(),
+                deployment_type: None,
+                project_name: None,
+                project_slug: None,
+                deployment_ref: None,
+                deployment_region: None,
+            }));
+
+            let _client = PostHogErrorTrackingIntegration::start(
+                rt,
+                PostHogErrorTrackingConfig {
+                    api_key: "phc_test".to_string().into(),
+                    host: Some("https://analytics.example.com/api/posthog".to_string()),
+                },
+                fetch_client.clone(),
+                metadata,
+                Arc::new(AtomicU64::new(0)),
+                IntegrationFailureReporter::new(IntegrationType::PostHogErrorTracking),
+                true,
+            )
+            .await?;
+
+            assert_eq!(fetch_client.num_calls(), 1);
+            Ok(())
+        })
     }
 }
