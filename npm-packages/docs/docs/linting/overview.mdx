@@ -48,6 +48,48 @@ example.
 | [`@convex-dev/no-collect-in-query`](#no-collect-in-query)<br/>Prefer `.take()` / `.paginate()` over `.collect()` in queries             |             |              |
 | [`@convex-dev/require-access-control`](#require-access-control)<br/>Require an access control check in public functions                 |             |              |
 
+### Custom function builders
+
+If you define functions with your own builders, such as
+[custom functions](https://github.com/convex/convex-helpers/blob/main/packages/convex-helpers/README.md#custom-functions),
+list them in the `convex.functionBuilders` setting so that the rules check these
+functions too. Each entry maps the name of a builder to the kind of function it
+registers: `query`, `mutation`, `action`, `internalQuery`, `internalMutation` or
+`internalAction`.
+
+```ts
+// eslint.config.js
+export default defineConfig([
+  // Other configurations
+
+  ...convexPlugin.configs.recommended,
+  {
+    files: ["**/convex/**/*.ts"],
+    settings: {
+      convex: {
+        functionBuilders: {
+          authedQuery: "query",
+          internalAuthedQuery: "internalQuery",
+          // `checksAccess`: this builder already performs the access control
+          // check, so `require-access-control` doesn’t ask for another one.
+          adminMutation: { kind: "mutation", checksAccess: true },
+        },
+      },
+    },
+  },
+]);
+```
+
+In [Oxlint](/linting/oxlint), put `settings` at the top level of your config:
+Oxlint doesn’t support it inside `overrides`.
+
+This setting applies to `no-old-registered-function-syntax`,
+`require-args-validator`, `require-access-control` and
+`no-time-or-random-in-queries`. Builders are matched by name in every file the
+setting applies to. You don’t need it for registrars that you import from
+`_generated/server` under another name, like
+`import { query as rawQuery } from "./_generated/server"`.
+
 ### no-old-registered-function-syntax
 
 Prefer object syntax for registered functions.
@@ -538,8 +580,10 @@ When using this rule, please consider the following limitations:
   top-level `if`, so a check nested in an `if` body or a `try` block isn’t
   detected.
 - This rule doesn’t check HTTP actions.
-- This rule doesn’t check
-  [custom functions](https://github.com/convex/convex-helpers/blob/main/packages/convex-helpers/README.md#custom-functions).
+- This rule checks
+  [custom functions](https://github.com/convex/convex-helpers/blob/main/packages/convex-helpers/README.md#custom-functions)
+  only if their builder is
+  [declared in your settings](#custom-function-builders).
 
 ### no-time-or-random-in-queries
 
@@ -596,8 +640,10 @@ reported once, where the handler calls it.
 
 Limitations:
 
-- This rule doesn’t check
-  [custom functions](https://github.com/convex/convex-helpers/blob/main/packages/convex-helpers/README.md#custom-functions).
+- This rule checks
+  [custom functions](https://github.com/convex/convex-helpers/blob/main/packages/convex-helpers/README.md#custom-functions)
+  only if their builder is
+  [declared in your settings](#custom-function-builders).
 
 If you intentionally read the time or random values in a query, you can disable
 the rule for that line:

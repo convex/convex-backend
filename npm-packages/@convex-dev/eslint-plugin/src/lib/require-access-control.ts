@@ -2,6 +2,7 @@ import type { TSESTree } from "@typescript-eslint/types";
 import type { RegisteredFunction } from "../util.js";
 import {
   PUBLIC_CONVEX_REGISTRARS,
+  createFunctionBuilderResolver,
   createRule,
   getRegisteredFunction,
   isEntryPoint,
@@ -180,6 +181,7 @@ export const requireAccessControl = createRule<Options, MessageIds>({
       return {};
     }
 
+    const resolveBuilder = createFunctionBuilderResolver(context);
     const { pattern: patternSource } = options[0];
 
     let pattern: RegExp;
@@ -201,6 +203,7 @@ export const requireAccessControl = createRule<Options, MessageIds>({
     const check = (registered: RegisteredFunction) => {
       if (
         registered.handler &&
+        !registered.builder.checksAccess &&
         !hasAccessControl(registered.handler, pattern)
       ) {
         context.report({
@@ -223,6 +226,7 @@ export const requireAccessControl = createRule<Options, MessageIds>({
         const registered = getRegisteredFunction(
           node.init,
           PUBLIC_CONVEX_REGISTRARS,
+          resolveBuilder,
         );
         if (!registered) return;
 
@@ -250,6 +254,7 @@ export const requireAccessControl = createRule<Options, MessageIds>({
         const registered = getRegisteredFunction(
           declaration,
           PUBLIC_CONVEX_REGISTRARS,
+          resolveBuilder,
         );
         if (registered) check(registered);
       },

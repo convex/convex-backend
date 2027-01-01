@@ -1,6 +1,7 @@
 import type { TSESTree } from "@typescript-eslint/types";
 import {
   CONVEX_REGISTRARS,
+  createFunctionBuilderResolver,
   createRule,
   getRegisteredFunction,
 } from "../util.js";
@@ -112,6 +113,8 @@ export const requireArgsValidator = createRule<Options, MessageIds>({
       return {};
     }
 
+    const resolveBuilder = createFunctionBuilderResolver(context);
+
     return {
       VariableDeclarator(node) {
         const parentDecl = node.parent;
@@ -127,7 +130,11 @@ export const requireArgsValidator = createRule<Options, MessageIds>({
         }
 
         // Convex function declaration?
-        const registered = getRegisteredFunction(node.init, CONVEX_REGISTRARS);
+        const registered = getRegisteredFunction(
+          node.init,
+          CONVEX_REGISTRARS,
+          resolveBuilder,
+        );
         if (!registered) return;
 
         // Old function argument syntax?

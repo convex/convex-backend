@@ -8,7 +8,7 @@ import type {
   RuleFixer,
   RuleContext,
 } from "@typescript-eslint/utils/ts-eslint";
-import { createRule } from "../util.js";
+import { GENERATED_SERVER_SOURCE, createRule } from "../util.js";
 
 type MessageIds =
   | "no-process-env"
@@ -16,10 +16,6 @@ type MessageIds =
   | "use-generated-env";
 
 type Context = RuleContext<MessageIds, []>;
-
-// Import sources that resolve to the generated `convex/_generated/server`
-// module, whatever relative prefix and extension the project writes.
-const GENERATED_SERVER_SOURCE = /(^|\/)_generated\/server(\.js|\.ts)?$/;
 
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
