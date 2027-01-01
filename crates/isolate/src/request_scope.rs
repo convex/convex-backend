@@ -523,7 +523,7 @@ impl<'a, 's: 'a, 'i: 'a, RT: Runtime, E: V8IsolateEnvironment<RT>> RequestScope<
                 rejections.exceptions.insert(promise_global, error_global);
             },
             v8::PromiseRejectEvent::PromiseHandlerAddedAfterReject => {
-                tracing::warn!("Promise handler added after reject");
+                tracing::debug!("Promise handler added after reject");
                 // If this promise was previously a candidate for an
                 // 'unhandledRejection' event, disqualify it by removing it
                 // from `pending_unhandled_promise_rejections`.
