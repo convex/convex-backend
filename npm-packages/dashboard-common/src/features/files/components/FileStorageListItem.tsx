@@ -4,7 +4,7 @@ import { FileMetadata } from "system-udfs/convex/_system/frontend/fileStorageV2"
 import { Checkbox } from "@ui/Checkbox";
 import { Button } from "@ui/Button";
 import { CopyIcon } from "@radix-ui/react-icons";
-import { toast } from "@common/lib/utils";
+import { copyTextToClipboard, toast } from "@common/lib/utils";
 import { formatBytes } from "@common/lib/format";
 import { FileActions } from "./FileActions";
 import { FILE_STORAGE_LIST_GRID_CLASSES } from "./FileStorageListHeader";
@@ -101,8 +101,8 @@ export function FileStorageListItemInner({
           tip="Copy Storage ID to clipboard"
           tipSide="bottom"
           aria-label="Copy Storage ID"
-          onClick={() => {
-            void navigator.clipboard.writeText(file._id);
+          onClick={async () => {
+            await copyTextToClipboard(file._id);
             toast("success", "Storage ID copied to clipboard");
           }}
           className="shrink-0 text-content-secondary"

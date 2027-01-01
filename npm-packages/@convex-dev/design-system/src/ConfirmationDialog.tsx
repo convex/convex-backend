@@ -3,6 +3,7 @@ import { CheckIcon, CopyIcon, Cross2Icon } from "@radix-ui/react-icons";
 import { TextInput } from "@ui/TextInput";
 import { Button } from "@ui/Button";
 import { Modal } from "@ui/Modal";
+import { copyText } from "@ui/copyText";
 
 export function ConfirmationDialog({
   onClose,
@@ -123,7 +124,7 @@ function CopyableValidationText({ text }: { text: string }) {
       variant="unstyled"
       onClick={async () => {
         try {
-          await navigator.clipboard.writeText(text);
+          await copyText(text);
           setCopyState("copied");
         } catch {
           setCopyState("failed");

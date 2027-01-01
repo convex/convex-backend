@@ -6,6 +6,7 @@ import { UdfLog } from "@common/lib/useLogs";
 import { FunctionNameOption } from "@common/elements/FunctionNameOption";
 import { LogLevel } from "@common/elements/LogLevel";
 import { LogOutput, messagesToString } from "@common/elements/LogOutput";
+import { copyTextToClipboard } from "@common/lib/utils";
 import { msFormat } from "@common/lib/format";
 import { cn } from "@ui/cn";
 import { useHotkeys } from "react-hotkeys-hook";
@@ -56,8 +57,7 @@ export function LogListItem({
       }
       e.preventDefault();
       const logText = formatLogToString(log);
-      void navigator.clipboard.writeText(logText);
-      setDidJustCopy(true);
+      void copyTextToClipboard(logText).then(() => setDidJustCopy(true));
     },
     {
       enabled: focused,

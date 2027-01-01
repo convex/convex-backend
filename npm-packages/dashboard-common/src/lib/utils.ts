@@ -3,6 +3,7 @@ import { ReactNode } from "react";
 import { toast as sonnerToast } from "sonner";
 import * as IdEncoding from "id-encoding";
 import { FilterExpression } from "system-udfs/convex/_system/frontend/lib/filters";
+import { copyText } from "@ui/copyText";
 
 export function dismissToast(id: string) {
   sonnerToast.dismiss(id);
@@ -10,10 +11,7 @@ export function dismissToast(id: string) {
 
 export async function copyTextToClipboard(text: string) {
   try {
-    if ("clipboard" in navigator) {
-      return await navigator.clipboard.writeText(text);
-    }
-    return document.execCommand("copy", true, text);
+    await copyText(text);
   } catch (e) {
     toast(
       "error",
