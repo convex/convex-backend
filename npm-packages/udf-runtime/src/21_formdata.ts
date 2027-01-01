@@ -4,29 +4,29 @@ import { constructStreamId } from "./06_streams";
 
 type FormDataEntryValue = string | File;
 
+// https://xhr.spec.whatwg.org/#create-an-entry
+function createEntryValue(
+  value: string | Blob,
+  filename?: string,
+): FormDataEntryValue {
+  if (!(value instanceof Blob)) {
+    return `${value}`.toWellFormed();
+  }
+  // Browsers convert a null file name to the string "null". Here it means that
+  // there is no file name, so that the file keeps its own.
+  if (value instanceof File && (filename === undefined || filename === null)) {
+    return value;
+  }
+  return new File([value], filename ?? "blob", { type: value.type });
+}
+
 export class FormData {
   private _entries: [string, FormDataEntryValue][] = [];
-
-  private addValue(name: string, value: FormDataEntryValue) {
-    this._entries.push([name, value]);
-  }
 
   append(name: string, value: Blob, filename?: string): void;
   append(name: string, value: string): void;
   append(name: string, value: string | Blob, filename?: string) {
-    if (value instanceof File) {
-      this.addValue(
-        name,
-        new File([value], filename ?? value.name, { type: value.type }),
-      );
-    } else if (value instanceof Blob) {
-      this.addValue(
-        name,
-        new File([value], filename ?? "blob", { type: value.type }),
-      );
-    } else {
-      this.addValue(name, `${value}`.toWellFormed());
-    }
+    this._entries.push([name, createEntryValue(value, filename)]);
   }
 
   delete(name: string) {
@@ -77,12 +77,7 @@ export class FormData {
   set(name: string, value: Blob, filename?: string): void;
   set(name: string, value: string): void;
   set(name: string, value: string | Blob, filename?: string) {
-    let newValue;
-    if (value instanceof Blob) {
-      newValue = new File([value], filename ?? "");
-    } else {
-      newValue = `${value}`.toWellFormed();
-    }
+    const newValue = createEntryValue(value, filename);
     // Insert in the same location as the first existing entry with the same
     // name, and delete the rest.
     let added = false;
