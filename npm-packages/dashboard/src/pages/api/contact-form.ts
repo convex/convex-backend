@@ -39,7 +39,7 @@ export default async function handler(
     const host = req.headers["x-forwarded-host"] || req.headers.host;
     const baseUrl = `${protocol}://${host}`;
 
-    void fetch(`${baseUrl}/api/send-plain-message`, {
+    const resp = await fetch(`${baseUrl}/api/send-plain-message`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -50,6 +50,9 @@ export default async function handler(
         ...body,
       }),
     });
+    if (!resp.ok) {
+      throw new Error(`Failed to send support message: ${resp.status}`);
+    }
 
     res.status(200).json({ error: null });
   } catch (error: any) {
