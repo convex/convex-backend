@@ -188,7 +188,8 @@ pub enum ClientType {
     Dashboard,
     Swift,
     Kotlin,
-    // We convert to lower case when we parse, so lets just generate lowercase strings.
+    // Parse the generated string: a known name such as "npm" has its own variant, and
+    // `Unrecognized("npm")` would not survive a round trip through its string form.
     Unrecognized(String),
 }
 
