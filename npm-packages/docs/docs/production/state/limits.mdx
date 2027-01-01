@@ -36,7 +36,7 @@ in [other regions](/production/regions#pricing) is 1.3x.
 | Storage           | Free: 0.5 GB total<br/>Starter: 0.5 GB included;<br/>$0.22/month per additional GB   | 50 GB included;<br/>$0.20/month per additional GB | Serverless: $0.20/month per GB<br/>Dedicated: $0.45/month per GB | Serverless: $0.20/month per GB<br/>Dedicated: $0.45/month per GB | Includes database rows and indexes, but not files or backups. Each index is priced as another copy of the table. |
 | Database I/O      | Free: 1 GB/month total<br/>Starter: 1 GB/month included;<br/>$0.22 per additional GB | 50 GB/month included;<br/>$0.20 per additional GB | Serverless: $0.20 per GB<br/>Dedicated: $0.15 per GB             | Serverless: $0.20 per GB<br/>Dedicated: $0.15 per GB             | Document and index data transferred between Convex functions and the underlying database.                        |
 | Tables            | 10,000                                                                               | 10,000                                            | 10,000                                                           | 10,000                                                           | Per deployment.                                                                                                  |
-| Indexes per table | 32                                                                                   | 32                                                | 32                                                               | 32                                                               |                                                                                                                  |
+| Indexes per table | 64                                                                                   | 64                                                | 64                                                               | 64                                                               |                                                                                                                  |
 | Fields per index  | 16                                                                                   | 16                                                | 16                                                               | 16                                                               |
 | Index name length | 64 characters                                                                        | 64 characters                                     | 64 characters                                                    | 64 characters                                                    |                                                                                                                  |
 
@@ -231,7 +231,6 @@ Applied per-deployment.
 
 |                          | Value |
 | ------------------------ | ----- |
-| Search indexes per table | 4     |
 | Filters per search index | 16    |
 | Terms per search query   | 16    |
 | Filters per search query | 8     |
@@ -242,7 +241,6 @@ Applied per-deployment.
 
 |                          | Value                    |
 | ------------------------ | ------------------------ |
-| Vector indexes per table | 4                        |
 | Filters per vector index | 16                       |
 | Terms per search query   | 16                       |
 | Vectors to search by     | 1                        |
