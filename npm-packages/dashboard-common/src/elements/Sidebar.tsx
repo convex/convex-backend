@@ -215,7 +215,7 @@ export function sidebarLinkClassNames(props: {
     props.isDisabled
       ? "cursor-not-allowed"
       : "cursor-pointer hover:bg-background-hover",
-    "focus-visible:outline-0 focus-visible:ring-2 focus-visible:ring-util-accent",
+    "focus-visible:outline-0 focus-visible:ring-2 focus-visible:ring-border-selected",
     (props.isActive ?? false) ? "font-semibold bg-background-tertiary" : null,
     props.isMuted && !props.isActive ? "text-content-tertiary" : null,
   );

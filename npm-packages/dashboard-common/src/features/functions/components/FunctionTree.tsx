@@ -170,8 +170,8 @@ const TREE_STYLE = {
     "color-mix(in srgb, var(--color-util-accent) 30%, transparent)",
   "--trees-selected-fg-override": "var(--color-content-primary)",
   "--trees-selected-focused-border-color-override":
-    "color-mix(in srgb, var(--color-util-accent) 40%, transparent)",
-  "--trees-focus-ring-color-override": "var(--color-util-accent)",
+    "var(--color-border-selected)",
+  "--trees-focus-ring-color-override": "var(--color-border-selected)",
   "--trees-scrollbar-thumb-override": "var(--color-macosScrollbar-thumb)",
   height: "100%",
 } as CSSProperties;

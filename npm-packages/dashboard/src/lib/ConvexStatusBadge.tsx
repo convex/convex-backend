@@ -11,7 +11,8 @@ export function ConvexStatusBadge({ status }: { status: ConvexStatus }) {
       target="_blank"
       rel="noreferrer"
       className={cn(
-        "flex items-center gap-2 text-sm hover:underline",
+        "flex items-center gap-2 rounded-full text-sm hover:underline",
+        "focus-visible:ring-2 focus-visible:ring-border-selected focus-visible:outline-hidden",
         !status && "animate-fadeInFromLoading",
       )}
     >

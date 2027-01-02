@@ -52,7 +52,7 @@ export function UserMenu() {
           ),
           variant: "unstyled",
           className:
-            "rounded-full p-2 transition-colors hover:bg-background-tertiary",
+            "rounded-full p-2 transition-colors hover:bg-background-tertiary focus-visible:ring-2 focus-visible:ring-border-selected focus-visible:outline-hidden",
           "aria-label": "User profile",
         }}
         placement="bottom-end"

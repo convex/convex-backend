@@ -85,15 +85,18 @@ function DashboardHeaderWhenLoggedIn() {
     if (router.route === "/profile") {
       return (
         <div className="flex h-full gap-2">
-          <Link href={teamHomeHref} className="group flex h-full items-center">
-            <div className="flex items-center gap-1 rounded-sm px-1 py-1.5 text-xs text-content-secondary group-hover:bg-background-tertiary">
+          <Link
+            href={teamHomeHref}
+            className="group flex h-full items-center focus-visible:outline-hidden"
+          >
+            <div className="flex items-center gap-1 rounded-sm px-1 py-1.5 text-xs text-content-secondary group-hover:bg-background-tertiary group-focus-visible:ring-2 group-focus-visible:ring-border-selected">
               <ChevronLeftIcon />
               Back
             </div>
           </Link>
           <BreadcrumbLink
             href="/profile"
-            className="flex items-center truncate"
+            className="flex items-center truncate rounded-sm focus-visible:ring-2 focus-visible:ring-border-selected focus-visible:outline-hidden focus-visible:ring-inset"
           >
             Profile Settings
           </BreadcrumbLink>

@@ -42,7 +42,7 @@ export function NavBar({ items, activeLabel }: NavBarProps) {
             href={href}
             passHref
             ref={activeLabel === label ? activeLinkRef : undefined}
-            className="group flex h-full items-center"
+            className="group flex h-full items-center focus-visible:outline-hidden"
             key={label}
           >
             <div
@@ -50,6 +50,7 @@ export function NavBar({ items, activeLabel }: NavBarProps) {
                 "p-2.5 mx-1 text-sm",
                 "text-content-primary",
                 "group-hover:bg-background-tertiary rounded-full",
+                "group-focus-visible:ring-2 group-focus-visible:ring-border-selected",
                 {
                   "font-medium": activeLabel === label,
                 },

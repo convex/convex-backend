@@ -36,7 +36,7 @@ export function ConvexCloudReminderToast() {
         <div className="flex items-center gap-1 p-1">
           <Button
             variant="unstyled"
-            className="flex flex-1 cursor-pointer items-center gap-2 rounded-md p-1 text-left text-sm font-medium text-purple-700 hover:bg-background-tertiary focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-hidden dark:text-purple-200 dark:focus-visible:ring-purple-200"
+            className="flex flex-1 cursor-pointer items-center gap-2 rounded-md p-1 text-left text-sm font-medium text-purple-700 hover:bg-background-tertiary focus-visible:ring-2 focus-visible:ring-border-selected focus-visible:outline-hidden dark:text-purple-200"
             onClick={() => setIsExpanded(!isExpanded)}
             aria-expanded={isExpanded}
             aria-controls="anonymous-development-details"
@@ -50,7 +50,7 @@ export function ConvexCloudReminderToast() {
           </Button>
           <Button
             variant="unstyled"
-            className="shrink-0 cursor-pointer rounded-full p-1 text-purple-700 hover:bg-purple-100 focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:outline-hidden dark:text-purple-200 dark:hover:bg-purple-900 dark:focus-visible:ring-purple-200"
+            className="shrink-0 cursor-pointer rounded-full p-1 text-purple-700 hover:bg-purple-100 focus-visible:ring-2 focus-visible:ring-border-selected focus-visible:outline-hidden dark:text-purple-200 dark:hover:bg-purple-900"
             onClick={() => setIsDismissed(true)}
             aria-label="Dismiss"
           >

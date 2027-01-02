@@ -38,7 +38,7 @@ export function SummaryCard({
             type="button"
             aria-label={actionLabel}
             onClick={onClick}
-            className="absolute inset-0 z-1 cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-util-accent"
+            className="absolute inset-0 z-1 cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-selected"
           />
         )}
         <div className="relative flex items-center justify-between gap-2">

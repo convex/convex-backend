@@ -42,10 +42,10 @@ export function Header({ children, logoLink = "/", user }: HeaderProps) {
         <Link
           href={logoLink}
           passHref
-          className="group flex h-full items-center pl-2"
+          className="group flex h-full items-center pl-2 focus-visible:outline-hidden"
           data-testid="home-link"
         >
-          <div className="rounded-full p-2 transition-colors group-hover:bg-background-hover">
+          <div className="rounded-full p-2 transition-colors group-hover:bg-background-hover group-focus-visible:ring-2 group-focus-visible:ring-border-selected">
             <ConvexLogo />
           </div>
         </Link>

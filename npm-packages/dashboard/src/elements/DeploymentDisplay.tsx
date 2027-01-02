@@ -188,7 +188,7 @@ export function DeploymentLabel({
     <div
       ref={containerRef}
       className={cn(
-        "my-2 flex min-w-24 grow overflow-visible p-px",
+        "my-2 flex min-w-24 grow overflow-visible p-0.5",
         "overflow-auto",
       )}
     >
@@ -198,7 +198,7 @@ export function DeploymentLabel({
         data-testid="select-deployment"
         className={cn(
           "flex h-9.25 items-center gap-2 truncate rounded-full border text-sm font-medium transition-colors hover:[--bg-opacity:80%]",
-          "focus-visible:ring-1 focus-visible:ring-border-selected focus-visible:outline-hidden",
+          "focus-visible:ring-2 focus-visible:ring-border-selected focus-visible:outline-hidden",
           deploymentTypeColorClasses(deployment.deploymentType),
           // Fade only the background: dimming the whole button with `opacity`
           // drops the label below 4.5:1 contrast.
@@ -296,12 +296,13 @@ export function DeploymentLabelProjectSettings({
   return (
     <div
       key="projectSettings"
-      className="my-2 mr-px flex grow items-stretch overflow-visible p-px"
+      className="my-2 mr-px flex grow items-stretch overflow-visible p-0.5"
     >
       <Button
         variant="unstyled"
         className={cn(
           "flex h-9.25 items-center gap-2 rounded-full px-3",
+          "focus-visible:ring-2 focus-visible:ring-border-selected focus-visible:outline-hidden",
           "border bg-background-secondary text-content-primary",
           "truncate text-sm font-medium transition-opacity hover:bg-background-hover",
           selected && "border-border-selected bg-background-hover",
@@ -337,12 +338,13 @@ export function DeploymentLabelProvisionDeployment({
   return (
     <div
       key="provisionDeployment"
-      className="my-2 mr-px flex grow items-stretch overflow-visible p-px"
+      className="my-2 mr-px flex grow items-stretch overflow-visible p-0.5"
     >
       <Button
         variant="unstyled"
         className={cn(
           "flex h-9.25 items-center gap-2 rounded-full px-3",
+          "focus-visible:ring-2 focus-visible:ring-border-selected focus-visible:outline-hidden",
           "border border-dashed",
           "truncate text-sm font-medium transition-colors hover:[--bg-opacity:40%]",
           // eslint-disable-next-line better-tailwindcss/no-unknown-classes -- eslint-plugin-better-tailwindcss v4 incorrectly identifies "prod"/"dev" as class names

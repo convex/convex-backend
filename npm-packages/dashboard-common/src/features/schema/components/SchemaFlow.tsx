@@ -191,7 +191,7 @@ function SchemaFlowInner({
             referencesByTable.get(node.table) ?? [],
           ),
           className: cn(
-            "rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-util-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background-primary",
+            "rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-border-selected focus-visible:ring-offset-2 focus-visible:ring-offset-background-primary",
             // Promote each node to its own compositing layer. WebKit (unlike
             // Chrome) doesn't composite elements just for having an animated
             // 2D transform, so without this Safari repaints every node's

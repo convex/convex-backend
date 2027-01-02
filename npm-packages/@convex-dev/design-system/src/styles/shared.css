@@ -460,6 +460,11 @@ html.dark {
 }
 
 @layer base {
+  /* Color for focus rings that components leave to the browser default. */
+  :focus-visible {
+    outline-color: var(--border-selected);
+  }
+
   h1 {
     @apply text-2xl;
   }

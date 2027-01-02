@@ -66,7 +66,7 @@ function ValueEditor({
         date={typeof value === "number" ? new Date(value) : new Date()}
         onChange={(date) => onChange(date.getTime(), true)}
         onSave={onApply}
-        className="w-full rounded-md border bg-background-secondary px-2 py-1 text-xs focus:border-border-selected"
+        className="w-full rounded-md border bg-background-secondary px-2 py-1 text-xs focus:border-border-selected focus:outline-hidden"
       />
     );
   }

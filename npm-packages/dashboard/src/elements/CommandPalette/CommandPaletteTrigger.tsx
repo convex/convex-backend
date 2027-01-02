@@ -18,7 +18,7 @@ export function CommandPaletteTrigger() {
         trackOpened("button");
         setOpen(true);
       }}
-      className="mx-2 hidden w-56 items-center gap-2 rounded-full border bg-background-secondary px-3 py-1.5 text-sm text-content-tertiary transition-colors hover:bg-background-tertiary md:flex"
+      className="mx-2 hidden w-56 items-center gap-2 rounded-full border bg-background-secondary px-3 py-1.5 text-sm text-content-tertiary transition-colors hover:bg-background-tertiary focus-visible:ring-2 focus-visible:ring-border-selected focus-visible:outline-hidden md:flex"
     >
       <MagnifyingGlassIcon className="size-4 shrink-0" />
       <span className="select-none">Find anything</span>
