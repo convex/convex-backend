@@ -1,6 +1,5 @@
-import { ReactNode, useContext, useMemo } from "react";
+import { createContext, ReactNode, useContext, useMemo } from "react";
 import { useRouter } from "next/router";
-import { cn } from "@ui/cn";
 import { Module } from "system-udfs/convex/_system/frontend/common";
 import { createGlobalState } from "react-use";
 import {
@@ -11,16 +10,20 @@ import {
 } from "@common/lib/functions/generateFileTree";
 import { ModuleFunction } from "@common/lib/functions/types";
 import { useListModulesAllNents } from "@common/lib/functions/useListModules";
-import { createContextHook } from "@common/lib/createContextHook";
 import { ComponentId, Nent, useNents } from "@common/lib/useNents";
-import { LoadingLogo } from "@ui/Loading";
 import { DeploymentInfoContext } from "@common/lib/deploymentContext";
 
-const [FunctionsContext, useFunctions] = createContextHook<
-  Map<ComponentId, Map<string, Module>>
->({
-  name: "Functions",
-});
+const FunctionsContext = createContext<
+  Map<ComponentId, Map<string, Module>> | undefined
+>(undefined);
+
+function useFunctions() {
+  const modules = useContext(FunctionsContext);
+  if (!modules) {
+    throw new Error("Functions aren't loaded. Render inside WaitForFunctions.");
+  }
+  return modules;
+}
 
 // Duplicated from convex/server
 export const ROUTABLE_HTTP_METHODS = [
@@ -70,10 +73,17 @@ type ModuleFunctionsIndex = {
   byItemIdentifier: Map<string, ModuleFunction>;
 };
 
-const [ModuleFunctionsContext, useModuleFunctionsIndex] =
-  createContextHook<ModuleFunctionsIndex>({
-    name: "ModuleFunctions",
-  });
+const ModuleFunctionsContext = createContext<ModuleFunctionsIndex | undefined>(
+  undefined,
+);
+
+function useModuleFunctionsIndex() {
+  const index = useContext(ModuleFunctionsContext);
+  if (!index) {
+    throw new Error("Functions aren't loaded. Render inside WaitForFunctions.");
+  }
+  return index;
+}
 
 // Every row of the functions sidebar reads the flat function list, so it is
 // built here once rather than in each row, which cost (rows × functions) memory
@@ -87,16 +97,8 @@ function FunctionsProvider({ children }: { children: ReactNode }) {
     [modules, nents],
   );
 
-  if (!modules || !index) {
-    return (
-      <div className={cn("flex size-full items-center justify-center")}>
-        <LoadingLogo />
-      </div>
-    );
-  }
-
   return (
-    <FunctionsContext.Provider value={modules}>
+    <FunctionsContext.Provider value={index && modules}>
       <ModuleFunctionsContext.Provider value={index}>
         {children}
       </ModuleFunctionsContext.Provider>
@@ -176,9 +178,12 @@ export function useCurrentOpenFunction() {
   return selectedModule;
 }
 
-// Returns a flat list of the functions across all components.
+export function useAreFunctionsLoaded() {
+  return useContext(ModuleFunctionsContext) !== undefined;
+}
+
 export function useModuleFunctions(): ModuleFunction[] {
-  return useModuleFunctionsIndex().functions;
+  return useContext(ModuleFunctionsContext)?.functions ?? [];
 }
 
 // Exported for testing only

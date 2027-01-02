@@ -9,6 +9,7 @@ import {
   PermissionsContext,
 } from "@common/lib/deploymentContext";
 import { useContext } from "react";
+import { WaitForFunctions } from "@common/lib/functions/WaitForFunctions";
 
 export function LogsView() {
   const { nents, selectedNent } = useNents();
@@ -34,7 +35,11 @@ export function LogsView() {
     <PageContent key={deploymentId}>
       <DeploymentPageTitle title="Logs" />
       <LoadingTransition>
-        {nents && <Logs nents={nents} selectedNent={selectedNent} />}
+        {nents && (
+          <WaitForFunctions>
+            <Logs nents={nents} selectedNent={selectedNent} />
+          </WaitForFunctions>
+        )}
       </LoadingTransition>
     </PageContent>
   );

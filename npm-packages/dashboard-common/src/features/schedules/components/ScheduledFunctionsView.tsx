@@ -4,9 +4,18 @@ import { NoPermissionMessage } from "@common/elements/NoPermissionMessage";
 import { PermissionsContext } from "@common/lib/deploymentContext";
 import { SchedulingLayout } from "@common/layouts/SchedulingLayout";
 import { useCurrentOpenFunction } from "@common/lib/functions/FunctionsProvider";
+import { WaitForFunctions } from "@common/lib/functions/WaitForFunctions";
 import { ScheduledFunctionsContent } from "@common/features/schedules/components/ScheduledFunctionsContent";
 
 export function ScheduledFunctionsView() {
+  return (
+    <WaitForFunctions>
+      <ScheduledFunctions />
+    </WaitForFunctions>
+  );
+}
+
+function ScheduledFunctions() {
   const { useIsOperationAllowed } = useContext(PermissionsContext);
   const canViewData = useIsOperationAllowed("ViewData");
   const currentOpenFunction = useCurrentOpenFunction();

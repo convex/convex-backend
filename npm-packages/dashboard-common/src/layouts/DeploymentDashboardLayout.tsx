@@ -38,6 +38,7 @@ import {
 } from "@common/elements/Sidebar";
 import { FunctionRunnerWrapper } from "@common/features/functionRunner/components/FunctionRunnerWrapper";
 import { FunctionsProvider } from "@common/lib/functions/FunctionsProvider";
+import { WaitForFunctions } from "@common/lib/functions/WaitForFunctions";
 import { useIsGlobalRunnerShown } from "@common/features/functionRunner/lib/functionRunner";
 import { useIsCloudDeploymentInSelfHostedDashboard } from "@common/lib/useIsCloudDeploymentInSelfHostedDashboard";
 import { Tooltip } from "@ui/Tooltip";
@@ -243,14 +244,16 @@ export function DeploymentDashboardLayout({
               {children}
             </div>
             {canViewDataCached && (
-              <FunctionRunnerWrapper
-                setIsVertical={setIsGlobalRunnerVertical}
-                isVertical={!!isGlobalRunnerVertical}
-                isExpanded={isRunnerExpanded}
-                setIsExpanded={setIsRunnerExpanded}
-                onRanCustomQuery={onRanCustomQuery}
-                onCopiedQueryResult={onCopiedQueryResult}
-              />
+              <WaitForFunctions fallback={null}>
+                <FunctionRunnerWrapper
+                  setIsVertical={setIsGlobalRunnerVertical}
+                  isVertical={!!isGlobalRunnerVertical}
+                  isExpanded={isRunnerExpanded}
+                  setIsExpanded={setIsRunnerExpanded}
+                  onRanCustomQuery={onRanCustomQuery}
+                  onCopiedQueryResult={onCopiedQueryResult}
+                />
+              </WaitForFunctions>
             )}
           </div>
         </>

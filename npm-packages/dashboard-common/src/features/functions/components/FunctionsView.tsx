@@ -4,6 +4,7 @@ import {
   useCurrentOpenFunction,
   useModuleFunctions,
 } from "@common/lib/functions/FunctionsProvider";
+import { WaitForFunctions } from "@common/lib/functions/WaitForFunctions";
 import { FunctionsSidebar } from "@common/features/functions/components/FunctionsSidebar";
 import { FunctionSummary } from "@common/features/functions/components/FunctionSummary";
 import { PerformanceGraphs } from "@common/features/functions/components/PerformanceGraphs";
@@ -46,7 +47,9 @@ export function FunctionsView() {
   return (
     <>
       <DeploymentPageTitle title="Functions" />
-      <Functions />
+      <WaitForFunctions>
+        <Functions />
+      </WaitForFunctions>
     </>
   );
 }

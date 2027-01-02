@@ -34,6 +34,7 @@ import {
   itemIdentifier,
   useModuleFunctions,
 } from "@common/lib/functions/FunctionsProvider";
+import { WaitForFunctions } from "@common/lib/functions/WaitForFunctions";
 import {
   functionIdentifierValue,
   functionIdentifierFromValue,
@@ -58,6 +59,14 @@ const InsightsContext = createContext<
 >(undefined);
 
 export function HealthWithInsights() {
+  return (
+    <WaitForFunctions>
+      <Health />
+    </WaitForFunctions>
+  );
+}
+
+function Health() {
   const { query, push } = useRouter();
   const page = (query.view as string)?.startsWith("insight:")
     ? (query.view as string)
